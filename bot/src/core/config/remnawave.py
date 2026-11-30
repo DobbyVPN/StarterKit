@@ -1,20 +1,19 @@
 from httpx import Cookies
 from pydantic import SecretStr, field_validator
-from pydantic_core.core_schema import FieldValidationInfo
 
 from src.core.utils.validators import is_valid_domain
 
 from .base import BaseConfig
-from .validators import validate_not_change_me
 
 
 class RemnawaveConfig(BaseConfig, env_prefix="REMNAWAVE_"):
     host: SecretStr = SecretStr("http://remnawave:3000")
-    token: SecretStr
+    # The Dobby backend replaced the panel: nothing calls it, so these are no longer required.
+    token: SecretStr = SecretStr("")
     caddy_token: SecretStr = SecretStr("")
     cf_client_id: SecretStr = SecretStr("")
     cf_client_secret: SecretStr = SecretStr("")
-    webhook_secret: SecretStr
+    webhook_secret: SecretStr = SecretStr("")
     cookie: SecretStr = SecretStr("")
 
     @property
@@ -48,22 +47,6 @@ class RemnawaveConfig(BaseConfig, env_prefix="REMNAWAVE_"):
             cookies.set(key.strip(), value.strip())
 
         return cookies
-
-    @field_validator("token")
-    @classmethod
-    def validate_remnawave_token(cls, field: SecretStr, info: FieldValidationInfo) -> SecretStr:
-        validate_not_change_me(field, info)
-        return field
-
-    @field_validator("webhook_secret")
-    @classmethod
-    def validate_remnawave_webhook_secret(
-        cls,
-        field: SecretStr,
-        info: FieldValidationInfo,
-    ) -> SecretStr:
-        validate_not_change_me(field, info)
-        return field
 
     @field_validator("cookie")
     @classmethod

@@ -1,7 +1,11 @@
 from dishka import AsyncContainer, Scope
 
+from src.application.common.dao import PaymentGatewayDao, SettingsDao
+from src.application.common.uow import UnitOfWork
 from src.application.use_cases.gateways.commands.payment import CreateDefaultPaymentGateway
 from src.application.use_cases.settings.commands.defaults import CreateDefaultSettings
+from src.infrastructure.dobby.config import DobbyConfig
+from src.infrastructure.dobby.install_defaults import apply_payment_gateway_from_env
 
 
 async def ensure_defaults(container: AsyncContainer) -> None:
@@ -14,3 +18,9 @@ async def ensure_defaults(container: AsyncContainer) -> None:
     async with container(scope=Scope.REQUEST) as request:
         await (await request.get(CreateDefaultSettings)).system()
         await (await request.get(CreateDefaultPaymentGateway)).system()
+        await apply_payment_gateway_from_env(
+            await request.get(DobbyConfig),
+            await request.get(UnitOfWork),
+            await request.get(PaymentGatewayDao),
+            await request.get(SettingsDao),
+        )
