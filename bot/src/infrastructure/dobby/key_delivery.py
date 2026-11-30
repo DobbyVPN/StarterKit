@@ -1,0 +1,95 @@
+import html
+from typing import Optional
+from uuid import UUID
+
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from loguru import logger
+
+from src.application.common import Notifier
+from src.application.common.dao import SubscriptionDao, UserDao
+from src.application.common.uow import UnitOfWork
+from src.application.dto import MessagePayloadDto
+from src.core.constants import GOTO_PREFIX
+from src.telegram.states import MainMenu
+
+from .links import SubscriptionLinkProvider
+
+# The server's own words about a refused list can be long; the owner needs the gist.
+MAX_REASON_CHARS = 500
+
+
+def key_ready_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="btn-menu.connect", callback_data=f"{GOTO_PREFIX}{MainMenu.CONNECT.state}"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="btn-back.menu", callback_data=f"{GOTO_PREFIX}{MainMenu.MAIN.state}"
+                )
+            ],
+        ]
+    )
+
+
+class KeyDeliveryNotices:
+    """What happens when a link starts to open, or when links do not open for too long."""
+
+    def __init__(
+        self,
+        uow: UnitOfWork,
+        subscription_dao: SubscriptionDao,
+        user_dao: UserDao,
+        links: SubscriptionLinkProvider,
+        notifier: Notifier,
+    ) -> None:
+        self.uow = uow
+        self.subscription_dao = subscription_dao
+        self.user_dao = user_dao
+        self.links = links
+        self.notifier = notifier
+
+    async def on_live(self, login: UUID) -> None:
+        # The login stays the same across a user's subscriptions: find the user, then the
+        # current subscription, and give its link.
+        any_subscription = await self.subscription_dao.get_by_remna_id(login)
+        if any_subscription is None or not any_subscription.user_id:
+            return
+        subscription = await self.subscription_dao.get_current(any_subscription.user_id)
+        if subscription is None or UUID(str(subscription.user_remna_id)) != login:
+            return
+        url = self.links.url_for(login)
+        if subscription.url != url:
+            # Subscriptions made before the link template was set keep an old placeholder.
+            async with self.uow:
+                subscription.url = url
+                await self.subscription_dao.update(subscription)
+                await self.uow.commit()
+        user = await self.user_dao.get_by_id(subscription.user_id)
+        if user is None:
+            return
+        await self.notifier.notify_user(
+            user,
+            payload=MessagePayloadDto(
+                i18n_key="ntf-subscription.key-ready",
+                i18n_kwargs={"sub_key": url},
+                reply_markup=key_ready_keyboard(),
+                delete_after=None,
+            ),
+        )
+        logger.info(f"{user.log} Subscription link opens, key sent")
+
+    async def on_stuck(self, count: int, reason: Optional[str]) -> None:
+        await self.notifier.notify_admins(
+            MessagePayloadDto(
+                i18n_key="ntf-admin.keys-not-live",
+                i18n_kwargs={
+                    "count": count,
+                    "reason": html.escape((reason or "").strip()[:MAX_REASON_CHARS]) or "—",
+                },
+                delete_after=None,
+            )
+        )

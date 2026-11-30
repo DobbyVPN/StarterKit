@@ -27,6 +27,7 @@ from src.infrastructure.dobby.admin import AdminSummaryService, ClientViewStore,
 from src.infrastructure.dobby.config import DobbyConfig
 from src.infrastructure.dobby.downloads import AndroidDownloadLink
 from src.infrastructure.dobby.links import is_key_issued
+from src.infrastructure.dobby.live_links import LiveLinkStore, key_ready
 
 
 @inject
@@ -40,6 +41,7 @@ async def menu_getter(
     settings_dao: FromDishka[SettingsDao],
     client_view: FromDishka[ClientViewStore],
     admin_summary: FromDishka[AdminSummaryService],
+    live_links: FromDishka[LiveLinkStore],
     **kwargs: Any,
 ) -> dict[str, Any]:
     try:
@@ -113,7 +115,8 @@ async def menu_getter(
             return data
 
         subscription = menu_data.current_subscription
-        data.update(subscription_screen_data(subscription))
+        live = await key_ready(subscription.url, live_links)
+        data.update(subscription_screen_data(subscription, key_is_live=live))
         logger.debug(f"Menu data for user {user.log}: {data}")
         return data
 
@@ -169,7 +172,9 @@ class SubState(StrEnum):
     PAUSED = "PAUSED"
 
 
-def subscription_screen_data(subscription: SubscriptionDto) -> dict[str, Any]:
+def subscription_screen_data(
+    subscription: SubscriptionDto, key_is_live: bool = False
+) -> dict[str, Any]:
     """What the main screen shows for a current subscription: state, date, key."""
     status = subscription.current_status
     if status == SubscriptionStatus.DISABLED:
@@ -191,7 +196,7 @@ def subscription_screen_data(subscription: SubscriptionDto) -> dict[str, Any]:
         # A trial cannot be renewed: "Renew" buys a plan instead.
         "purchase_type": PurchaseType.NEW if subscription.is_trial else PurchaseType.RENEW,
         "sub_key": subscription.url,
-        "key_issued": is_key_issued(subscription.url),
+        "key_issued": key_is_live and is_key_issued(subscription.url),
         "status": status,
         "connectable": state == SubState.ACTIVE,
         "subscription_url": subscription.url,
@@ -346,6 +351,7 @@ async def connect_getter(
     subscription_dao: FromDishka[SubscriptionDao],
     dobby_config: FromDishka[DobbyConfig],
     android_link: FromDishka[AndroidDownloadLink],
+    live_links: FromDishka[LiveLinkStore],
     **kwargs: Any,
 ) -> dict[str, Any]:
     """ "Connect DobbyVPN": download links and the key, or a note that the key is on its way."""
@@ -353,7 +359,7 @@ async def connect_getter(
     key = subscription.url if subscription else ""
     return {
         "sub_key": key,
-        "key_issued": is_key_issued(key),
+        "key_issued": await key_ready(key, live_links),
         "url_ios": dobby_config.download_url_ios,
         "url_android": await android_link.get(),
         "url_windows": dobby_config.download_url_windows,

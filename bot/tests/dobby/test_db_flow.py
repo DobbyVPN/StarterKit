@@ -13,8 +13,8 @@ import random
 from datetime import timedelta
 from pathlib import Path
 from typing import AsyncIterator
+from uuid import UUID
 
-import orjson
 import pytest
 from dishka import AsyncContainer, Provider, Scope, make_async_container, provide
 
@@ -40,7 +40,7 @@ class RecordingPublisher:
 async def container(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncContainer]:
-    monkeypatch.setenv("DOBBY_EXPORT_PATH", str(tmp_path / "users.json"))
+    monkeypatch.setenv("DOBBY_EXPORT_PATH", str(tmp_path / "keys.txt"))
     monkeypatch.setenv("DOBBY_SUBSCRIPTION_URL_TEMPLATE", "https://sub.example.invalid/{id}")
 
     from aiogram_dialog import BgManagerFactory
@@ -79,7 +79,8 @@ async def export(container: AsyncContainer) -> set[str]:
         job = await request.get(UserExportJob)
         await job.run(force=True)
         path = (await request.get(DobbyConfig)).export_path
-    return set(orjson.loads(path.read_bytes())["logins"])
+    lines = path.read_text().splitlines()
+    return {line for line in lines if line and not line.startswith("#")}
 
 
 async def take_trial(container: AsyncContainer, user_id: int) -> str:
@@ -114,8 +115,8 @@ async def take_trial(container: AsyncContainer, user_id: int) -> str:
         )
         sub = await (await request.get(SubscriptionDao)).get_current(user_id)
         assert sub is not None
-        assert sub.url == f"https://sub.example.invalid/{sub.user_remna_id}"
-        return str(sub.user_remna_id)
+        assert sub.url == f"https://sub.example.invalid/{UUID(str(sub.user_remna_id)).hex}"
+        return UUID(str(sub.user_remna_id)).hex
 
 
 async def test_subscription_lifecycle_reaches_the_file(container: AsyncContainer) -> None:
@@ -157,7 +158,7 @@ async def test_subscription_lifecycle_reaches_the_file(container: AsyncContainer
             add = await request.get(AddSubscriptionDuration)
             await add.system(AddSubscriptionDurationDto(user_id=user.id, days=10))
             sub = await (await request.get(SubscriptionDao)).get_current(user.id)
-            assert sub is not None and str(sub.user_remna_id) == login
+            assert sub is not None and UUID(str(sub.user_remna_id)).hex == login
         assert login in await export(container)
 
         # Disable and enable again.

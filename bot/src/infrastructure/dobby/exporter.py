@@ -3,33 +3,31 @@ import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Protocol, Sequence
+from typing import Optional, Protocol, Sequence
 from uuid import UUID
-
-import orjson
-
-EXPORT_FORMAT_VERSION = 2
 
 
 @dataclass(frozen=True, order=True)
 class ExportedUser:
-    # Login: the permanent id the bot issues to a user, never a Telegram username.
-    # The subscription link is built from it, so it must not change.
+    # The permanent random login the bot issues to a user, never a Telegram id or name.
+    # The key in the subscription link is built from it, so it must not change.
     id: UUID
 
 
-def serialize_users(users: Sequence[ExportedUser], generated_at: datetime) -> bytes:
-    """The full list of logins to serve. Logins missing from the list are removed.
+def key_for(login: UUID) -> str:
+    """The key in the subscription link: 32 hex characters of the random login."""
+    return login.hex
 
-    No dates: the bot decides who is served, including the cut-off at expiry.
-    The JSON wrapper is a placeholder until the exact file syntax is agreed.
+
+def serialize_users(users: Sequence[ExportedUser], generated_at: datetime) -> bytes:
+    """The whole list of active keys, one per line. A key missing from the list loses access.
+
+    No dates and no personal data: the bot decides who is served, including the cut-off at
+    expiry. generated_at only goes into a comment line, which the server skips.
     """
-    payload = {
-        "version": EXPORT_FORMAT_VERSION,
-        "generated_at": _iso(generated_at),
-        "logins": [str(user.id) for user in sorted(users)],
-    }
-    return orjson.dumps(payload, option=orjson.OPT_INDENT_2)
+    lines = [f"# dobby keys, {_iso(generated_at)}"]
+    lines += [key_for(user.id) for user in sorted(users)]
+    return ("\n".join(lines) + "\n").encode()
 
 
 def _iso(value: datetime) -> str:
@@ -37,9 +35,13 @@ def _iso(value: datetime) -> str:
 
 
 class UserExporter(Protocol):
-    """Hands the full user list to the config-delivery service. Must replace, not append."""
+    """Hands the whole key list to the VPN server. Must replace, not append."""
 
     async def export(self, content: bytes) -> None: ...
+
+    async def read_status(self) -> Optional[str]:
+        """What the server last reported about the list, if it reports anything."""
+        ...
 
 
 class FileUserExporter(UserExporter):
@@ -61,3 +63,7 @@ class FileUserExporter(UserExporter):
         except BaseException:
             Path(tmp_name).unlink(missing_ok=True)
             raise
+
+    async def read_status(self) -> Optional[str]:
+        status = self.path.parent / "status.json"
+        return status.read_text(encoding="utf-8") if status.exists() else None

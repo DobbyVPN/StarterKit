@@ -5,10 +5,11 @@ from dishka import Provider, Scope, provide
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.application.common import EventPublisher, Remnawave
+from src.application.common import EventPublisher, Notifier, Remnawave
 from src.application.common.dao import SubscriptionDao, TransactionDao, UserDao
 from src.application.common.payment_watcher import PaymentWatcher
 from src.application.common.referral_bonus import ReferralFriendBonus
+from src.application.common.uow import UnitOfWork
 from src.application.use_cases.gateways.commands.payment import ProcessPayment
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
 
@@ -18,9 +19,12 @@ from .config import DobbyConfig
 from .downloads import AndroidDownloadLink
 from .export_job import RedisExportState, UserExportJob
 from .exporter import FileUserExporter, UserExporter
+from .key_delivery import KeyDeliveryNotices
 from .links import SubscriptionLinkProvider, TemplateLinkProvider
+from .live_links import HttpLinkProbe, LinkProbe, LinkWatcher, LiveLinkStore, RedisLiveLinks
 from .payment_check import FAST_POLL_SCHEDULE, CheckThrottle, PaymentStatusChecker
 from .reminders import RedisReminderLog, RenewalReminders, load_reminder_rows
+from .sftp_exporter import SftpUserExporter
 from .snapshot import load_snapshot
 
 
@@ -69,8 +73,25 @@ class DobbyProvider(Provider):
 
     @provide
     def get_exporter(self, config: DobbyConfig) -> UserExporter:
-        # Replace with the sftp exporter once the target and format are agreed.
-        return FileUserExporter(config.export_path)
+        if not config.sftp_host:
+            return FileUserExporter(config.export_path)
+        if not config.sftp_host_key:
+            raise ValueError("DOBBY_SFTP_HOST_KEY is required with DOBBY_SFTP_HOST")
+        return SftpUserExporter(
+            host=config.sftp_host,
+            port=config.sftp_port,
+            username=config.sftp_user,
+            key_path=config.sftp_key_path,
+            host_key=config.sftp_host_key,
+        )
+
+    @provide
+    def get_live_links(self, redis: Redis) -> LiveLinkStore:
+        return RedisLiveLinks(redis)
+
+    @provide
+    def get_link_probe(self) -> LinkProbe:
+        return HttpLinkProbe()
 
     @provide
     def get_export_trigger(self) -> ExportTrigger:
@@ -151,4 +172,26 @@ class DobbyProvider(Provider):
             exporter=exporter,
             state=RedisExportState(redis),
             force_interval_seconds=config.force_export_interval_seconds,
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def get_link_watcher(
+        self,
+        store: LiveLinkStore,
+        probe: LinkProbe,
+        links: SubscriptionLinkProvider,
+        exporter: UserExporter,
+        uow: UnitOfWork,
+        subscription_dao: SubscriptionDao,
+        user_dao: UserDao,
+        notifier: Notifier,
+    ) -> LinkWatcher:
+        notices = KeyDeliveryNotices(uow, subscription_dao, user_dao, links, notifier)
+        return LinkWatcher(
+            store=store,
+            probe=probe,
+            links=links,
+            exporter=exporter,
+            on_live=notices.on_live,
+            on_stuck=notices.on_stuck,
         )

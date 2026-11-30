@@ -96,5 +96,4 @@ async def test_expiry_alone_triggers_an_export() -> None:
     users.clear()
     clock.now += 60
     assert await job.run() is True
-    assert b"logins" in exporter.files[-1]
-    assert str(UUID(int=1)).encode() not in exporter.files[-1]
+    assert UUID(int=1).hex.encode() not in exporter.files[-1]

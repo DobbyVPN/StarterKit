@@ -90,7 +90,7 @@ async def test_create_from_plan_issues_id_link_and_expiry() -> None:
     created = await backend.create_user(USER, plan=PLAN)
 
     assert created.status == SubscriptionStatus.ACTIVE
-    assert created.subscription_url == f"https://sub.example.invalid/{created.uuid}"
+    assert created.subscription_url == f"https://sub.example.invalid/{created.uuid.hex}"
     assert abs(created.expire_at - (datetime_now() + timedelta(days=30))) < timedelta(minutes=1)
     assert created.telegram_id == USER.telegram_id
     assert trigger.calls == 1
@@ -142,7 +142,7 @@ async def test_reads_come_from_bot_database() -> None:
     found = await backend.get_user_by_uuid(uuid)
     assert found is not None
     assert found.expire_at == sub.expire_at
-    assert found.subscription_url == f"https://sub.example.invalid/{uuid}"
+    assert found.subscription_url == f"https://sub.example.invalid/{uuid.hex}"
     assert await backend.get_user_by_uuid(uuid4()) is None
 
     by_telegram = await backend.get_users_by_telegram_id(USER.telegram_id or 0)
@@ -175,7 +175,7 @@ async def test_new_subscription_reuses_the_users_login() -> None:
     created = await backend.create_user(USER, plan=PLAN)
 
     assert created.uuid == login
-    assert created.subscription_url == f"https://sub.example.invalid/{login}"
+    assert created.subscription_url == f"https://sub.example.invalid/{login.hex}"
 
 
 async def test_lookup_by_login_prefers_the_current_subscription() -> None:
