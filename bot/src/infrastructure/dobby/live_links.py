@@ -2,8 +2,8 @@
 
 After the key list goes to the VPN server, the server makes new keys work within seconds.
 The bot checks each new link and marks it live; until then the user sees "the key will appear
-in a couple of minutes". If a link is still not open after a few minutes, the owner is told,
-with the reason the server reported.
+in a couple of minutes". If a link is still not open after a minute, the owner is told that
+key sync is not working; the reason is in the server component's log.
 """
 
 import time
@@ -15,10 +15,11 @@ import aiohttp
 from loguru import logger
 from redis.asyncio import Redis
 
-from .exporter import ExportedUser, UserExporter
+from .exporter import ExportedUser
 from .links import SubscriptionLinkProvider, is_key_issued
 
-ALERT_AFTER_SECONDS = 300
+# The server must make a new key work within a minute (agreed 27.11).
+ALERT_AFTER_SECONDS = 60
 PROBE_TIMEOUT_SECONDS = 5
 
 
@@ -114,16 +115,14 @@ class LinkWatcher:
         store: LiveLinkStore,
         probe: LinkProbe,
         links: SubscriptionLinkProvider,
-        exporter: UserExporter,
         on_live: Callable[[UUID], Awaitable[None]],
-        on_stuck: Callable[[int, Optional[str]], Awaitable[None]],
+        on_stuck: Callable[[int], Awaitable[None]],
         alert_after_seconds: int = ALERT_AFTER_SECONDS,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.store = store
         self.probe = probe
         self.links = links
-        self.exporter = exporter
         self.on_live = on_live
         self.on_stuck = on_stuck
         self.alert_after_seconds = alert_after_seconds
@@ -161,9 +160,8 @@ class LinkWatcher:
         result.pending = len(pending)
         stuck = [url for url, since in pending.items() if now - since >= self.alert_after_seconds]
         if stuck and not await self.store.alerted():
-            reason = await self.exporter.read_status()
             logger.warning(f"{len(stuck)} subscription links still do not open")
-            await self.on_stuck(len(stuck), reason)
+            await self.on_stuck(len(stuck))
             await self.store.set_alerted(True)
             result.alerted = True
         elif not stuck and await self.store.alerted():

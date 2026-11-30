@@ -141,7 +141,6 @@ The format lives in `exporter.py` (`serialize_users`), the transport in `UserExp
 - `SftpUserExporter` (when `DOBBY_SFTP_HOST` is set) writes `inbox/.keys.txt.tmp` on the VPN
   server's SFTP-only account and renames it to `inbox/keys.txt`, so the server never reads half
   a list. The server's host key is pinned in `DOBBY_SFTP_HOST_KEY`; an unknown key is refused.
-  It reads `outbox/status.json`, where the server explains a list it refused.
 - `FileUserExporter` (no SFTP host, development) writes `DOBBY_EXPORT_PATH` atomically.
 
 ## Subscription links
@@ -149,9 +148,11 @@ The format lives in `exporter.py` (`serialize_users`), the transport in `UserExp
 `TemplateLinkProvider` builds the link from `DOBBY_SUBSCRIPTION_URL_TEMPLATE`, replacing `{id}`
 with the key, e.g. `https://<subscription host>/keys/{id}/dobby.toml`. The bot gives the key to
 the user only once the link opens (`live_links.py`): right after each changed list it probes new
-links every 2 seconds for up to 5 minutes, then every minute. When a link opens, the user gets
-"key ready" with a "Connect" button. If links still do not open after 5 minutes, the owner is
-told once, with the server's `status.json`.
+links every 2 seconds for up to a minute, then every minute. When a link opens, the user gets
+"key ready" with a "Connect" button. If links still do not open after a minute (the server must
+make a new key work within a minute), the owner is told once that key sync is not working and
+that the details are in the server component's log. The link check is the only feedback: the
+server writes nothing back.
 
 ## What the owner configures
 
@@ -162,7 +163,7 @@ told once, with the server's `status.json`.
 | `BOT_TOKEN`, `BOT_OWNER_ID`, `BOT_SUPPORT_USERNAME`, `DATABASE_PASSWORD`, `APP_CRYPT_KEY`, `BOT_SECRET_TOKEN` | As in remnashop |
 | `APP_DOMAIN` | Optional. Only for webhook mode or payment notifications |
 | `DOBBY_TELEGRAM_MODE` | `polling` (default) or `webhook` |
-| `DOBBY_SFTP_HOST`, `DOBBY_SFTP_PORT`, `DOBBY_SFTP_USER` | The VPN server's SFTP-only account for the key list (port 22, user `dobbybot` by default). Empty host: the list goes to `DOBBY_EXPORT_PATH` |
+| `DOBBY_SFTP_HOST`, `DOBBY_SFTP_PORT`, `DOBBY_SFTP_USER` | The VPN server's SFTP account for the key list, write-only to `inbox/` (port 22, user `dobbybot` by default). Empty host: the list goes to `DOBBY_EXPORT_PATH` |
 | `DOBBY_SFTP_KEY_PATH` | The bot's private SSH key for that account. Default `/opt/remnashop/data/sftp_key` |
 | `DOBBY_SFTP_HOST_KEY` | The server's host key, e.g. `ssh-ed25519 AAAA...`. Required with `DOBBY_SFTP_HOST` |
 | `DOBBY_EXPORT_PATH` | Local key list without SFTP (development). Default `/opt/remnashop/data/keys.txt` |

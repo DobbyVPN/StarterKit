@@ -3,7 +3,7 @@ import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional, Protocol, Sequence
+from typing import Protocol, Sequence
 from uuid import UUID
 
 
@@ -39,10 +39,6 @@ class UserExporter(Protocol):
 
     async def export(self, content: bytes) -> None: ...
 
-    async def read_status(self) -> Optional[str]:
-        """What the server last reported about the list, if it reports anything."""
-        ...
-
 
 class FileUserExporter(UserExporter):
     """Writes the file to a local path atomically: temp file in the same dir, fsync, rename."""
@@ -63,7 +59,3 @@ class FileUserExporter(UserExporter):
         except BaseException:
             Path(tmp_name).unlink(missing_ok=True)
             raise
-
-    async def read_status(self) -> Optional[str]:
-        status = self.path.parent / "status.json"
-        return status.read_text(encoding="utf-8") if status.exists() else None

@@ -1,4 +1,3 @@
-from typing import Optional
 from uuid import UUID
 
 from src.infrastructure.dobby.exporter import ExportedUser
@@ -38,19 +37,13 @@ class MemoryStore(LiveLinkStore):
 
 
 class Server:
-    """Which links the VPN server already serves, and what it says about the list."""
+    """Which links the VPN server already serves. It writes nothing back to the bot."""
 
     def __init__(self) -> None:
         self.serving: set[str] = set()
-        self.status: Optional[str] = None
 
     async def opens(self, url: str) -> bool:
         return url in self.serving
-
-    async def export(self, content: bytes) -> None: ...
-
-    async def read_status(self) -> Optional[str]:
-        return self.status
 
 
 class Clock:
@@ -64,15 +57,15 @@ class Clock:
 def make(server: Server, clock: Clock) -> tuple[LinkWatcher, MemoryStore, list, list]:
     store = MemoryStore()
     ready: list[UUID] = []
-    alerts: list[tuple[int, Optional[str]]] = []
+    alerts: list[int] = []
 
     async def on_live(login: UUID) -> None:
         ready.append(login)
 
-    async def on_stuck(count: int, reason: Optional[str]) -> None:
-        alerts.append((count, reason))
+    async def on_stuck(count: int) -> None:
+        alerts.append(count)
 
-    watcher = LinkWatcher(store, server, LINKS, server, on_live, on_stuck, clock=clock)
+    watcher = LinkWatcher(store, server, LINKS, on_live, on_stuck, clock=clock)
     return watcher, store, ready, alerts
 
 
@@ -105,20 +98,19 @@ async def test_ended_subscription_is_no_longer_live() -> None:
     assert not await key_ready(LINKS.url_for(A), store)
 
 
-async def test_owner_is_told_once_when_links_do_not_open_for_5_minutes() -> None:
+async def test_owner_is_told_once_when_links_do_not_open_for_a_minute() -> None:
     server, clock = Server(), Clock()
-    server.status = '{"applied": false, "reason": "most keys disappeared"}'
     watcher, _, _, alerts = make(server, clock)
     active = [ExportedUser(A), ExportedUser(B)]
 
     await watcher.run(active)
-    clock.now += 299
+    clock.now += 59
     await watcher.run(active)
     assert alerts == []
 
     clock.now += 1
     await watcher.run(active)
-    assert alerts == [(2, server.status)]
+    assert alerts == [2]
 
     clock.now += 600
     await watcher.run(active)
@@ -129,13 +121,13 @@ async def test_owner_is_told_once_when_links_do_not_open_for_5_minutes() -> None
     await watcher.run(active)
     third = UUID(int=3)
     await watcher.run([*active, ExportedUser(third)])
-    clock.now += 300
+    clock.now += 60
     await watcher.run([*active, ExportedUser(third)])
     assert len(alerts) == 2
 
 
 async def test_placeholder_links_are_never_probed() -> None:
-    server, clock = Server(), Clock()
+    clock = Clock()
     store = MemoryStore()
     probed: list[str] = []
 
@@ -147,6 +139,6 @@ async def test_placeholder_links_are_never_probed() -> None:
     async def nothing(*args: object) -> None: ...
 
     links = TemplateLinkProvider("https://sub.example.invalid/{id}")
-    watcher = LinkWatcher(store, Probe(), links, server, nothing, nothing, clock=clock)
+    watcher = LinkWatcher(store, Probe(), links, nothing, nothing, clock=clock)
     await watcher.run([ExportedUser(A)])
     assert probed == []

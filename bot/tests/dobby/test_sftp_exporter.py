@@ -13,7 +13,6 @@ from src.infrastructure.dobby.sftp_exporter import SftpUserExporter
 async def server(tmp_path: Path) -> AsyncIterator[dict[str, Any]]:
     root = tmp_path / "root"
     (root / "inbox").mkdir(parents=True)
-    (root / "outbox").mkdir()
     host_key = asyncssh.generate_private_key("ssh-ed25519")
     client_key = asyncssh.generate_private_key("ssh-ed25519")
     key_path = tmp_path / "client_key"
@@ -59,12 +58,6 @@ async def test_writes_the_whole_list_and_replaces_it(server: dict[str, Any]) -> 
     assert (inbox / "keys.txt").read_bytes() == b"# keys\nbbbb\n"
     # No temporary file is left behind for the server to pick up.
     assert sorted(p.name for p in inbox.iterdir()) == ["keys.txt"]
-
-
-async def test_reads_the_server_status(server: dict[str, Any]) -> None:
-    assert await exporter(server).read_status() is None
-    (server["root"] / "outbox" / "status.json").write_text('{"applied": true}')
-    assert await exporter(server).read_status() == '{"applied": true}'
 
 
 async def test_unknown_host_key_is_refused(server: dict[str, Any]) -> None:

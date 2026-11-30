@@ -1,5 +1,3 @@
-import html
-from typing import Optional
 from uuid import UUID
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -13,9 +11,6 @@ from src.core.constants import GOTO_PREFIX
 from src.telegram.states import MainMenu
 
 from .links import SubscriptionLinkProvider
-
-# The server's own words about a refused list can be long; the owner needs the gist.
-MAX_REASON_CHARS = 500
 
 
 def key_ready_keyboard() -> InlineKeyboardMarkup:
@@ -82,14 +77,11 @@ class KeyDeliveryNotices:
         )
         logger.info(f"{user.log} Subscription link opens, key sent")
 
-    async def on_stuck(self, count: int, reason: Optional[str]) -> None:
+    async def on_stuck(self, count: int) -> None:
         await self.notifier.notify_admins(
             MessagePayloadDto(
                 i18n_key="ntf-admin.keys-not-live",
-                i18n_kwargs={
-                    "count": count,
-                    "reason": html.escape((reason or "").strip()[:MAX_REASON_CHARS]) or "—",
-                },
+                i18n_kwargs={"count": count},
                 delete_after=None,
             )
         )

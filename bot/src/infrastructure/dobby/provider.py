@@ -180,7 +180,6 @@ class DobbyProvider(Provider):
         store: LiveLinkStore,
         probe: LinkProbe,
         links: SubscriptionLinkProvider,
-        exporter: UserExporter,
         uow: UnitOfWork,
         subscription_dao: SubscriptionDao,
         user_dao: UserDao,
@@ -191,7 +190,6 @@ class DobbyProvider(Provider):
             store=store,
             probe=probe,
             links=links,
-            exporter=exporter,
             on_live=notices.on_live,
             on_stuck=notices.on_stuck,
         )

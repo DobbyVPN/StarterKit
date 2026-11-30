@@ -8,10 +8,10 @@ from src.infrastructure.dobby.live_links import LinkWatcher
 from src.infrastructure.taskiq.broker import broker
 
 # Right after a key list goes out: probe new links every 2 seconds, so a user who just paid
-# gets the key as soon as the server makes it work. Stops when none is pending, or after
-# FAST_ROUNDS; the per-minute pass takes over then.
+# gets the key as soon as the server makes it work. Stops when none is pending, or after a
+# minute (FAST_ROUNDS), when the owner is told; the per-minute pass takes over then.
 FAST_DELAY_SECONDS = 2
-FAST_ROUNDS = 150
+FAST_ROUNDS = 30
 CHAIN_KEY = "dobby:links:fast-chain"
 
 
