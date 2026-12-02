@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Applies the bot's key list on this VPN server.
+
+The bot uploads inbox/users.json over its write-only SFTP account. This script, started by
+systemd when the file changes and once at boot, takes a private copy, checks it strictly,
+writes the accepted list for the Salt state, and runs Salt locally. The upload is data only:
+nothing in it is used as a path, a command or a template.
+
+  {"schema": 1, "generation": <unix seconds>, "users": ["<key>", ...]}
+
+Listed keys are served, omitted keys are revoked. The script changes nothing, and only logs,
+when the file is missing, invalid, empty, or older than the last accepted one. An identical
+repeat does nothing. A failed Salt run is retried on the next upload or at the next start.
+Python 3 from the system, no extra packages. Settings: /etc/default/dobby-keys.
+"""
+
+import fcntl
+import json
+import os
+import re
+import shlex
+import stat
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+# The bot's key: 32 lowercase hex characters. One constant, in case the length changes.
+KEY_LENGTH = 32
+KEY_RE = re.compile(rf"[0-9a-f]{{{KEY_LENGTH}}}")
+SCHEMA = 1
+MAX_BYTES = 4 * 1024 * 1024
+
+UPLOAD = Path(os.environ.get("DOBBY_KEYS_UPLOAD", "/srv/dobby-bot/inbox/users.json"))
+STATE_DIR = Path(os.environ.get("DOBBY_KEYS_STATE", "/var/lib/dobby-keys"))
+OUTPUT = Path(os.environ.get("DOBBY_KEYS_OUTPUT", "/etc/dobby/guests/users.json"))
+SALT_COMMAND = os.environ.get(
+    "DOBBY_KEYS_SALT_COMMAND",
+    "salt-call --local --retcode-passthrough state.apply guests.accounts",
+)
+
+
+class Rejected(Exception):
+    """The upload is not applied; nothing changes."""
+
+
+@dataclass(frozen=True)
+class KeyList:
+    generation: int
+    users: tuple[str, ...]
+
+
+def parse(raw: bytes) -> KeyList:
+    if len(raw) > MAX_BYTES:
+        raise Rejected(f"file is larger than {MAX_BYTES} bytes")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as e:
+        raise Rejected(f"not valid JSON: {e}") from None
+    if not isinstance(data, dict) or set(data) != {"schema", "generation", "users"}:
+        raise Rejected("expected exactly the keys schema, generation, users")
+    if data["schema"] != SCHEMA or isinstance(data["schema"], bool):
+        raise Rejected(f"schema must be {SCHEMA}")
+    generation = data["generation"]
+    if not isinstance(generation, int) or isinstance(generation, bool) or generation < 0:
+        raise Rejected("generation must be a non-negative integer")
+    users = data["users"]
+    if not isinstance(users, list):
+        raise Rejected("users must be a list")
+    if not users:
+        raise Rejected("the list is empty (a reinstalled bot with an empty database?)")
+    for user in users:
+        if not isinstance(user, str) or not KEY_RE.fullmatch(user):
+            raise Rejected(f"not a key: {str(user)[:80]!r}")
+    if len(set(users)) != len(users):
+        raise Rejected("duplicate keys")
+    return KeyList(generation, tuple(sorted(users)))
+
+
+@dataclass(frozen=True)
+class Applied:
+    """The last accepted list, and whether Salt applied it."""
+
+    keys: KeyList
+    ok: bool
+
+
+def decide(new: KeyList, last: Optional[Applied]) -> bool:
+    """True when the list must be applied now; raises Rejected when it must not."""
+    if last is None:
+        return True
+    if new.generation < last.keys.generation:
+        raise Rejected(f"generation {new.generation} is older than {last.keys.generation}")
+    if new.generation == last.keys.generation:
+        if new.users != last.keys.users:
+            raise Rejected(f"generation {new.generation} was already used for another list")
+        return not last.ok  # An identical repeat: only retry a failed apply.
+    return True
+
+
+def write_atomic(path: Path, data: str, mode: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def load_applied(state_dir: Path) -> Optional[Applied]:
+    path = state_dir / "applied.json"
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return Applied(KeyList(data["generation"], tuple(data["users"])), bool(data["ok"]))
+
+
+def save_applied(state_dir: Path, applied: Applied) -> None:
+    data = {
+        "generation": applied.keys.generation,
+        "users": list(applied.keys.users),
+        "ok": applied.ok,
+    }
+    write_atomic(state_dir / "applied.json", json.dumps(data), 0o600)
+
+
+def read_upload(upload: Path) -> bytes:
+    """The private copy. The upload is not trusted: never follow a link the bot may have made
+    there, read only a regular file, and read it once; later changes do not matter."""
+    try:
+        fd = os.open(upload, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as e:
+        if isinstance(e, FileNotFoundError):
+            raise
+        raise Rejected(f"cannot open the upload: {e.strerror}") from None
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise Rejected("the upload is not a regular file")
+        return f.read(MAX_BYTES + 1)
+
+
+def log(message: str) -> None:
+    print(message, flush=True)  # stdout goes to the journal
+
+
+def run(upload: Path, state_dir: Path, output: Path, salt_command: str) -> int:
+    try:
+        raw = read_upload(upload)
+    except FileNotFoundError:
+        log("No key list uploaded yet")
+        return 0
+    except Rejected as e:
+        log(f"Key list rejected, nothing changed: {e}")
+        return 0
+    try:
+        new = parse(raw)
+        last = load_applied(state_dir)
+        if not decide(new, last):
+            log(f"Key list generation {new.generation} already applied, nothing to do")
+            return 0
+    except Rejected as e:
+        log(f"Key list rejected, nothing changed: {e}")
+        return 0
+
+    write_atomic(
+        output, json.dumps({"generation": new.generation, "users": list(new.users)}), 0o640
+    )
+    save_applied(state_dir, Applied(new, ok=False))
+    result = subprocess.run(shlex.split(salt_command), check=False)
+    if result.returncode != 0:
+        log(f"Salt failed with exit code {result.returncode}; will retry on the next start")
+        return 1
+    save_applied(state_dir, Applied(new, ok=True))
+    log(f"Key list generation {new.generation} applied: {len(new.users)} keys")
+    return 0
+
+
+def main() -> int:
+    STATE_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(STATE_DIR / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # One run at a time.
+        return run(UPLOAD, STATE_DIR, OUTPUT, SALT_COMMAND)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
