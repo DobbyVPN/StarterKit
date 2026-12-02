@@ -1,6 +1,8 @@
 from pathlib import Path
 from typing import Literal
 
+from pydantic import SecretStr
+
 from src.core.config.base import BaseConfig
 
 # Renewal reminders, hours before expiry; one more is sent at expiry. The single place for the
@@ -23,6 +25,10 @@ class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
     # Subscription link shown to the user. "{id}" is replaced with the user's key, e.g.
     # https://<subscription host>/keys/{id}/dobby.toml. The ".invalid" default means no server.
     subscription_url_template: str = "https://sub.example.invalid/{id}"
+
+    # YooKassa shop from the installer: applied once, while the gateway has no shop yet.
+    yookassa_shop_id: str = ""
+    yookassa_secret_key: SecretStr = SecretStr("")
 
     # A full export is forced at least this often even if nothing changed.
     force_export_interval_seconds: int = 3600

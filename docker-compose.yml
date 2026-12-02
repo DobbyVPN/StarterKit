@@ -1,0 +1,85 @@
+# StarterKit bot, built from this repository. install.sh writes bot/.env and starts it.
+# Polling mode: no inbound ports and no domain needed.
+name: starterkit
+
+x-build: &build
+  build:
+    context: ./bot
+    dockerfile: Dockerfile
+  image: starterkit-bot:local
+  volumes:
+    - ./data/logs:/opt/remnashop/logs
+    - ./data/assets:/opt/remnashop/assets
+    - ./data/backups:/opt/remnashop/backups
+    - ./data/bot:/opt/remnashop/data
+
+x-common: &common
+  restart: unless-stopped
+  env_file: bot/.env
+  networks: [starterkit]
+  logging:
+    driver: json-file
+    options: { max-size: 20m, max-file: "3" }
+
+services:
+  remnashop-db:
+    <<: *common
+    image: postgres:17
+    container_name: starterkit-db
+    hostname: remnashop-db
+    environment:
+      - POSTGRES_USER=remnashop
+      - POSTGRES_DB=remnashop
+      - TZ=UTC
+    # POSTGRES_PASSWORD comes from bot/.env (DATABASE_PASSWORD is mapped in install.sh).
+    volumes: [starterkit-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U remnashop -d remnashop"]
+      interval: 5s
+      timeout: 10s
+      retries: 5
+
+  remnashop-redis:
+    <<: *common
+    image: valkey/valkey:9-alpine
+    container_name: starterkit-redis
+    hostname: remnashop-redis
+    command: ["valkey-server", "--save", "", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-lru"]
+    volumes: [starterkit-redis-data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep PONG"]
+      interval: 5s
+      timeout: 10s
+      retries: 5
+
+  remnashop:
+    <<: [*build, *common]
+    container_name: starterkit-bot
+    hostname: remnashop
+    depends_on:
+      remnashop-db: { condition: service_healthy }
+      remnashop-redis: { condition: service_healthy }
+
+  remnashop-taskiq-worker:
+    <<: [*build, *common]
+    container_name: starterkit-worker
+    hostname: remnashop-taskiq-worker
+    command: taskiq worker src.infrastructure.taskiq.worker:worker --workers 1 --ack-type when_received --tasks-pattern src/infrastructure/taskiq/tasks/*.py -fsd
+    depends_on:
+      remnashop-db: { condition: service_healthy }
+      remnashop-redis: { condition: service_healthy }
+
+  remnashop-taskiq-scheduler:
+    <<: [*build, *common]
+    container_name: starterkit-scheduler
+    hostname: remnashop-taskiq-scheduler
+    command: taskiq scheduler src.infrastructure.taskiq.scheduler:scheduler --tasks-pattern src/infrastructure/taskiq/tasks/*.py -fsd
+    depends_on:
+      remnashop-redis: { condition: service_healthy }
+
+networks:
+  starterkit: {}
+
+volumes:
+  starterkit-db-data: {}
+  starterkit-redis-data: {}
