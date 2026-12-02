@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import tempfile
@@ -19,6 +20,16 @@ class ExportedUser:
 def key_for(login: UUID) -> str:
     """The key in the subscription link: 32 hex characters of the random login."""
     return login.hex
+
+
+def service_key(secret: str) -> str:
+    """A key no user ever gets, listed only when every subscription has ended.
+
+    The server refuses an empty list (it may be a reinstalled bot with an empty database), so
+    when all subscriptions end for real, the bot lists this key alone and everyone else is
+    revoked. Derived from the bot's secret: stable while .env is kept, and nobody can guess it.
+    """
+    return hashlib.sha256(b"dobby-service-key:" + secret.encode()).hexdigest()[:32]
 
 
 def serialize_users(keys: Sequence[str], generation: int) -> bytes:

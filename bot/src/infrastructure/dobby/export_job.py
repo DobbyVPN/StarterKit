@@ -116,6 +116,10 @@ class UserExportJob:
     identical repeat. Time, not a counter: after a reinstall the bot starts from the clock, not
     from 1, so the server does not reject its files as older.
 
+    When every subscription has ended, the list holds only the service key: the server refuses
+    an empty list, and only a bot with no subscriptions at all (a reinstall with an empty
+    database) produces one.
+
     Before writing, an empty list or a large drop is held and the owner is told once (on_hold).
     The owner may confirm a large drop (confirm()); an empty list is never uploaded.
     """
@@ -127,6 +131,8 @@ class UserExportJob:
         state: ExportState,
         force_interval_seconds: int,
         on_hold: Callable[[Held], Awaitable[None]],
+        service_key: Optional[str] = None,
+        has_history: Optional[Callable[[], Awaitable[bool]]] = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.load_users = load_users
@@ -134,11 +140,15 @@ class UserExportJob:
         self.state = state
         self.force_interval_seconds = force_interval_seconds
         self.on_hold = on_hold
+        self.service_key = service_key
+        self.has_history = has_history
         self.clock = clock
 
     async def run(self, force: bool = False) -> bool:
         async with self.state.lock():
             keys = frozenset(key_for(user.id) for user in await self.load_users())
+            if not keys and self.service_key and self.has_history and await self.has_history():
+                keys = frozenset({self.service_key})  # Everyone's subscription has ended.
             last = await self.state.get_last()
             now = self.clock()
 

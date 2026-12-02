@@ -12,20 +12,21 @@ from src.application.common.referral_bonus import ReferralFriendBonus
 from src.application.common.uow import UnitOfWork
 from src.application.use_cases.gateways.commands.payment import ProcessPayment
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
+from src.core.config import AppConfig
 
 from .admin import AdminSummaryService, ClientViewStore, RedisClientViewStore
 from .backend import DobbyBackend, ExportTrigger
 from .config import DobbyConfig
 from .downloads import AndroidDownloadLink
 from .export_job import RedisExportState, UserExportJob
-from .exporter import FileUserExporter, UserExporter
+from .exporter import FileUserExporter, UserExporter, service_key
 from .key_delivery import KeyDeliveryNotices
 from .links import SubscriptionLinkProvider, TemplateLinkProvider
 from .live_links import HttpLinkProbe, LinkProbe, LinkWatcher, LiveLinkStore, RedisLiveLinks
 from .payment_check import FAST_POLL_SCHEDULE, CheckThrottle, PaymentStatusChecker
 from .reminders import RedisReminderLog, RenewalReminders, load_reminder_rows
 from .sftp_exporter import SftpUserExporter
-from .snapshot import load_snapshot
+from .snapshot import has_subscriptions, load_snapshot
 
 
 class TaskiqExportTrigger(ExportTrigger):
@@ -171,6 +172,7 @@ class DobbyProvider(Provider):
         user_dao: UserDao,
         links: SubscriptionLinkProvider,
         notifier: Notifier,
+        app_config: AppConfig,
     ) -> UserExportJob:
         notices = KeyDeliveryNotices(uow, subscription_dao, user_dao, links, notifier)
         return UserExportJob(
@@ -179,6 +181,8 @@ class DobbyProvider(Provider):
             state=RedisExportState(redis),
             force_interval_seconds=config.force_export_interval_seconds,
             on_hold=notices.on_hold,
+            service_key=service_key(app_config.crypt_key.get_secret_value()),
+            has_history=lambda: has_subscriptions(session),
         )
 
     @provide(scope=Scope.REQUEST)

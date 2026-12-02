@@ -142,6 +142,10 @@ subscription link is that key, so the bot knows the link at once.
   the one before. An unchanged list rewritten every hour keeps it, so the server sees an
   identical repeat and does nothing. The server rejects a generation older than the last one it
   applied; a time, unlike a counter, does not restart at 1 after the bot is reinstalled.
+- When every subscription has ended for real, the list holds one service key that no user
+  ever gets (derived from `APP_CRYPT_KEY`), so the server revokes everyone else instead of
+  refusing an empty list. The bot does this only if its database has subscriptions: a
+  reinstalled bot with an empty database still produces an empty list, which is never uploaded.
 - Before writing, the bot holds two kinds of list and tells the owner in Telegram:
   - an empty list, when there were keys before. The server refuses an empty list anyway (the
     "bot reinstalled, database empty" case), so it is never uploaded;

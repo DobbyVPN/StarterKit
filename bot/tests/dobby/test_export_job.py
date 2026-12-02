@@ -6,7 +6,7 @@ from uuid import UUID
 import pytest
 
 from src.infrastructure.dobby.export_job import Held, LastExport, UserExportJob
-from src.infrastructure.dobby.exporter import ExportedUser
+from src.infrastructure.dobby.exporter import ExportedUser, service_key
 
 
 class MemoryState:
@@ -57,8 +57,13 @@ class Clock:
         return self.now
 
 
+SERVICE = service_key("bot-secret")
+
+
 class Rig:
-    def __init__(self, count: int, state: Optional[MemoryState] = None) -> None:
+    def __init__(
+        self, count: int, state: Optional[MemoryState] = None, history: bool = True
+    ) -> None:
         self.users = [ExportedUser(id=UUID(int=i)) for i in range(1, count + 1)]
         self.exporter, self.clock = MemoryExporter(), Clock()
         self.state = state or MemoryState()
@@ -70,8 +75,18 @@ class Rig:
         async def on_hold(held: Held) -> None:
             self.held.append(held)
 
+        async def has_history() -> bool:
+            return history
+
         self.job = UserExportJob(
-            load, self.exporter, self.state, 3600, on_hold=on_hold, clock=self.clock
+            load,
+            self.exporter,
+            self.state,
+            3600,
+            on_hold=on_hold,
+            service_key=SERVICE,
+            has_history=has_history,
+            clock=self.clock,
         )
 
     @property
@@ -208,8 +223,47 @@ async def test_nine_removed_is_not_a_large_drop() -> None:
     assert await rig.job.run()
 
 
-async def test_empty_list_is_never_uploaded_and_the_owner_is_told() -> None:
+async def test_all_subscriptions_ended_leaves_only_the_service_key() -> None:
+    # A small seller whose last users all expired: the server would refuse an empty list,
+    # so the bot lists the service key alone and everyone else is revoked.
     rig = Rig(3)
+    await rig.job.run()
+    rig.users.clear()
+    assert await rig.job.run()
+    assert rig.file["users"] == [SERVICE]
+    assert rig.held == []
+
+    # The next payment brings a real key back and the service key goes.
+    rig.users.append(ExportedUser(id=UUID(int=7)))
+    assert await rig.job.run()
+    assert rig.file["users"] == [UUID(int=7).hex]
+
+
+async def test_many_ending_at_once_still_asks_the_owner() -> None:
+    rig = Rig(12)
+    await rig.job.run()
+    rig.users.clear()
+    assert not await rig.job.run()
+    assert (rig.held[0].removed, rig.held[0].before, rig.held[0].empty) == (12, 12, False)
+    assert await rig.job.confirm(rig.held[0].digest)
+    assert await rig.job.run()
+    assert rig.file["users"] == [SERVICE]
+
+
+async def test_reinstalled_bot_with_empty_database_uploads_nothing() -> None:
+    # No subscriptions at all: an empty database, not users who ended. The list stays empty,
+    # is not uploaded, and the owner is told if this bot had uploaded keys before.
+    state = MemoryState()
+    old = Rig(3, state=state)
+    await old.job.run()
+    reinstalled = Rig(0, state=state, history=False)
+    assert not await reinstalled.job.run()
+    assert reinstalled.exporter.files == []
+    assert reinstalled.held[0].empty
+
+
+async def test_empty_list_with_no_service_key_is_never_uploaded() -> None:
+    rig = Rig(3, history=False)
     await rig.job.run()
     rig.users.clear()
     assert not await rig.job.run()
@@ -218,7 +272,13 @@ async def test_empty_list_is_never_uploaded_and_the_owner_is_told() -> None:
     assert len(rig.held) == 1 and rig.held[0].empty
 
 
+def test_service_key_is_stable_secret_and_looks_like_any_key() -> None:
+    assert service_key("bot-secret") == SERVICE
+    assert service_key("another-bot") != SERVICE
+    assert len(SERVICE) == 32 and int(SERVICE, 16) >= 0
+
+
 async def test_fresh_install_without_users_uploads_nothing_and_says_nothing() -> None:
-    rig = Rig(0)
+    rig = Rig(0, history=False)
     assert not await rig.job.run()
     assert rig.exporter.files == [] and rig.held == []
