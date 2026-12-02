@@ -7,19 +7,12 @@ from .commands.management import (
     DeleteSubscription,
     DisableTrialSubscription,
     EnableTrialSubscription,
-    ToggleExternalSquad,
-    ToggleInternalSquad,
     ToggleSubscriptionStatus,
     UpdateDeviceLimit,
     UpdateTrafficLimit,
 )
 from .commands.purchase import ActivateTrialSubscription, PurchaseSubscription
 from .commands.set_plan import SetUserSubscription
-from .commands.sync import (
-    CheckSubscriptionSyncState,
-    SyncSubscriptionFromRemnashop,
-    SyncSubscriptionFromRemnawave,
-)
 from .queries.match import MatchSubscription
 
 SUBSCRIPTION_USE_CASES: Final[tuple[type[Interactor], ...]] = (
@@ -27,15 +20,10 @@ SUBSCRIPTION_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     DeleteSubscription,
     UpdateTrafficLimit,
     UpdateDeviceLimit,
-    ToggleInternalSquad,
-    ToggleExternalSquad,
     AddSubscriptionDuration,
     DisableTrialSubscription,
     EnableTrialSubscription,
     MatchSubscription,
-    CheckSubscriptionSyncState,
-    SyncSubscriptionFromRemnawave,
-    SyncSubscriptionFromRemnashop,
     SetUserSubscription,
     ActivateTrialSubscription,
     PurchaseSubscription,

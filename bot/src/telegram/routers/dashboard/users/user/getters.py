@@ -1,12 +1,10 @@
-from typing import Any, Optional, Union
+from typing import Any
 from uuid import UUID
 
 from adaptix import Retort
 from aiogram_dialog import DialogManager
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
-from remnapy import RemnawaveSDK
-from remnapy.exceptions import NotFoundError
 
 from src.application.common import TranslatorRunner
 from src.application.common.dao import (
@@ -18,13 +16,7 @@ from src.application.common.dao import (
 )
 from src.application.dto import (
     PlanDurationDto,
-    RemnaSubscriptionDto,
-    SubscriptionDto,
     TelegramUserDto,
-)
-from src.application.use_cases.remnawave.queries.squads import (
-    GetExternalSquads,
-    GetInternalSquads,
 )
 from src.application.use_cases.statistics.queries.users import GetUserStatistics
 from src.application.use_cases.user.queries.plans import GetAvailablePlans
@@ -41,7 +33,6 @@ from src.core.constants import (
     USER_KEY,
 )
 from src.core.enums import PlanAvailability, Role
-from src.core.types import RemnaUserDto
 from src.core.utils.i18n_helpers import (
     i18n_format_bytes_to_unit,
     i18n_format_days,
@@ -237,117 +228,6 @@ async def traffic_limit_getter(dialog_manager: DialogManager, **kwargs: Any) -> 
 
 async def device_limit_getter(dialog_manager: DialogManager, **kwargs: Any) -> dict[str, Any]:
     return {"devices_count": [1, 2, 3, 4, 5, 10, 0]}
-
-
-@inject
-async def squads_getter(
-    dialog_manager: DialogManager,
-    user_dao: FromDishka[UserDao],
-    subscription_dao: FromDishka[SubscriptionDao],
-    get_internal_squads: FromDishka[GetInternalSquads],
-    get_external_squads: FromDishka[GetExternalSquads],
-    **kwargs: Any,
-) -> dict[str, Any]:
-    target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
-
-    target_user = await user_dao.get_by_id(target_user_id)
-    if not target_user:
-        raise ValueError(f"User '{target_user_id}' not found")
-
-    subscription = await subscription_dao.get_current(target_user.id)
-
-    if not subscription:
-        raise ValueError(f"Subscription for user '{target_user_id}' not found")
-
-    internal_squads = await get_internal_squads.system()
-    external_squads = await get_external_squads.system()
-
-    internal_dict = {s.uuid: s.name for s in internal_squads}
-    internal_names = ", ".join(
-        internal_dict.get(uuid, str(uuid)) for uuid in subscription.internal_squads
-    )
-
-    external_dict = {s.uuid: s.name for s in external_squads}
-    external_name = (
-        external_dict.get(subscription.external_squad) if subscription.external_squad else None
-    )
-
-    return {
-        "internal_squads": internal_names or None,
-        "external_squad": external_name or None,
-    }
-
-
-@inject
-async def internal_squads_getter(
-    dialog_manager: DialogManager,
-    user_dao: FromDishka[UserDao],
-    subscription_dao: FromDishka[SubscriptionDao],
-    get_internal_squads: FromDishka[GetInternalSquads],
-    **kwargs: Any,
-) -> dict[str, Any]:
-    target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
-
-    target_user = await user_dao.get_by_id(target_user_id)
-    if not target_user:
-        raise ValueError(f"User '{target_user_id}' not found")
-
-    subscription = await subscription_dao.get_current(target_user.id)
-
-    if not subscription:
-        raise ValueError(f"Current subscription for user '{target_user_id}' not found")
-
-    squads = await get_internal_squads.system()
-
-    return {
-        "squads": [
-            {
-                "uuid": squad.uuid,
-                "name": squad.name,
-                "selected": squad.uuid in subscription.internal_squads,
-            }
-            for squad in squads
-        ]
-    }
-
-
-@inject
-async def external_squads_getter(
-    dialog_manager: DialogManager,
-    user_dao: FromDishka[UserDao],
-    subscription_dao: FromDishka[SubscriptionDao],
-    get_external_squads: FromDishka[GetExternalSquads],
-    **kwargs: Any,
-) -> dict[str, Any]:
-    target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
-
-    target_user = await user_dao.get_by_id(target_user_id)
-    if not target_user:
-        raise ValueError(f"User '{target_user_id}' not found")
-
-    subscription = await subscription_dao.get_current(target_user.id)
-
-    if not subscription:
-        raise ValueError(f"Current subscription for user '{target_user_id}' not found")
-
-    squads = await get_external_squads.system()
-    existing_squad_uuids = {squad.uuid for squad in squads}
-
-    # Compute selected_uuid locally — do NOT mutate subscription (M10 fix)
-    selected_uuid = (
-        subscription.external_squad if subscription.external_squad in existing_squad_uuids else None
-    )
-
-    return {
-        "squads": [
-            {
-                "uuid": squad.uuid,
-                "name": squad.name,
-                "selected": squad.uuid == selected_uuid,
-            }
-            for squad in squads
-        ]
-    }
 
 
 @inject
@@ -630,78 +510,3 @@ async def role_getter(
         if role != target_user.role and role not in [Role.SYSTEM, Role.OWNER, Role.PREVIEW]
     ]
     return {"roles": roles[::-1]}
-
-
-@inject
-async def sync_getter(  # noqa: C901
-    dialog_manager: DialogManager,
-    i18n: FromDishka[TranslatorRunner],
-    user_dao: FromDishka[UserDao],
-    subscription_dao: FromDishka[SubscriptionDao],
-    remnawave_sdk: FromDishka[RemnawaveSDK],
-    **kwargs: Any,
-) -> dict[str, Any]:
-    target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
-    target_user = await user_dao.get_by_id(target_user_id)
-
-    if not target_user:
-        raise ValueError(f"User '{target_user_id}' not found")
-
-    bot_sub = await subscription_dao.get_current(target_user.id)
-    remna_sub: Optional[RemnaSubscriptionDto] = None
-    remna_updated_at = None
-
-    if target_user.telegram_id:
-        try:
-            result = await remnawave_sdk.users.get_users_by_telegram_id(
-                telegram_id=str(target_user.telegram_id)
-            )
-            if result:
-                remna_user: RemnaUserDto = result[0]
-                remna_sub = RemnaSubscriptionDto.from_remna_user(remna_user)
-                remna_updated_at = remna_user.updated_at
-        except NotFoundError:
-            pass
-
-    squads_res = await remnawave_sdk.internal_squads.get_internal_squads()
-    squads_map = {s.uuid: s.name for s in squads_res.internal_squads}
-
-    def format_subscription(sub: Union[None, SubscriptionDto, RemnaSubscriptionDto]) -> str:
-        if not sub:
-            return ""
-
-        sub_id = str(getattr(sub, "user_remna_id", getattr(sub, "uuid", "")))
-
-        squad_names = ", ".join(squads_map.get(s, str(s)) for s in sub.internal_squads)
-
-        kw = {
-            "id": sub_id,
-            "status": sub.status,
-            "url": sub.url,
-            "traffic_limit": i18n_format_traffic_limit(sub.traffic_limit),
-            "device_limit": i18n_format_device_limit(sub.device_limit),
-            "expire_time": i18n_format_expire_time(sub.expire_at),
-            "internal_squads": squad_names or False,
-            "external_squad": str(sub.external_squad) if sub.external_squad else False,
-            "traffic_limit_strategy": sub.traffic_limit_strategy or False,
-            "tag": sub.tag or False,
-        }
-        return i18n.get("msg-user-sync-subscription", **kw)
-
-    bot_version_key = "UNKNOWN"
-    remna_version_key = "UNKNOWN"
-
-    if bot_sub and remna_sub:
-        if bot_sub.updated_at > remna_updated_at:  # type: ignore[operator]
-            bot_version_key, remna_version_key = "NEWER", "OLDER"
-        elif bot_sub.updated_at < remna_updated_at:  # type: ignore[operator]
-            bot_version_key, remna_version_key = "OLDER", "NEWER"
-
-    return {
-        "has_bot_subscription": bool(bot_sub),
-        "has_remna_subscription": bool(remna_sub),
-        "bot_version": i18n.get("msg-user-sync-version", version=bot_version_key),
-        "remna_version": i18n.get("msg-user-sync-version", version=remna_version_key),
-        "bot_subscription": format_subscription(bot_sub),
-        "remna_subscription": format_subscription(remna_sub),
-    }

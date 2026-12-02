@@ -533,75 +533,6 @@ msg-user-statistics-payment-amount = • <b>Оплачено ({ $currency })</b>
 
 msg-user-referrals = <b>👪 Рефералы пользователя</b>
 
-msg-user-sync = 
-    <b>🌀 Синхронизировать пользователя</b>
-
-    <b>🛍 Remnashop</b>: { $bot_version }
-    <blockquote>
-    { $has_bot_subscription -> 
-    [0] Данные отсутствуют
-    *[HAS]{ $bot_subscription }
-    }
-    </blockquote>
-
-    <b>🌊 Remnawave</b>: { $remna_version }
-    <blockquote>
-    { $has_remna_subscription -> 
-    [0] Данные отсутствуют
-    *[HAS] { $remna_subscription }
-    }
-    </blockquote>
-
-    Выберите источник данных для синхронизации.
-
-msg-user-sync-version = { $version ->
-    [NEWER] (новее)
-    [OLDER] (старее)
-    *[UNKNOWN] { empty }
-    }
-
-msg-user-sync-subscription =
-    • <b>ID</b>: <code>{ $id }</code>
-    • Статус: { $status -> 
-    [ACTIVE] Активна
-    [DISABLED] Отключена
-    [LIMITED] Исчерпан трафик
-    [EXPIRED] Истекла
-    [DELETED] Удалена
-    *[OTHER] { $status }
-    }
-    • Ссылка: <a href="{ $url }">*********</a>
-
-    • Лимит трафика: { $traffic_limit }
-    • Лимит устройств: { $device_limit }
-    • Осталось: { $expire_time }
-
-    • Внутренние сквады: { $internal_squads ->
-    [0] { unknown }
-    *[HAS] { $internal_squads }
-    }
-    • Внешний сквад: { $external_squad ->
-    [0] { unknown }
-    *[HAS] { $external_squad }
-    }
-    • Сброс трафика: { $traffic_limit_strategy -> 
-    [NO_RESET] При оплате
-    [DAY] Каждый день
-    [WEEK] Каждую неделю
-    [MONTH] Каждый месяц
-    [MONTH_ROLLING] Каждый месяц (по дате создания)
-    *[OTHER] { $traffic_limit_strategy }
-    }
-    • Тег: { $tag -> 
-    [0] { unknown }
-    *[HAS] { $tag }
-    }
-
-msg-user-sync-waiting =
-    <b>🌀 Синхронизация пользователя</b>
-
-    Пожалуйста, подождите... Идет процесс синхронизации данных пользователя. Вы автоматически вернетесь к редактору пользователя по завершении.
-
 msg-user-give-subscription =
     <b>🎁 Выдать подписку</b>
 
@@ -651,29 +582,6 @@ msg-user-subscription-expire-time =
     <b>Закончится через: { $expire_time }</b>
 
     Выберите по кнопке или введите свой вариант (в днях), чтобы добавить или отнять.
-
-msg-user-subscription-squads =
-    <b>🔗 Изменить список сквадов</b>
-
-    { $internal_squads ->
-    [0] { empty }
-    *[HAS] <b>⏺️ Внутренние</b>: { $internal_squads }
-    }
-
-    { $external_squad ->
-    [0] { empty }
-    *[HAS] <b>⏹️ Внешний</b>: { $external_squad }
-    }
-
-msg-user-subscription-internal-squads =
-    <b>⏺️ Изменить список внутренних сквадов</b>
-
-    Выберите, какие внутренние группы будут присвоены этому пользователю.
-
-msg-user-subscription-external-squads =
-    <b>⏹️ Изменить внешний сквад</b>
-
-    Выберите, какая внешняя группа будет присвоена этому пользователю.
 
 msg-user-subscription-info =
     <b>💳 Информация о текущей подписке</b>
@@ -768,117 +676,8 @@ msg-user-message =
     Отправьте любое сообщение: текст, изображение или все вместе (поддерживается HTML).
     
 
-# RemnaWave
-msg-remnawave-main =
-    <b>🌊 RemnaWave v{ $version }</b>
-    
-    <b>🖥️ Система</b>:
-    <blockquote>
-    • <b>ЦПУ</b>: { $cpu_cores } { $cpu_cores ->
-    [one] ядро
-    [few] ядра
-    *[more] ядер
-    }
-    • <b>ОЗУ</b>: { $ram_used } / { $ram_total } ({ $ram_used_percent }%)
-    • <b>Аптайм</b>: { $uptime }
-    </blockquote>
-
-msg-remnawave-users =
-    <b>👥 Пользователи</b>
-
-    <b>📊 Статистика</b>:
-    <blockquote>
-    • <b>Всего</b>: { $users_total }
-    • <b>Активные</b>: { $users_active }
-    • <b>Отключенные</b>: { $users_disabled }
-    • <b>Ограниченные</b>: { $users_limited }
-    • <b>Истекшие</b>: { $users_expired }
-    </blockquote>
-
-    <b>🟢 Онлайн</b>:
-    <blockquote>
-    • <b>За день</b>: { $online_last_day }
-    • <b>За неделю</b>: { $online_last_week }
-    • <b>Никогда не заходили</b>: { $online_never }
-    • <b>Сейчас онлайн</b>: { $online_now }
-    </blockquote>
-
-msg-remnawave-host-details =
-    <b>{ $remark } ({ $is_disabled ->
-    [1] выключен
-    *[0] включен
-    })</b>:
-    <blockquote>
-    • <b>Адрес</b>: <code>{ $address }:{ $port }</code>
-    { $inbound_uuid ->
-    [0] { empty }
-    *[HAS] • <b>Инбаунд</b>: <code>{ $inbound_uuid }</code>
-    }
-    </blockquote>
-
-msg-remnawave-node-details =
-    <b>{ $country } { $name } ({ $is_connected ->
-    [1] подключено
-    *[0] отключено
-    })</b>:
-    <blockquote>
-    • <b>Адрес</b>: <code>{ $address }{ $port -> 
-    [0] { empty }
-    *[HAS]:{ $port }
-    }</code>
-    • <b>Аптайм (xray)</b>: { $xray_uptime }
-    • <b>Пользователей онлайн</b>: { $users_online }
-    • <b>Трафик</b>: { $traffic_used } / { $traffic_limit }
-    </blockquote>
-
-msg-remnawave-inbound-details =
-    <b>🔗 { $tag }</b>
-    <blockquote>
-    • <b>ID</b>: <code>{ $inbound_id }</code>
-    • <b>Протокол</b>: { $type } { $network -> 
-    [0] { space }
-    *[HAS] ({ $network })
-    }
-    { $port ->
-    [0] { empty }
-    *[HAS] • <b>Порт</b>: { $port }
-    }
-    { $security ->
-    [0] { empty }
-    *[HAS] • <b>Безопасность</b>: { $security } 
-    }
-    </blockquote>
-
-msg-remnawave-hosts =
-    <b>🌐 Хосты</b>
-
-    { $is_empty ->
-    [1] <i>Нет хостов</i>
-    *[0] { $host }
-    }
-
-msg-remnawave-nodes =
-    <b>🖥️ Ноды</b>
-
-    { $is_empty ->
-    [1] <i>Нет нод</i>
-    *[0] { $node }
-    }
-
-msg-remnawave-inbounds =
-    <b>🔌 Инбаунды</b>
-
-    { $is_empty ->
-    [1] <i>Нет инбаундов</i>
-    *[0] { $inbound }
-    }
-
-
 # RemnaShop
-msg-remnashop-main = <b>🛍 RemnaShop { $version ->
-[0] { space }
-*[HAS] { $version }
-}</b>
+msg-remnashop-main = <b>⚙️ Настройки бота</b>
 
 msg-remnashop-transactions = <b>🧾 Последние транзакции</b>
 
@@ -1318,30 +1117,6 @@ msg-plan-allowed-users =
 
     Введите ID пользователя или Email для добавления в список.
 
-msg-plan-squads =
-    <b>🔗 Сквады</b>
-
-    { $internal_squads ->
-    [0] { space }
-    *[HAS] <b>⏺️ Внутренние</b>: { $internal_squads }
-    }
-
-    { $external_squad ->
-    [0] { space }
-    *[HAS] <b>⏹️ Внешний</b>: { $external_squad }
-    }
-
-msg-plan-internal-squads =
-    <b>⏺️ Изменить список внутренних сквадов</b>
-
-    Выберите, какие внутренние группы будут присвоены этому плану.
-
-msg-plan-external-squads =
-    <b>⏹️ Изменить внешний сквад</b>
-
-    Выберите, какая внешняя группа будет присвоена этому плану.
-
-
 # Notifications
 msg-notifications-main = <b>🔔 Настройка уведомлений</b>
 msg-notifications-user = <b>👥 Пользовательские уведомления</b>
@@ -1491,83 +1266,6 @@ msg-subscription-failed =
     <b>❌ Произошла ошибка!</b>
 
     Не волнуйтесь, техподдержка уже уведомлена и свяжется с вами в ближайшее время. Приносим извинения за неудобства.
-
-
-# Importer
-msg-importer-main = <b>📥 Импорт пользователей</b>
-
-msg-importer-from-xui =
-    <b>📥 Импорт пользователей (3X-UI)</b>
-    
-    { $has_exported -> 
-    [1]
-    <b>🔍 Найдено</b>:
-    <blockquote>
-    Всего пользователей: { $total }
-    С активной подпиской: { $active }
-    С истекшей подпиской: { $expired }
-    </blockquote>
-    *[0]
-    Импортируются все <b>активные</b> пользователи с <b>числовым</b> email.
-
-    Рекомендуется заранее отключить пользователей, у которых в поле email отсутствует Telegram ID. Операция может занять значительное время в зависимости от количества пользователей.
-
-    Отправьте файл базы данных (в формате .db).
-    }
-
-msg-importer-squads =
-    <b>🔗 Список внутренних сквадов</b>
-
-    Выберите, какие внутренние группы будут доступны импортированным пользователям.
-
-msg-importer-import-completed =
-    <b>📥 Импорт пользователей завершен</b>
-    
-    <b>📃 Информация</b>:
-    <blockquote>
-    • <b>Всего пользователей</b>: { $total_count }
-    • <b>Успешно импортированы</b>: { $success_count }
-    • <b>Не удалось импортировать</b>: { $failed_count }
-    </blockquote>
-
-msg-importer-sync-panel =
-    <b>🌀 Синхронизация: панель → бот</b>
-
-    Проходит по всем пользователям в RemnaWave. Если пользователь отсутствует в боте — создает его и импортирует подписку. Если пользователь есть в боте без подписки — импортирует подписку из панели. Если пользователь есть в боте с подпиской — обновляет данные.
-
-msg-importer-sync-bot =
-    <b>🤖 Синхронизация: бот → панель</b>
-
-    Проходит по всем пользователям бота. Если у пользователя нет подписки в боте — пропускает его, панель не затрагивается. Если подписка есть, но пользователь отсутствует в панели — создает его. Если пользователь присутствует в панели — обновляет данные.
-
-msg-importer-sync-panel-completed =
-    <b>📥 Синхронизация панель → бот завершена</b>
-
-    <b>📃 Информация</b>:
-    <blockquote>
-    Всего пользователей в панели: { $total_panel_users }
-    Всего пользователей в боте: { $total_bot_users }
-
-    Новые пользователи: { $added_users }
-    Добавлены подписки: { $added_subscription }
-    Обновлены подписки: { $updated }
-
-    Ошибки при синхронизации: { $errors }
-    </blockquote>
-
-msg-importer-sync-bot-completed =
-    <b>🔄 Синхронизация бот → панель завершена</b>
-
-    <b>📃 Информация</b>:
-    <blockquote>
-    Всего пользователей в боте: { $total_bot_users }
-
-    Обновлены в панели: { $updated }
-    Пересозданы в панели: { $recreated }
-    
-    Без подписки (пропущены): { $skipped_no_subscription }
-    Ошибки при синхронизации: { $errors }
-    </blockquote>
 
 
 # Promocodes

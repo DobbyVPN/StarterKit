@@ -200,10 +200,14 @@ keys, texts, support contact, referral program, users (expiry, block, delete).
 
 ## Removed or idle remnashop features
 
-Device (HWID) limits, traffic limits and resets, squads, the panel dashboard section, the
-importer from other panels and panel webhooks have no effect: the config-delivery service owns
-servers and connections. The code stays in place to keep the diff from upstream small; see
-`docs/remnawave-map.md` for each call.
+Removed: the panel dashboard section, the importer from 3X-UI and the panel, the "sync with
+panel" screen in a user's card, the squads screens in plans and in a user's card, the panel
+webhook endpoint, and upstream's production compose files (they ran the upstream remnashop
+image). They only talked to a Remnawave panel, which StarterKit does not have.
+
+Idle, still in the code: device (HWID) limits, traffic limits and resets, and the node, device
+and traffic notification types. They have no effect, because the config-delivery service owns
+servers and connections. See `docs/remnawave-map.md` for each call.
 
 ## Risks
 

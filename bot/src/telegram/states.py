@@ -100,9 +100,6 @@ class DashboardUser(StatesGroup):
     TRAFFIC_LIMIT = State()
     DEVICE_LIMIT = State()
     EXPIRE_TIME = State()
-    SQUADS = State()
-    INTERNAL_SQUADS = State()
-    EXTERNAL_SQUADS = State()
     DEVICES_LIST = State()
     DISCOUNT = State()
     PERSONAL_DISCOUNT = State()
@@ -115,8 +112,6 @@ class DashboardUser(StatesGroup):
     TRANSACTION = State()
     GIVE_ACCESS = State()
     MESSAGE = State()
-    SYNC = State()
-    SYNC_WAITING = State()
     GIVE_SUBSCRIPTION = State()
     SUBSCRIPTION_DURATION = State()
 
@@ -199,9 +194,6 @@ class RemnashopPlans(StatesGroup):
     PRICES = State()
     PRICE = State()
     ALLOWED = State()
-    SQUADS = State()
-    INTERNAL_SQUADS = State()
-    EXTERNAL_SQUADS = State()
 
 
 class RemnashopMenuEditor(StatesGroup):
@@ -212,26 +204,6 @@ class RemnashopMenuEditor(StatesGroup):
     TYPE = State()
     PAYLOAD = State()
     COLOR = State()
-
-
-class DashboardRemnawave(StatesGroup):
-    MAIN = State()
-    USERS = State()
-    HOSTS = State()
-    NODES = State()
-    INBOUNDS = State()
-
-
-class DashboardImporter(StatesGroup):
-    MAIN = State()
-    FROM_XUI = State()
-    SYNC = State()
-    SQUADS = State()
-    IMPORT_COMPLETED = State()
-    SYNC_PANEL = State()
-    SYNC_PANEL_COMPLETED = State()
-    SYNC_BOT = State()
-    SYNC_BOT_COMPLETED = State()
 
 
 def state_from_string(state_str: str, sep: Optional[str] = ":") -> Optional[State]:

@@ -22,23 +22,12 @@ run: _run_local
 .PHONY: run-local
 run-local: _run_local
 
-.PHONY: run-prod
-run-prod: _run_prod
-
 .PHONY: _run_local
 _run_local:
 ifneq ($(RESET),)
 	@docker compose -f docker-compose.local.yml down -v
 endif
 	@docker compose -f docker-compose.local.yml up --build
-	@docker compose logs -f
-
-.PHONY: _run_prod
-_run_prod:
-ifneq ($(RESET),)
-	@docker compose -f docker-compose.prod.external.yml down -v
-endif
-	@docker compose -f docker-compose.prod.external.yml up --build
 	@docker compose logs -f
 
 # ── Migrations ─────────────────────────────────────────────────────────────────

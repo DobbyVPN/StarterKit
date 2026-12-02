@@ -1,5 +1,3 @@
-from uuid import UUID
-
 from aiogram.enums import ButtonStyle
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
@@ -30,13 +28,10 @@ from .getters import (
     description_getter,
     durations_getter,
     export_getter,
-    external_squads_getter,
-    internal_squads_getter,
     name_getter,
     plans_getter,
     price_getter,
     prices_getter,
-    squads_getter,
     tag_getter,
     traffic_getter,
     type_getter,
@@ -56,16 +51,13 @@ from .handlers import (
     on_duration_select,
     on_export,
     on_export_plan_select,
-    on_external_squad_select,
     on_import_input,
-    on_internal_squad_select,
     on_name_input,
     on_plan_confirm,
     on_plan_delete,
     on_plan_move,
     on_plan_select,
     on_price_input,
-    on_squads,
     on_strategy_select,
     on_tag_input,
     on_tag_remove,
@@ -243,11 +235,6 @@ configurator = Window(
             text=I18nFormat("btn-plans.tag"),
             id="tag",
             state=RemnashopPlans.TAG,
-        ),
-        Button(
-            text=I18nFormat("btn-plans.squads"),
-            id="squads",
-            on_click=on_squads,
         ),
     ),
     Row(
@@ -612,93 +599,6 @@ allowed_users = Window(
     getter=allowed_users_getter,
 )
 
-squads = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-plan-squads"),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-plans.internal-squads"),
-            id="internal",
-            state=RemnashopPlans.INTERNAL_SQUADS,
-        ),
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-plans.external-squads"),
-            id="external",
-            state=RemnashopPlans.EXTERNAL_SQUADS,
-        ),
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-back.general"),
-            id="back",
-            state=RemnashopPlans.CONFIGURATOR,
-        ),
-    ),
-    IgnoreUpdate(),
-    state=RemnashopPlans.SQUADS,
-    getter=squads_getter,
-)
-
-internal_squads = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-plan-internal-squads"),
-    Column(
-        Select(
-            text=I18nFormat(
-                "btn-common.squad-choice",
-                name=F["item"]["name"],
-                selected=F["item"]["selected"],
-            ),
-            id="squad_select",
-            item_id_getter=lambda item: item["uuid"],
-            items="squads",
-            type_factory=UUID,
-            on_click=on_internal_squad_select,
-        ),
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-back.general"),
-            id="back",
-            state=RemnashopPlans.SQUADS,
-        ),
-    ),
-    IgnoreUpdate(),
-    state=RemnashopPlans.INTERNAL_SQUADS,
-    getter=internal_squads_getter,
-)
-
-external_squads = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-plan-external-squads"),
-    Column(
-        Select(
-            text=I18nFormat(
-                "btn-common.squad-choice",
-                name=F["item"]["name"],
-                selected=F["item"]["selected"],
-            ),
-            id="squad_select",
-            item_id_getter=lambda item: item["uuid"],
-            items="squads",
-            type_factory=UUID,
-            on_click=on_external_squad_select,
-        ),
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-back.general"),
-            id="back",
-            state=RemnashopPlans.SQUADS,
-        ),
-    ),
-    IgnoreUpdate(),
-    state=RemnashopPlans.EXTERNAL_SQUADS,
-    getter=external_squads_getter,
-)
-
 router = Dialog(
     plans,
     plans_import,
@@ -716,7 +616,4 @@ router = Dialog(
     prices,
     price,
     allowed_users,
-    squads,
-    internal_squads,
-    external_squads,
 )

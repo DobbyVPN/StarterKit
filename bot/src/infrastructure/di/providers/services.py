@@ -17,7 +17,6 @@ from src.application.common import (
 )
 from src.application.services import (
     PricingService,
-    RemnaWebhookService,
 )
 from src.infrastructure.services import (
     AiogramFileDownloader,
@@ -60,7 +59,6 @@ class ServicesProvider(Provider):
     webhook = provide(source=WebhookService)
 
     # Remnawave is provided by DobbyProvider (src/infrastructure/dobby).
-    remna_webhook = provide(source=RemnaWebhookService, scope=Scope.REQUEST)
 
     notification_queue = provide(source=NotificationQueue)
     notification_worker = provide(source=NotificationWorker)

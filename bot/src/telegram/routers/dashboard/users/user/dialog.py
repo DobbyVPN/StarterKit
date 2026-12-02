@@ -28,18 +28,14 @@ from .getters import (
     devices_getter,
     discount_getter,
     expire_time_getter,
-    external_squads_getter,
     give_access_getter,
     give_subscription_getter,
-    internal_squads_getter,
     points_getter,
     referrals_getter,
     role_getter,
-    squads_getter,
     statistics_getter,
     subscription_duration_getter,
     subscription_getter,
-    sync_getter,
     traffic_limit_getter,
     transaction_getter,
     transactions_getter,
@@ -57,11 +53,9 @@ from .handlers import (
     on_devices,
     on_duration_input,
     on_duration_select,
-    on_external_squad_select,
     on_give_access,
     on_give_subscription,
     on_go_to_user,
-    on_internal_squad_select,
     on_personal_discount_input,
     on_personal_discount_select,
     on_plan_select,
@@ -77,9 +71,6 @@ from .handlers import (
     on_subscription_delete,
     on_subscription_duration_select,
     on_subscription_select,
-    on_sync,
-    on_sync_from_remnashop,
-    on_sync_from_remnawave,
     on_traffic_limit_input,
     on_traffic_limit_select,
     on_transaction_select,
@@ -119,11 +110,6 @@ user = Window(
         ),
     ),
     Row(
-        Button(
-            text=I18nFormat("btn-user.sync"),
-            id="sync",
-            on_click=on_sync,
-        ),
         Button(
             text=I18nFormat("btn-user.give-subscription"),
             id="give_subscription",
@@ -230,12 +216,6 @@ subscription = Window(
             text=I18nFormat("btn-user.subscription-expire-time"),
             id="expire_time",
             state=DashboardUser.EXPIRE_TIME,
-        ),
-        SwitchTo(
-            text=I18nFormat("btn-user.subscription-squads"),
-            id="squads",
-            state=DashboardUser.SQUADS,
-            when=F["can_edit"],
         ),
     ),
     Row(
@@ -359,93 +339,6 @@ expire_time = Window(
     getter=expire_time_getter,
 )
 
-squads = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-user-subscription-squads"),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-user.subscription-internal-squads"),
-            id="internal",
-            state=DashboardUser.INTERNAL_SQUADS,
-        ),
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-user.subscription-external-squads"),
-            id="external",
-            state=DashboardUser.EXTERNAL_SQUADS,
-        ),
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-back.general"),
-            id="back",
-            state=DashboardUser.SUBSCRIPTION,
-        ),
-    ),
-    IgnoreUpdate(),
-    state=DashboardUser.SQUADS,
-    getter=squads_getter,
-)
-
-internal_squads = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-user-subscription-internal-squads"),
-    Column(
-        Select(
-            text=I18nFormat(
-                "btn-common.squad-choice",
-                name=F["item"]["name"],
-                selected=F["item"]["selected"],
-            ),
-            id="select_squad",
-            item_id_getter=lambda item: item["uuid"],
-            items="squads",
-            type_factory=UUID,
-            on_click=on_internal_squad_select,
-        ),
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-back.general"),
-            id="back",
-            state=DashboardUser.SQUADS,
-        ),
-    ),
-    IgnoreUpdate(),
-    state=DashboardUser.INTERNAL_SQUADS,
-    getter=internal_squads_getter,
-)
-
-external_squads = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-user-subscription-external-squads"),
-    Column(
-        Select(
-            text=I18nFormat(
-                "btn-common.squad-choice",
-                name=F["item"]["name"],
-                selected=F["item"]["selected"],
-            ),
-            id="select_squad",
-            item_id_getter=lambda item: item["uuid"],
-            items="squads",
-            type_factory=UUID,
-            on_click=on_external_squad_select,
-        ),
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-back.general"),
-            id="back",
-            state=DashboardUser.SQUADS,
-        ),
-    ),
-    IgnoreUpdate(),
-    state=DashboardUser.EXTERNAL_SQUADS,
-    getter=external_squads_getter,
-)
-
 devices_list = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-user-devices"),
@@ -475,48 +368,6 @@ devices_list = Window(
     IgnoreUpdate(),
     state=DashboardUser.DEVICES_LIST,
     getter=devices_getter,
-)
-
-sync = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-user-sync"),
-    Column(
-        Button(
-            text=I18nFormat("btn-user.sync-remnashop"),
-            id="sync_from_remnashop",
-            on_click=on_sync_from_remnashop,
-        ),
-        Button(
-            text=I18nFormat("btn-user.sync-remnawave"),
-            id="sync_from_remnawave",
-            on_click=on_sync_from_remnawave,
-        ),
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-back.general"),
-            id="back",
-            state=DashboardUser.MAIN,
-        ),
-    ),
-    IgnoreUpdate(),
-    state=DashboardUser.SYNC,
-    getter=sync_getter,
-)
-
-sync_waiting = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-user-sync-waiting"),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-back.general"),
-            id="back",
-            state=DashboardUser.MAIN,
-        ),
-    ),
-    IgnoreUpdate(),
-    state=DashboardUser.SYNC_WAITING,
-    getter=sync_getter,
 )
 
 give_subscription = Window(
@@ -885,12 +736,7 @@ router = Dialog(
     traffic_limit,
     device_limit,
     expire_time,
-    squads,
-    internal_squads,
-    external_squads,
     devices_list,
-    sync,
-    sync_waiting,
     give_subscription,
     subscription_duration,
     statistics,
