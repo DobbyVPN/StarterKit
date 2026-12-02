@@ -10,6 +10,11 @@ from .exporter import UserExporter
 CONNECT_TIMEOUT_SECONDS = 20
 
 
+def known_host(host: str, port: int) -> str:
+    """The host as known_hosts writes it: plain on port 22, [host]:port on any other."""
+    return host if port == 22 else f"[{host}]:{port}"
+
+
 class SftpUserExporter(UserExporter):
     """Writes the key list to the VPN server over SFTP: whole file, then rename.
 
@@ -38,7 +43,9 @@ class SftpUserExporter(UserExporter):
         return posixpath.join(self.base_dir, *parts) if self.base_dir else posixpath.join(*parts)
 
     def _connect(self) -> Any:
-        known_hosts = asyncssh.import_known_hosts(f"[{self.host}]:{self.port} {self.host_key}\n")
+        known_hosts = asyncssh.import_known_hosts(
+            f"{known_host(self.host, self.port)} {self.host_key}\n"
+        )
         return asyncssh.connect(
             self.host,
             port=self.port,

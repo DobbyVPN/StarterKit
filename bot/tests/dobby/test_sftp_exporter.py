@@ -6,7 +6,7 @@ from typing import Any, AsyncIterator
 import asyncssh
 import pytest
 
-from src.infrastructure.dobby.sftp_exporter import SftpUserExporter
+from src.infrastructure.dobby.sftp_exporter import SftpUserExporter, known_host
 
 
 @pytest.fixture
@@ -65,3 +65,9 @@ async def test_unknown_host_key_is_refused(server: dict[str, Any]) -> None:
     with pytest.raises(asyncssh.Error):
         await exporter(server, host_key=other).export(b"# keys\n")
     assert not (server["root"] / "inbox" / "users.json").exists()
+
+
+def test_host_key_line_matches_known_hosts_on_any_port() -> None:
+    # Port 22 is written without brackets; with them the pinned key never matched on port 22.
+    assert known_host("vpn.example.com", 22) == "vpn.example.com"
+    assert known_host("vpn.example.com", 2222) == "[vpn.example.com]:2222"
