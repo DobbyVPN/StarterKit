@@ -157,10 +157,13 @@ done
 say " started."
 say ""
 say "Done. Open your bot in Telegram and send /start."
-if [ -n "$SFTP_HOST" ]; then
-    say "Send this public key to the team that runs the VPN server (it is not a secret):"
-else
-    say "To connect a VPN server later, send this public key to the team (it is not a secret),"
-    say "then run sh install.sh again with the access they give you:"
-fi
+say ""
+say "The VPN server is set up by the team that runs it, not by you: they install the part"
+say "that receives the bot's key list. Send them this public key (it is not a secret):"
+say ""
 cat "$DATA_DIR/sftp_key.pub"
+say ""
+if [ -z "$SFTP_HOST" ]; then
+    say "They reply with the SFTP host, port, user, host key and the link template;"
+    say "then run sh install.sh again and enter them."
+fi
