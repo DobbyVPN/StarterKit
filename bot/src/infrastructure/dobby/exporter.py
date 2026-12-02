@@ -1,10 +1,12 @@
+import json
 import os
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol, Sequence
 from uuid import UUID
+
+SCHEMA_VERSION = 1
 
 
 @dataclass(frozen=True, order=True)
@@ -19,19 +21,15 @@ def key_for(login: UUID) -> str:
     return login.hex
 
 
-def serialize_users(users: Sequence[ExportedUser], generated_at: datetime) -> bytes:
-    """The whole list of active keys, one per line. A key missing from the list loses access.
+def serialize_users(keys: Sequence[str], generation: int) -> bytes:
+    """users.json for the VPN server: the whole list of active keys (agreed 02.12).
 
-    No dates and no personal data: the bot decides who is served, including the cut-off at
-    expiry. generated_at only goes into a comment line, which the server skips.
+    Listed keys are served, omitted keys are revoked. No dates and no personal data: the bot
+    decides who is served, including the cut-off at expiry. The server ignores an identical
+    repeat and rejects a generation older than the last one it applied.
     """
-    lines = [f"# dobby keys, {_iso(generated_at)}"]
-    lines += [key_for(user.id) for user in sorted(users)]
-    return ("\n".join(lines) + "\n").encode()
-
-
-def _iso(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    payload = {"schema": SCHEMA_VERSION, "generation": generation, "users": sorted(keys)}
+    return json.dumps(payload, separators=(",", ":")).encode()
 
 
 class UserExporter(Protocol):

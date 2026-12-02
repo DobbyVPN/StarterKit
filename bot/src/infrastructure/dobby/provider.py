@@ -166,12 +166,19 @@ class DobbyProvider(Provider):
         exporter: UserExporter,
         redis: Redis,
         config: DobbyConfig,
+        uow: UnitOfWork,
+        subscription_dao: SubscriptionDao,
+        user_dao: UserDao,
+        links: SubscriptionLinkProvider,
+        notifier: Notifier,
     ) -> UserExportJob:
+        notices = KeyDeliveryNotices(uow, subscription_dao, user_dao, links, notifier)
         return UserExportJob(
             load_users=lambda: load_snapshot(session),
             exporter=exporter,
             state=RedisExportState(redis),
             force_interval_seconds=config.force_export_interval_seconds,
+            on_hold=notices.on_hold,
         )
 
     @provide(scope=Scope.REQUEST)

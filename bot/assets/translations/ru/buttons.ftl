@@ -614,6 +614,7 @@ btn-connect =
     .copy-key = Скопировать ключ
 
 btn-admin =
+    .keys-upload-anyway = ✅ Загрузить всё равно
     .users = 👥 Пользователи
     .payments = 💳 Оплаты
     .broadcast = 📣 Рассылка

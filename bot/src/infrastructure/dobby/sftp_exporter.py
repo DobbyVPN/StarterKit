@@ -49,8 +49,8 @@ class SftpUserExporter(UserExporter):
         )
 
     async def export(self, content: bytes) -> None:
-        final = self._path("inbox", "keys.txt")
-        temp = self._path("inbox", ".keys.txt.tmp")
+        final = self._path("inbox", "users.json")
+        temp = self._path("inbox", "users.json.tmp")
         async with self._connect() as conn, conn.start_sftp_client() as sftp:
             async with sftp.open(temp, "wb") as f:
                 await f.write(content)

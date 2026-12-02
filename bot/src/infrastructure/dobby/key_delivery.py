@@ -8,9 +8,14 @@ from src.application.common.dao import SubscriptionDao, UserDao
 from src.application.common.uow import UnitOfWork
 from src.application.dto import MessagePayloadDto
 from src.core.constants import GOTO_PREFIX
+from src.core.enums import Role
 from src.telegram.states import MainMenu
 
+from .export_job import Held
 from .links import SubscriptionLinkProvider
+
+# Callback of the owner's "upload anyway" button on a held key list: prefix + list digest.
+CONFIRM_UPLOAD_PREFIX = "dobby_keys_confirm:"
 
 
 def key_ready_keyboard() -> InlineKeyboardMarkup:
@@ -85,3 +90,29 @@ class KeyDeliveryNotices:
                 delete_after=None,
             )
         )
+
+    async def on_hold(self, held: Held) -> None:
+        """The bot did not upload the key list; the owner decides."""
+        if held.empty:
+            payload = MessagePayloadDto(
+                i18n_key="ntf-admin.keys-list-empty",
+                i18n_kwargs={"before": held.before},
+                delete_after=None,
+            )
+        else:
+            payload = MessagePayloadDto(
+                i18n_key="ntf-admin.keys-large-drop",
+                i18n_kwargs={"removed": held.removed, "before": held.before},
+                reply_markup=InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [
+                            InlineKeyboardButton(
+                                text="btn-admin.keys-upload-anyway",
+                                callback_data=f"{CONFIRM_UPLOAD_PREFIX}{held.digest}",
+                            )
+                        ]
+                    ]
+                ),
+                delete_after=None,
+            )
+        await self.notifier.notify_admins(payload, roles=[Role.OWNER])

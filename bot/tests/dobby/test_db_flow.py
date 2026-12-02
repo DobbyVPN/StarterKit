@@ -8,6 +8,7 @@ Runs only when DOBBY_DB_TESTS=1, inside the compose network with migrations appl
 # which only the DB test run provides.
 # ruff: noqa: PLC0415
 
+import json
 import os
 import random
 from datetime import timedelta
@@ -40,7 +41,7 @@ class RecordingPublisher:
 async def container(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncContainer]:
-    monkeypatch.setenv("DOBBY_EXPORT_PATH", str(tmp_path / "keys.txt"))
+    monkeypatch.setenv("DOBBY_EXPORT_PATH", str(tmp_path / "users.json"))
     monkeypatch.setenv("DOBBY_SUBSCRIPTION_URL_TEMPLATE", "https://sub.example.invalid/{id}")
 
     from aiogram_dialog import BgManagerFactory
@@ -79,8 +80,7 @@ async def export(container: AsyncContainer) -> set[str]:
         job = await request.get(UserExportJob)
         await job.run(force=True)
         path = (await request.get(DobbyConfig)).export_path
-    lines = path.read_text().splitlines()
-    return {line for line in lines if line and not line.startswith("#")}
+    return set(json.loads(path.read_text())["users"])
 
 
 async def take_trial(container: AsyncContainer, user_id: int) -> str:
@@ -139,7 +139,13 @@ async def test_subscription_lifecycle_reaches_the_file(container: AsyncContainer
             user = await user_dao.create(
                 UserDto(telegram_id=telegram_id, name="Test", referral_code=f"t{telegram_id}")
             )
+            # Another active user, so the list never becomes empty: the bot does not upload an
+            # empty list.
+            bystander = await user_dao.create(
+                UserDto(telegram_id=telegram_id + 1, name="Other", referral_code=f"o{telegram_id}")
+            )
             await uow.commit()
+    await take_trial(container, bystander.id)
 
     async def toggle_block() -> None:
         async with container(scope=Scope.REQUEST) as request:
@@ -204,6 +210,7 @@ async def test_subscription_lifecycle_reaches_the_file(container: AsyncContainer
             uow, user_dao = await request.get(UnitOfWork), await request.get(UserDao)
             async with uow:
                 await user_dao.delete(user.id)
+                await user_dao.delete(bystander.id)
                 await uow.commit()
 
 

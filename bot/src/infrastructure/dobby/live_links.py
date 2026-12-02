@@ -3,7 +3,7 @@
 After the key list goes to the VPN server, the server makes new keys work within seconds.
 The bot checks each new link and marks it live; until then the user sees "the key will appear
 in a couple of minutes". If a link is still not open after a minute, the owner is told that
-key sync is not working; the reason is in the server component's log.
+key sync is not working and to contact the team that runs the VPN server.
 """
 
 import time
