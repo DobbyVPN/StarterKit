@@ -1,3 +1,5 @@
+from typing import Any, Awaitable, Callable
+
 from adaptix import Retort
 from aiogram import F, Router
 from aiogram.filters import CommandStart
@@ -8,7 +10,7 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 from loguru import logger
 
-from src.application.common import Notifier, Redirect
+from src.application.common import Notifier, Redirect, TranslatorRunner
 from src.application.common.dao import PlanDao, SettingsDao, SubscriptionDao
 from src.application.dto import (
     MediaDescriptorDto,
@@ -53,10 +55,27 @@ async def on_start_dialog(user: TelegramUserDto, dialog_manager: DialogManager) 
     )
 
 
+async def _send_welcome(
+    user: TelegramUserDto,
+    send: Callable[[str], Awaitable[Any]],
+    subscription_dao: SubscriptionDao,
+    i18n: TranslatorRunner,
+) -> None:
+    """The idea of the service, before the menu, for users who never had a subscription.
+    Users with a subscription (active, paused or expired) get their usual screen only."""
+    if await subscription_dao.get_current(user.id) is None:
+        await send(i18n.get("msg-start-welcome"))
+
+
 @router.message(CommandStart(ignore_case=True))
 async def on_start_command(
-    message: Message, user: TelegramUserDto, dialog_manager: DialogManager
+    message: Message,
+    user: TelegramUserDto,
+    dialog_manager: DialogManager,
+    subscription_dao: FromDishka[SubscriptionDao],
+    i18n: FromDishka[TranslatorRunner],
 ) -> None:
+    await _send_welcome(user, message.answer, subscription_dao, i18n)
     await on_start_dialog(user, dialog_manager)
 
 
@@ -65,7 +84,11 @@ async def on_rules_accept(
     callback: CallbackQuery,
     user: TelegramUserDto,
     dialog_manager: DialogManager,
+    subscription_dao: FromDishka[SubscriptionDao],
+    i18n: FromDishka[TranslatorRunner],
 ) -> None:
+    if callback.message is not None:
+        await _send_welcome(user, callback.message.answer, subscription_dao, i18n)
     await on_start_dialog(user, dialog_manager)
 
 
@@ -74,7 +97,11 @@ async def on_channel_confirm(
     callback: CallbackQuery,
     user: TelegramUserDto,
     dialog_manager: DialogManager,
+    subscription_dao: FromDishka[SubscriptionDao],
+    i18n: FromDishka[TranslatorRunner],
 ) -> None:
+    if callback.message is not None:
+        await _send_welcome(user, callback.message.answer, subscription_dao, i18n)
     await on_start_dialog(user, dialog_manager)
 
 
