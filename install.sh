@@ -9,7 +9,8 @@
 #
 # Answers can also come from the environment, for unattended installs: INSTALL_BOT_TOKEN,
 # INSTALL_OWNER_ID, INSTALL_SUPPORT_USERNAME, INSTALL_YOOKASSA_SHOP_ID,
-# INSTALL_YOOKASSA_SECRET_KEY, INSTALL_SFTP_HOST, INSTALL_SFTP_PORT, INSTALL_SFTP_HOST_KEY,
+# INSTALL_YOOKASSA_SECRET_KEY, INSTALL_SFTP_HOST, INSTALL_SFTP_PORT, INSTALL_SFTP_USER,
+# INSTALL_SFTP_HOST_KEY,
 # INSTALL_SUBSCRIPTION_URL. INSTALL_NO_START=1 writes the files without starting Docker.
 set -eu
 
@@ -92,9 +93,11 @@ fi
 say ""
 say "3. The VPN server (from the team; leave the host empty to connect it later)"
 ask SFTP_HOST "SFTP host"
-SFTP_PORT=22 SFTP_HOST_KEY="" SUBSCRIPTION_URL="https://sub.example.invalid/{id}"
+SFTP_PORT=22 SFTP_USER=dobbybot SFTP_HOST_KEY="" SUBSCRIPTION_URL="https://sub.example.invalid/{id}"
 if [ -n "$SFTP_HOST" ]; then
     ask SFTP_PORT "SFTP port" 22
+    ask SFTP_USER "SFTP user" dobbybot
+    printf '%s' "$SFTP_USER" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || fail "invalid SFTP user name."
     ask SFTP_HOST_KEY "Server host key (ssh-ed25519 AAAA...)"
     printf '%s' "$SFTP_HOST_KEY" | grep -Eq '^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$' || fail "the host key looks like: ssh-ed25519 AAAA..."
     ask SUBSCRIPTION_URL "Subscription link, {id} is the key (https://.../keys/{id}/dobby.toml)"
@@ -122,6 +125,7 @@ set_env DOBBY_YOOKASSA_SHOP_ID "$YOOKASSA_SHOP_ID"
 set_env DOBBY_YOOKASSA_SECRET_KEY "$YOOKASSA_SECRET_KEY"
 set_env DOBBY_SFTP_HOST "$SFTP_HOST"
 set_env DOBBY_SFTP_PORT "$SFTP_PORT"
+set_env DOBBY_SFTP_USER "$SFTP_USER"
 set_env DOBBY_SFTP_HOST_KEY "$SFTP_HOST_KEY"
 set_env DOBBY_SUBSCRIPTION_URL_TEMPLATE "$SUBSCRIPTION_URL"
 set_env UVICORN_RELOAD_ENABLED false

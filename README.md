@@ -20,7 +20,7 @@ git clone https://github.com/DobbyVPN/StarterKit.git && cd StarterKit && sh inst
 
 - the bot token, your Telegram ID and the support username;
 - the YooKassa shop (optional, can be set later in the bot);
-- the VPN server access from the team (optional, can be added by running it again).
+- the VPN server access from the team: SFTP host, port, user (default `dobbybot`), host key and the link template (optional, can be added by running it again).
 
 It generates the encryption key, the database password and the bot's SSH key for the VPN server, writes `bot/.env` (mode 600), and starts the bot. At the end it prints the bot's public key for the team. Running it again keeps the generated keys and passwords.
 
