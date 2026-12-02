@@ -25,7 +25,7 @@ from .links import SubscriptionLinkProvider, TemplateLinkProvider
 from .live_links import HttpLinkProbe, LinkProbe, LinkWatcher, LiveLinkStore, RedisLiveLinks
 from .payment_check import FAST_POLL_SCHEDULE, CheckThrottle, PaymentStatusChecker
 from .reminders import RedisReminderLog, RenewalReminders, load_reminder_rows
-from .sftp_exporter import SftpUserExporter
+from .sftp_exporter import JumpHost, SftpUserExporter
 from .snapshot import has_subscriptions, load_snapshot
 
 
@@ -78,12 +78,23 @@ class DobbyProvider(Provider):
             return FileUserExporter(config.export_path)
         if not config.sftp_host_key:
             raise ValueError("DOBBY_SFTP_HOST_KEY is required with DOBBY_SFTP_HOST")
+        jump = None
+        if config.sftp_jump_host:
+            if not config.sftp_jump_host_key:
+                raise ValueError("DOBBY_SFTP_JUMP_HOST_KEY is required with DOBBY_SFTP_JUMP_HOST")
+            jump = JumpHost(
+                host=config.sftp_jump_host,
+                port=config.sftp_jump_port,
+                username=config.sftp_jump_user,
+                host_key=config.sftp_jump_host_key,
+            )
         return SftpUserExporter(
             host=config.sftp_host,
             port=config.sftp_port,
             username=config.sftp_user,
             key_path=config.sftp_key_path,
             host_key=config.sftp_host_key,
+            jump=jump,
         )
 
     @provide

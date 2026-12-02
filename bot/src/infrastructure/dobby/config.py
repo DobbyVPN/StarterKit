@@ -21,6 +21,12 @@ class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
     sftp_key_path: Path = Path("/opt/remnashop/data/sftp_key")
     # The server's host key, e.g. "ssh-ed25519 AAAA...": pinned, never trusted on first use.
     sftp_host_key: str = ""
+    # The seller's ingress, when the VPN server is reachable only through it (ssh jump).
+    # Empty: connect to sftp_host directly. sftp_host is then the VPN server's tunnel address.
+    sftp_jump_host: str = ""
+    sftp_jump_port: int = 22
+    sftp_jump_user: str = "dobbyjump"
+    sftp_jump_host_key: str = ""
 
     # Subscription link shown to the user. "{id}" is replaced with the user's key, e.g.
     # https://<subscription host>/keys/{id}/dobby.toml. The ".invalid" default means no server.
