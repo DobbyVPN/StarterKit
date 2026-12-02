@@ -20,7 +20,7 @@ from src.core.utils.i18n_helpers import (
     i18n_format_expire_time,
     i18n_format_traffic_limit,
 )
-from src.infrastructure.dobby.links import is_key_issued
+from src.infrastructure.dobby.live_links import LiveLinkStore, key_ready
 
 
 def _get_gateway_title(i18n: TranslatorRunner, gateway: PaymentGatewayDto) -> str:
@@ -301,6 +301,7 @@ async def getter_connect(
     user: TelegramUserDto,
     subscription_dao: FromDishka[SubscriptionDao],
     settings_dao: FromDishka[SettingsDao],
+    live_links: FromDishka[LiveLinkStore],
     **kwargs: Any,
 ) -> dict[str, Any]:
     current_subscription = await subscription_dao.get_current(user.id)
@@ -316,7 +317,7 @@ async def getter_connect(
         "connection_url": config.bot.mini_app_url or current_subscription.url,
         "subscription_url": current_subscription.url,
         "connectable": True,
-        "key_issued": is_key_issued(current_subscription.url),
+        "key_issued": await key_ready(current_subscription.url, live_links),
     }
 
 
@@ -328,6 +329,7 @@ async def success_payment_getter(
     subscription_dao: FromDishka[SubscriptionDao],
     settings_dao: FromDishka[SettingsDao],
     i18n: FromDishka[TranslatorRunner],
+    live_links: FromDishka[LiveLinkStore],
     **kwargs: Any,
 ) -> dict[str, Any]:
     start_data = cast(dict[str, Any], dialog_manager.start_data)
@@ -352,5 +354,5 @@ async def success_payment_getter(
         "connection_url": config.bot.mini_app_url or subscription.url,
         "subscription_url": subscription.url,
         "connectable": True,
-        "key_issued": is_key_issued(subscription.url),
+        "key_issued": await key_ready(subscription.url, live_links),
     }

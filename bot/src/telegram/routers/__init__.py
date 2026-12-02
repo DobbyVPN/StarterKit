@@ -13,6 +13,7 @@ def setup_routers(router: Router) -> None:
         extra.member.router,
         extra.channel_member.router,
         extra.payment_check.router,
+        extra.key_list.router,
         extra.goto.router,
         extra.inline.router,
         #

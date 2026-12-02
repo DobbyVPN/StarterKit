@@ -1,43 +1,50 @@
+import hashlib
+import json
 import os
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol, Sequence
 from uuid import UUID
 
-import orjson
-
-EXPORT_FORMAT_VERSION = 2
+SCHEMA_VERSION = 1
 
 
 @dataclass(frozen=True, order=True)
 class ExportedUser:
-    # Login: the permanent id the bot issues to a user, never a Telegram username.
-    # The subscription link is built from it, so it must not change.
+    # The permanent random login the bot issues to a user, never a Telegram id or name.
+    # The key in the subscription link is built from it, so it must not change.
     id: UUID
 
 
-def serialize_users(users: Sequence[ExportedUser], generated_at: datetime) -> bytes:
-    """The full list of logins to serve. Logins missing from the list are removed.
+def key_for(login: UUID) -> str:
+    """The key in the subscription link: 32 hex characters of the random login."""
+    return login.hex
 
-    No dates: the bot decides who is served, including the cut-off at expiry.
-    The JSON wrapper is a placeholder until the exact file syntax is agreed.
+
+def service_key(secret: str) -> str:
+    """A key no user ever gets, listed only when every subscription has ended.
+
+    The server refuses an empty list (it may be a reinstalled bot with an empty database), so
+    when all subscriptions end for real, the bot lists this key alone and everyone else is
+    revoked. Derived from the bot's secret: stable while .env is kept, and nobody can guess it.
     """
-    payload = {
-        "version": EXPORT_FORMAT_VERSION,
-        "generated_at": _iso(generated_at),
-        "logins": [str(user.id) for user in sorted(users)],
-    }
-    return orjson.dumps(payload, option=orjson.OPT_INDENT_2)
+    return hashlib.sha256(b"dobby-service-key:" + secret.encode()).hexdigest()[:32]
 
 
-def _iso(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+def serialize_users(keys: Sequence[str], generation: int) -> bytes:
+    """users.json for the VPN server: the whole list of active keys (agreed 02.12).
+
+    Listed keys are served, omitted keys are revoked. No dates and no personal data: the bot
+    decides who is served, including the cut-off at expiry. The server ignores an identical
+    repeat and rejects a generation older than the last one it applied.
+    """
+    payload = {"schema": SCHEMA_VERSION, "generation": generation, "users": sorted(keys)}
+    return json.dumps(payload, separators=(",", ":")).encode()
 
 
 class UserExporter(Protocol):
-    """Hands the full user list to the config-delivery service. Must replace, not append."""
+    """Hands the whole key list to the VPN server. Must replace, not append."""
 
     async def export(self, content: bytes) -> None: ...
 

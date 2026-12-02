@@ -2,13 +2,15 @@ from typing import Optional, Protocol
 from urllib.parse import urlparse
 from uuid import UUID
 
+from .exporter import key_for
+
 
 class SubscriptionLinkProvider(Protocol):
     def url_for(self, subscription_id: UUID) -> str: ...
 
 
 class TemplateLinkProvider(SubscriptionLinkProvider):
-    """Builds the link from a template. Stub until the config-delivery service defines links."""
+    """Builds the link from a template: "{id}" becomes the key, e.g. .../keys/{id}/dobby.toml."""
 
     def __init__(self, template: str) -> None:
         if "{id}" not in template:
@@ -16,7 +18,7 @@ class TemplateLinkProvider(SubscriptionLinkProvider):
         self.template = template
 
     def url_for(self, subscription_id: UUID) -> str:
-        return self.template.replace("{id}", str(subscription_id))
+        return self.template.replace("{id}", key_for(subscription_id))
 
 
 def is_key_issued(url: Optional[str]) -> bool:

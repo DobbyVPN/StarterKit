@@ -5,23 +5,28 @@ from dishka import Provider, Scope, provide
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.application.common import EventPublisher, Remnawave
+from src.application.common import EventPublisher, Notifier, Remnawave
 from src.application.common.dao import SubscriptionDao, TransactionDao, UserDao
 from src.application.common.payment_watcher import PaymentWatcher
 from src.application.common.referral_bonus import ReferralFriendBonus
+from src.application.common.uow import UnitOfWork
 from src.application.use_cases.gateways.commands.payment import ProcessPayment
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
+from src.core.config import AppConfig
 
 from .admin import AdminSummaryService, ClientViewStore, RedisClientViewStore
 from .backend import DobbyBackend, ExportTrigger
 from .config import DobbyConfig
 from .downloads import AndroidDownloadLink
 from .export_job import RedisExportState, UserExportJob
-from .exporter import FileUserExporter, UserExporter
+from .exporter import FileUserExporter, UserExporter, service_key
+from .key_delivery import KeyDeliveryNotices
 from .links import SubscriptionLinkProvider, TemplateLinkProvider
+from .live_links import HttpLinkProbe, LinkProbe, LinkWatcher, LiveLinkStore, RedisLiveLinks
 from .payment_check import FAST_POLL_SCHEDULE, CheckThrottle, PaymentStatusChecker
 from .reminders import RedisReminderLog, RenewalReminders, load_reminder_rows
-from .snapshot import load_snapshot
+from .sftp_exporter import SftpUserExporter
+from .snapshot import has_subscriptions, load_snapshot
 
 
 class TaskiqExportTrigger(ExportTrigger):
@@ -69,8 +74,25 @@ class DobbyProvider(Provider):
 
     @provide
     def get_exporter(self, config: DobbyConfig) -> UserExporter:
-        # Replace with the sftp exporter once the target and format are agreed.
-        return FileUserExporter(config.export_path)
+        if not config.sftp_host:
+            return FileUserExporter(config.export_path)
+        if not config.sftp_host_key:
+            raise ValueError("DOBBY_SFTP_HOST_KEY is required with DOBBY_SFTP_HOST")
+        return SftpUserExporter(
+            host=config.sftp_host,
+            port=config.sftp_port,
+            username=config.sftp_user,
+            key_path=config.sftp_key_path,
+            host_key=config.sftp_host_key,
+        )
+
+    @provide
+    def get_live_links(self, redis: Redis) -> LiveLinkStore:
+        return RedisLiveLinks(redis)
+
+    @provide
+    def get_link_probe(self) -> LinkProbe:
+        return HttpLinkProbe()
 
     @provide
     def get_export_trigger(self) -> ExportTrigger:
@@ -145,10 +167,40 @@ class DobbyProvider(Provider):
         exporter: UserExporter,
         redis: Redis,
         config: DobbyConfig,
+        uow: UnitOfWork,
+        subscription_dao: SubscriptionDao,
+        user_dao: UserDao,
+        links: SubscriptionLinkProvider,
+        notifier: Notifier,
+        app_config: AppConfig,
     ) -> UserExportJob:
+        notices = KeyDeliveryNotices(uow, subscription_dao, user_dao, links, notifier)
         return UserExportJob(
             load_users=lambda: load_snapshot(session),
             exporter=exporter,
             state=RedisExportState(redis),
             force_interval_seconds=config.force_export_interval_seconds,
+            on_hold=notices.on_hold,
+            service_key=service_key(app_config.crypt_key.get_secret_value()),
+            has_history=lambda: has_subscriptions(session),
+        )
+
+    @provide(scope=Scope.REQUEST)
+    def get_link_watcher(
+        self,
+        store: LiveLinkStore,
+        probe: LinkProbe,
+        links: SubscriptionLinkProvider,
+        uow: UnitOfWork,
+        subscription_dao: SubscriptionDao,
+        user_dao: UserDao,
+        notifier: Notifier,
+    ) -> LinkWatcher:
+        notices = KeyDeliveryNotices(uow, subscription_dao, user_dao, links, notifier)
+        return LinkWatcher(
+            store=store,
+            probe=probe,
+            links=links,
+            on_live=notices.on_live,
+            on_stuck=notices.on_stuck,
         )

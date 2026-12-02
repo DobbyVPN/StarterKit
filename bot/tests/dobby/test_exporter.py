@@ -1,26 +1,30 @@
+import json
 import os
-from datetime import datetime, timezone
+import re
 from pathlib import Path
 from uuid import UUID
 
-import orjson
 import pytest
 
-from src.infrastructure.dobby.exporter import ExportedUser, FileUserExporter, serialize_users
+from src.infrastructure.dobby.exporter import (
+    FileUserExporter,
+    key_for,
+    serialize_users,
+)
 
 A = UUID("00000000-0000-0000-0000-00000000000a")
 B = UUID("00000000-0000-0000-0000-00000000000b")
-NOW = datetime(2026, 11, 19, 12, 0, tzinfo=timezone.utc)
 
 
-def test_serialize_lists_sorted_logins_without_dates() -> None:
-    users = [ExportedUser(id=B), ExportedUser(id=A)]
-    data = orjson.loads(serialize_users(users, generated_at=NOW))
-    assert data == {
-        "version": 2,
-        "generated_at": "2026-11-19T12:00:00Z",
-        "logins": [str(A), str(B)],
-    }
+def test_serialize_is_the_agreed_json_sorted_without_dates() -> None:
+    data = json.loads(serialize_users([B.hex, A.hex], generation=1764633600))
+    assert data == {"schema": 1, "generation": 1764633600, "users": [A.hex, B.hex]}
+
+
+def test_key_has_no_dashes_and_fits_the_server_rule() -> None:
+    key = key_for(UUID("12345678-1234-5678-1234-567812345678"))
+    assert key == "12345678123456781234567812345678"
+    assert re.fullmatch(r"[A-Za-z0-9_-]{16,64}", key)
 
 
 async def test_file_exporter_writes_and_replaces(tmp_path: Path) -> None:

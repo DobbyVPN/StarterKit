@@ -9,11 +9,19 @@ DEFAULT_REMINDER_HOURS_BEFORE: tuple[int, ...] = (72, 24)
 
 
 class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
-    # Where the file exporter writes the user list. Placeholder until the sftp target is known.
+    # Where the key list goes when no SFTP server is set: a local file (development).
     export_path: Path = Path("/opt/remnashop/data/users.json")
 
-    # Subscription link shown to the user. "{id}" is replaced with the subscription id.
-    # Placeholder until the config-delivery service defines its link format.
+    # The VPN server's SFTP-only account for the key list. Empty host: write export_path.
+    sftp_host: str = ""
+    sftp_port: int = 22
+    sftp_user: str = "dobbybot"
+    sftp_key_path: Path = Path("/opt/remnashop/data/sftp_key")
+    # The server's host key, e.g. "ssh-ed25519 AAAA...": pinned, never trusted on first use.
+    sftp_host_key: str = ""
+
+    # Subscription link shown to the user. "{id}" is replaced with the user's key, e.g.
+    # https://<subscription host>/keys/{id}/dobby.toml. The ".invalid" default means no server.
     subscription_url_template: str = "https://sub.example.invalid/{id}"
 
     # A full export is forced at least this often even if nothing changed.

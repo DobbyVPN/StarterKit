@@ -43,6 +43,13 @@ def build_snapshot(rows: Iterable[SubscriptionRow], now: datetime) -> list[Expor
     return sorted(users)
 
 
+async def has_subscriptions(session: AsyncSession) -> bool:
+    """The bot has served someone before: an empty active list then means they all ended,
+    not a reinstalled bot with an empty database."""
+    result = await session.execute(select(Subscription.id).limit(1))
+    return result.first() is not None
+
+
 async def load_snapshot(session: AsyncSession) -> list[ExportedUser]:
     stmt = select(
         Subscription.user_remna_id,

@@ -83,7 +83,7 @@ def test_key_issued(url: Optional[str], issued: bool) -> None:
 
 
 def test_active_subscription() -> None:
-    data = subscription_screen_data(sub(days=9.5))
+    data = subscription_screen_data(sub(days=9.5), key_is_live=True)
     assert data["sub_state"] == SubState.ACTIVE
     assert data["days_left"] == 10
     assert data["purchase_type"] == PurchaseType.RENEW

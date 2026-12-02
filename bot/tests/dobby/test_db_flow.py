@@ -8,13 +8,14 @@ Runs only when DOBBY_DB_TESTS=1, inside the compose network with migrations appl
 # which only the DB test run provides.
 # ruff: noqa: PLC0415
 
+import json
 import os
 import random
 from datetime import timedelta
 from pathlib import Path
 from typing import AsyncIterator
+from uuid import UUID
 
-import orjson
 import pytest
 from dishka import AsyncContainer, Provider, Scope, make_async_container, provide
 
@@ -79,7 +80,7 @@ async def export(container: AsyncContainer) -> set[str]:
         job = await request.get(UserExportJob)
         await job.run(force=True)
         path = (await request.get(DobbyConfig)).export_path
-    return set(orjson.loads(path.read_bytes())["logins"])
+    return set(json.loads(path.read_text())["users"])
 
 
 async def take_trial(container: AsyncContainer, user_id: int) -> str:
@@ -114,8 +115,8 @@ async def take_trial(container: AsyncContainer, user_id: int) -> str:
         )
         sub = await (await request.get(SubscriptionDao)).get_current(user_id)
         assert sub is not None
-        assert sub.url == f"https://sub.example.invalid/{sub.user_remna_id}"
-        return str(sub.user_remna_id)
+        assert sub.url == f"https://sub.example.invalid/{UUID(str(sub.user_remna_id)).hex}"
+        return UUID(str(sub.user_remna_id)).hex
 
 
 async def test_subscription_lifecycle_reaches_the_file(container: AsyncContainer) -> None:
@@ -138,7 +139,13 @@ async def test_subscription_lifecycle_reaches_the_file(container: AsyncContainer
             user = await user_dao.create(
                 UserDto(telegram_id=telegram_id, name="Test", referral_code=f"t{telegram_id}")
             )
+            # Another active user, so the list never becomes empty: the bot does not upload an
+            # empty list.
+            bystander = await user_dao.create(
+                UserDto(telegram_id=telegram_id + 1, name="Other", referral_code=f"o{telegram_id}")
+            )
             await uow.commit()
+    await take_trial(container, bystander.id)
 
     async def toggle_block() -> None:
         async with container(scope=Scope.REQUEST) as request:
@@ -157,7 +164,7 @@ async def test_subscription_lifecycle_reaches_the_file(container: AsyncContainer
             add = await request.get(AddSubscriptionDuration)
             await add.system(AddSubscriptionDurationDto(user_id=user.id, days=10))
             sub = await (await request.get(SubscriptionDao)).get_current(user.id)
-            assert sub is not None and str(sub.user_remna_id) == login
+            assert sub is not None and UUID(str(sub.user_remna_id)).hex == login
         assert login in await export(container)
 
         # Disable and enable again.
@@ -203,6 +210,7 @@ async def test_subscription_lifecycle_reaches_the_file(container: AsyncContainer
             uow, user_dao = await request.get(UnitOfWork), await request.get(UserDao)
             async with uow:
                 await user_dao.delete(user.id)
+                await user_dao.delete(bystander.id)
                 await uow.commit()
 
 
