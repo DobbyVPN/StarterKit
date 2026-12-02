@@ -10,8 +10,8 @@
 # Answers can also come from the environment, for unattended installs: INSTALL_BOT_TOKEN,
 # INSTALL_OWNER_ID, INSTALL_SUPPORT_USERNAME, INSTALL_YOOKASSA_SHOP_ID,
 # INSTALL_YOOKASSA_SECRET_KEY, INSTALL_SFTP_HOST, INSTALL_SFTP_PORT, INSTALL_SFTP_USER,
-# INSTALL_SFTP_HOST_KEY,
-# INSTALL_SUBSCRIPTION_URL. INSTALL_NO_START=1 writes the files without starting Docker.
+# INSTALL_SFTP_HOST_KEY, INSTALL_SFTP_JUMP_HOST, INSTALL_SFTP_JUMP_PORT, INSTALL_SFTP_JUMP_USER,
+# INSTALL_SFTP_JUMP_HOST_KEY, INSTALL_SUBSCRIPTION_URL. INSTALL_NO_START=1 writes the files without starting Docker.
 set -eu
 
 cd "$(dirname "$0")"
@@ -92,14 +92,23 @@ fi
 
 say ""
 say "3. The VPN server (from the team; leave the host empty to connect it later)"
-ask SFTP_HOST "SFTP host"
+ask SFTP_HOST "SFTP host (the VPN server's tunnel address when it is reached through the ingress)"
 SFTP_PORT=22 SFTP_USER=dobbybot SFTP_HOST_KEY="" SUBSCRIPTION_URL="https://sub.example.invalid/{id}"
+SFTP_JUMP_HOST="" SFTP_JUMP_PORT=22 SFTP_JUMP_USER=dobbyjump SFTP_JUMP_HOST_KEY=""
 if [ -n "$SFTP_HOST" ]; then
     ask SFTP_PORT "SFTP port" 22
     ask SFTP_USER "SFTP user" dobbybot
     printf '%s' "$SFTP_USER" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || fail "invalid SFTP user name."
     ask SFTP_HOST_KEY "Server host key (ssh-ed25519 AAAA...)"
     printf '%s' "$SFTP_HOST_KEY" | grep -Eq '^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$' || fail "the host key looks like: ssh-ed25519 AAAA..."
+    ask SFTP_JUMP_HOST "Ingress host to go through (empty: the VPN server is reached directly)"
+    if [ -n "$SFTP_JUMP_HOST" ]; then
+        ask SFTP_JUMP_PORT "Ingress SSH port" 22
+        ask SFTP_JUMP_USER "Ingress user" dobbyjump
+        printf '%s' "$SFTP_JUMP_USER" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || fail "invalid ingress user name."
+        ask SFTP_JUMP_HOST_KEY "Ingress host key (ssh-ed25519 AAAA...)"
+        printf '%s' "$SFTP_JUMP_HOST_KEY" | grep -Eq '^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$' || fail "the host key looks like: ssh-ed25519 AAAA..."
+    fi
     ask SUBSCRIPTION_URL "Subscription link, {id} is the key (https://.../keys/{id}/dobby.toml)"
     case "$SUBSCRIPTION_URL" in https://*"{id}"*) ;; *) fail "the link must start with https:// and contain {id}." ;; esac
 fi
@@ -127,6 +136,10 @@ set_env DOBBY_SFTP_HOST "$SFTP_HOST"
 set_env DOBBY_SFTP_PORT "$SFTP_PORT"
 set_env DOBBY_SFTP_USER "$SFTP_USER"
 set_env DOBBY_SFTP_HOST_KEY "$SFTP_HOST_KEY"
+set_env DOBBY_SFTP_JUMP_HOST "$SFTP_JUMP_HOST"
+set_env DOBBY_SFTP_JUMP_PORT "$SFTP_JUMP_PORT"
+set_env DOBBY_SFTP_JUMP_USER "$SFTP_JUMP_USER"
+set_env DOBBY_SFTP_JUMP_HOST_KEY "$SFTP_JUMP_HOST_KEY"
 set_env DOBBY_SUBSCRIPTION_URL_TEMPLATE "$SUBSCRIPTION_URL"
 set_env UVICORN_RELOAD_ENABLED false
 chmod 600 "$ENV_FILE"
@@ -164,6 +177,7 @@ say ""
 cat "$DATA_DIR/sftp_key.pub"
 say ""
 if [ -z "$SFTP_HOST" ]; then
-    say "They reply with the SFTP host, port, user, host key and the link template;"
+    say "They reply with the SFTP host, port, user, host key, the ingress to go through"
+    say "and the link template;"
     say "then run sh install.sh again and enter them."
 fi
