@@ -83,6 +83,18 @@ check "nothing ran while stopped" '[ "$(calls)" = 2 ]'
 systemctl start dobby-keys.path dobby-keys.service; wait_calls 3
 check "applied at start" '[ "$(calls)" = 3 ] && [ "$(tail -1 "$CALLS")" = 4000 ]'
 
+echo "== a burst of uploads does not stop the sync"
+for g in 4001 4002 4003 4004 4005 4006 4007 4008 4009 4010; do upload "raw:{\"bad\": $g}" >/dev/null 2>&1; done
+sleep 2
+check "the watcher survives 10 uploads in a row" 'systemctl is-active --quiet dobby-keys.path && ! systemctl is-failed --quiet dobby-keys.service'
+upload 4100 "$A"; wait_calls 4
+check "and still applies the next list" '[ "$(tail -1 "$CALLS")" = 4100 ]'
+
+echo "== nobody else on the server can write the list"
+useradd --system --no-create-home --shell /usr/sbin/nologin e2eother 2>/dev/null || true
+check "another local user cannot write inbox/" '! runuser -u e2eother -- sh -c "echo x > /srv/dobby-bot/inbox/users.json.tmp" 2>/dev/null'
+userdel e2eother
+
 echo "== the bot account"
 SSH="ssh -i $WORK/bot_key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR $USER_NAME@127.0.0.1"
 SFTP="sftp -i $WORK/bot_key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -b - $USER_NAME@127.0.0.1"
@@ -94,7 +106,7 @@ check "cannot reach files outside the chroot" '! echo "get /etc/passwd $WORK/pas
 check "cannot delete the list" '! echo "rm inbox/users.json" | $SFTP >/dev/null 2>&1'
 check "cannot make links" '! echo "symlink /etc/shadow inbox/x" | $SFTP >/dev/null 2>&1'
 check "cannot write outside inbox/" '! echo "put $WORK/bot_key.pub x" | $SFTP >/dev/null 2>&1'
-check "plain sftp put + rename works too" 'printf "{\"schema\":1,\"generation\":5000,\"users\":[\"$C\"]}" > "$WORK/u.json" && printf "put %s inbox/users.json.tmp\nrename inbox/users.json.tmp inbox/users.json\n" "$WORK/u.json" | $SFTP >/dev/null && { wait_calls 4; [ "$(tail -1 "$CALLS")" = 5000 ]; }'
+check "plain sftp put + rename works too" 'printf "{\"schema\":1,\"generation\":5000,\"users\":[\"$C\"]}" > "$WORK/u.json" && printf "put %s inbox/users.json.tmp\nrename inbox/users.json.tmp inbox/users.json\n" "$WORK/u.json" | $SFTP >/dev/null && { wait_calls 5; [ "$(tail -1 "$CALLS")" = 5000 ]; }'
 check "uploads land with mode 0200" '[ "$(stat -c %a /srv/dobby-bot/inbox/users.json)" = 200 ]'
 
 echo "== uninstall"

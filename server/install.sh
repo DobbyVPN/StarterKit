@@ -51,8 +51,9 @@ install_all() {
 
     # The chroot must belong to root and not be writable by the bot (sshd checks it).
     install -d -o root -g root -m 0755 "$CHROOT"
-    # inbox/: the bot may create and rename files (w+x), not list them (no r).
-    install -d -o "$USER_NAME" -g "$USER_NAME" -m 0333 "$CHROOT/inbox"
+    # inbox/: only the bot may create and rename files there (w+x for the owner), not list
+    # them (no r); nobody else on the server may write there.
+    install -d -o "$USER_NAME" -g "$USER_NAME" -m 0300 "$CHROOT/inbox"
 
     install -d -o root -g root -m 0755 "$KEYS_DIR"
     printf '%s\n' "$KEY" > "$KEYS_DIR/$USER_NAME.pub"
@@ -92,6 +93,9 @@ EOF
 [Unit]
 Description=Apply the bot's key list with Salt (StarterKit)
 After=network-online.target
+# No start limit: a burst of uploads (repeats, invalid files) must not stop the sync. A run
+# is cheap; Salt only runs for a new generation.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
