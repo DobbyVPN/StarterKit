@@ -51,9 +51,12 @@ upload() {  # upload GENERATION KEY... ; "raw:TEXT" uploads TEXT as is
     CONTENT="$content" HOST_KEY="$HOST_KEY" "$WORK/venv/bin/python" - "$WORK/botpkg" "$WORK/bot_key" "$USER_NAME" <<'PY'
 import asyncio, os, sys
 sys.path.insert(0, sys.argv[1])
-from sftp_exporter import SftpUserExporter
+from sftp_exporter import JumpHost, SftpUserExporter
 from pathlib import Path
-e = SftpUserExporter("127.0.0.1", 22, sys.argv[3], Path(sys.argv[2]), os.environ["HOST_KEY"])
+jump = None
+if os.environ.get("JUMP_USER"):
+    jump = JumpHost("127.0.0.1", 22, os.environ["JUMP_USER"], os.environ["HOST_KEY"])
+e = SftpUserExporter("127.0.0.1", 22, sys.argv[3], Path(sys.argv[2]), os.environ["HOST_KEY"], jump=jump)
 asyncio.run(e.export(os.environ["CONTENT"].encode()))
 PY
 }
@@ -108,6 +111,21 @@ check "cannot make links" '! echo "symlink /etc/shadow inbox/x" | $SFTP >/dev/nu
 check "cannot write outside inbox/" '! echo "put $WORK/bot_key.pub x" | $SFTP >/dev/null 2>&1'
 check "plain sftp put + rename works too" 'printf "{\"schema\":1,\"generation\":5000,\"users\":[\"$C\"]}" > "$WORK/u.json" && printf "put %s inbox/users.json.tmp\nrename inbox/users.json.tmp inbox/users.json\n" "$WORK/u.json" | $SFTP >/dev/null && { wait_calls 5; [ "$(tail -1 "$CALLS")" = 5000 ]; }'
 check "uploads land with mode 0200" '[ "$(stat -c %a /srv/dobby-bot/inbox/users.json)" = 200 ]'
+
+echo "== through the ingress (here the same machine plays both)"
+JUMP_NAME=e2ejump
+JSSH="ssh -i $WORK/bot_key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR $JUMP_NAME@127.0.0.1"
+sh "$WORK/server/ingress-jump.sh" add --user "$JUMP_NAME" --key "$(cat "$WORK/bot_key.pub")" --to 127.0.0.1:22 --from 127.0.0.1 >/dev/null
+JUMP_USER=$JUMP_NAME upload 6000 "$A" "$B"; wait_calls 6
+check "the bot's upload passes through the ingress" '[ "$(tail -1 "$CALLS")" = 6000 ]'
+check "the ingress account has no shell or commands" '! $JSSH id 2>/dev/null | grep -q uid'
+check "it reaches the VPN server's SSH port" '[ "$(echo | timeout 10 $JSSH -W 127.0.0.1:22 2>/dev/null | head -c 7)" = "SSH-2.0" ]'
+check "and nothing else" '[ -z "$(echo | timeout 10 $JSSH -W localhost:22 2>/dev/null | head -c 7)" ]'
+check "its key file is root's" '[ "$(stat -c %U /var/lib/$JUMP_NAME/.ssh/authorized_keys)" = root ]'
+sh "$WORK/server/ingress-jump.sh" add --user "$JUMP_NAME" --key "$(cat "$WORK/bot_key.pub")" --to 127.0.0.1:22 --from 192.0.2.1 >/dev/null
+check "from another address it is refused" '! JUMP_USER=$JUMP_NAME upload 7000 "$C" >/dev/null 2>&1'
+sh "$WORK/server/ingress-jump.sh" remove --user "$JUMP_NAME" >/dev/null
+check "remove leaves nothing" '! id "$JUMP_NAME" >/dev/null 2>&1 && [ ! -e /var/lib/$JUMP_NAME ]'
 
 echo "== uninstall"
 sh "$WORK/server/install.sh" uninstall --user "$USER_NAME" >/dev/null
