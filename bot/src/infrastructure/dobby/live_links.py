@@ -6,7 +6,9 @@ in a couple of minutes". If a link is still not open after a minute, the owner i
 key sync is not working and to contact the team that runs the VPN server.
 """
 
+import asyncio
 import time
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable, Optional, Protocol, Sequence
 from uuid import UUID
@@ -21,6 +23,8 @@ from .links import SubscriptionLinkProvider, is_key_issued
 # The server must make a new key work within a minute (agreed 27.11).
 ALERT_AFTER_SECONDS = 60
 PROBE_TIMEOUT_SECONDS = 5
+# Links probed at once: links that time out must not hold up the ones that already open.
+PROBE_CONCURRENCY = 10
 
 
 class LiveLinkStore(Protocol):
@@ -38,11 +42,16 @@ class LiveLinkStore(Protocol):
 
     async def set_alerted(self, value: bool) -> None: ...
 
+    def lock(self) -> AbstractAsyncContextManager[object]:
+        """One pass at a time: the fast and the per-minute passes share this state."""
+        ...
+
 
 class RedisLiveLinks(LiveLinkStore):
     LIVE = "dobby:links:live"
     PENDING = "dobby:links:pending"
     ALERTED = "dobby:links:alerted"
+    LOCK = "dobby:links:lock"
 
     def __init__(self, redis: Redis) -> None:
         self.redis = redis
@@ -83,6 +92,11 @@ class RedisLiveLinks(LiveLinkStore):
             await self.redis.set(self.ALERTED, "1")
         else:
             await self.redis.delete(self.ALERTED)
+
+    def lock(self) -> AbstractAsyncContextManager[object]:
+        # A pass takes seconds (at most PROBE_TIMEOUT_SECONDS per round of probes); wait for
+        # the other one rather than skip, so the fast chain never stops early.
+        return self.redis.lock(self.LOCK, timeout=120, blocking_timeout=60)
 
 
 class LinkProbe(Protocol):
@@ -130,6 +144,10 @@ class LinkWatcher:
 
     async def run(self, active: Sequence[ExportedUser]) -> WatchResult:
         """One pass: probe the active links not yet live, forget links no longer active."""
+        async with self.store.lock():
+            return await self._run(active)
+
+    async def _run(self, active: Sequence[ExportedUser]) -> WatchResult:
         result = WatchResult()
         urls = {user.id: self.links.url_for(user.id) for user in active}
         active_urls = {url for url in urls.values() if is_key_issued(url)}
@@ -138,10 +156,16 @@ class LinkWatcher:
         pending = {u: t for u, t in (await self.store.pending_since()).items() if u in active_urls}
         now = self.clock()
 
-        for login, url in urls.items():
-            if url not in active_urls or url in live:
-                continue
-            if await self.probe.opens(url):
+        to_probe = [(login, url) for login, url in urls.items() if url in active_urls - live]
+        limit = asyncio.Semaphore(PROBE_CONCURRENCY)
+
+        async def probe(url: str) -> bool:
+            async with limit:
+                return await self.probe.opens(url)
+
+        opened = await asyncio.gather(*(probe(url) for _, url in to_probe))
+        for (login, url), is_open in zip(to_probe, opened):
+            if is_open:
                 live.add(url)
                 pending.pop(url, None)
                 result.newly_live.append(login)

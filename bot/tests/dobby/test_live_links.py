@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
 from uuid import UUID
 
 from src.infrastructure.dobby.exporter import ExportedUser
@@ -13,6 +16,7 @@ class MemoryStore(LiveLinkStore):
         self._live: set[str] = set()
         self._pending: dict[str, float] = {}
         self._alerted = False
+        self._lock = asyncio.Lock()
 
     async def live(self) -> set[str]:
         return set(self._live)
@@ -34,6 +38,11 @@ class MemoryStore(LiveLinkStore):
 
     async def set_alerted(self, value: bool) -> None:
         self._alerted = value
+
+    @asynccontextmanager
+    async def lock(self) -> AsyncIterator[object]:
+        async with self._lock:
+            yield object()
 
 
 class Server:
@@ -142,3 +151,39 @@ async def test_placeholder_links_are_never_probed() -> None:
     watcher = LinkWatcher(store, Probe(), links, nothing, nothing, clock=clock)
     await watcher.run([ExportedUser(A)])
     assert probed == []
+
+
+async def test_overlapping_passes_tell_the_user_once() -> None:
+    # The fast and the per-minute passes may run at the same time.
+    server, clock = Server(), Clock()
+    watcher, _, ready, _ = make(server, clock)
+    server.serving.add(LINKS.url_for(A))
+    await asyncio.gather(watcher.run([ExportedUser(A)]), watcher.run([ExportedUser(A)]))
+    assert ready == [A]
+
+
+async def test_links_that_hang_do_not_hold_up_the_ones_that_open() -> None:
+    clock = Clock()
+    store = MemoryStore()
+    ready: list[UUID] = []
+    logins = [UUID(int=i) for i in range(1, 21)]
+    working = LINKS.url_for(logins[-1])
+
+    class SlowProbe:
+        async def opens(self, url: str) -> bool:
+            if url == working:
+                return True
+            await asyncio.sleep(0.2)  # a probe that times out
+            return False
+
+    async def on_live(login: UUID) -> None:
+        ready.append(login)
+
+    async def nothing(*args: object) -> None: ...
+
+    watcher = LinkWatcher(store, SlowProbe(), LINKS, on_live, nothing, clock=clock)
+    started = asyncio.get_running_loop().time()
+    await watcher.run([ExportedUser(login) for login in logins])
+    took = asyncio.get_running_loop().time() - started
+    assert ready == [logins[-1]]
+    assert took < 1.0  # 19 hanging probes, 10 at a time: two rounds, not 19 in a row
