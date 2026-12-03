@@ -32,9 +32,7 @@ class Permission(UpperStrEnum):
     VIEW_PROMOCODE = auto()
     MANAGE_PROMOCODE = auto()
     VIEW_ACCESS = auto()
-    VIEW_REMNAWAVE = auto()
     VIEW_REMNASHOP = auto()
-    VIEW_IMPORTER = auto()
     VIEW_ADMINS = auto()
     VIEW_GATEWAYS = auto()
     VIEW_REFERRAL = auto()
@@ -97,7 +95,6 @@ ROLE_PERMISSIONS: Final[dict[Role, set[Permission]]] = {
         Permission.VIEW_BROADCAST,
         Permission.VIEW_PROMOCODE,
         Permission.VIEW_ACCESS,
-        Permission.VIEW_REMNAWAVE,
         Permission.VIEW_REMNASHOP,
         Permission.VIEW_GATEWAYS,
         Permission.VIEW_REFERRAL,

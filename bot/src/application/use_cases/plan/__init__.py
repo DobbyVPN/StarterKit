@@ -15,10 +15,8 @@ from .commands.edit import (
     UpdatePlanType,
 )
 from .commands.order import DeletePlan, MoveDurationUp, MovePlanUp
-from .commands.squads import SanitizePlanSquads
 from .exchange import ExportPlans, ParsePlansImport
 from .queries.match import MatchPlan
-from .queries.squads import CheckSquadsAvailable
 
 PLAN_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     AddAllowedUserToPlan,
@@ -40,6 +38,4 @@ PLAN_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     MatchPlan,
     ToggleUserPlanAccess,
     MoveDurationUp,
-    CheckSquadsAvailable,
-    SanitizePlanSquads,
 )

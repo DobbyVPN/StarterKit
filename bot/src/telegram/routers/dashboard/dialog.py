@@ -8,10 +8,8 @@ from src.telegram.states import (
     Dashboard,
     DashboardAccess,
     DashboardBroadcast,
-    DashboardImporter,
     DashboardPromocodes,
     DashboardRemnashop,
-    DashboardRemnawave,
     DashboardStatistics,
     DashboardUsers,
 )
@@ -74,27 +72,12 @@ dashboard = Window(
     ),
     Row(
         Start(
-            text=I18nFormat("btn-dashboard.remnawave"),
-            id="remnawave",
-            state=DashboardRemnawave.MAIN,
-            mode=StartMode.RESET_STACK,
-            when=require_permission(Permission.VIEW_REMNAWAVE),
-        ),
-        Start(
             text=I18nFormat("btn-dashboard.remnashop"),
             id="remnashop",
             state=DashboardRemnashop.MAIN,
             mode=StartMode.RESET_STACK,
             when=require_permission(Permission.VIEW_REMNASHOP),
         ),
-    ),
-    Row(
-        Start(
-            text=I18nFormat("btn-dashboard.importer"),
-            id="importer",
-            state=DashboardImporter.MAIN,
-        ),
-        when=require_permission(Permission.VIEW_IMPORTER),
     ),
     *back_main_menu_button,
     MessageInput(func=on_smart_search),

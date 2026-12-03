@@ -27,10 +27,6 @@ from src.application.use_cases.subscription.commands.management import (
     AddSubscriptionDuration,
     AddSubscriptionDurationDto,
     DeleteSubscription,
-    ToggleExternalSquad,
-    ToggleExternalSquadDto,
-    ToggleInternalSquad,
-    ToggleInternalSquadDto,
     ToggleSubscriptionStatus,
     UpdateDeviceLimit,
     UpdateDeviceLimitDto,
@@ -40,11 +36,6 @@ from src.application.use_cases.subscription.commands.management import (
 from src.application.use_cases.subscription.commands.set_plan import (
     SetUserSubscription,
     SetUserSubscriptionDto,
-)
-from src.application.use_cases.subscription.commands.sync import (
-    CheckSubscriptionSyncState,
-    SyncSubscriptionFromRemnashop,
-    SyncSubscriptionFromRemnawave,
 )
 from src.application.use_cases.user.commands.blocking import ToggleUserBlockedStatus
 from src.application.use_cases.user.commands.messaging import (
@@ -586,32 +577,6 @@ async def on_device_limit_input(
 
 
 @inject
-async def on_internal_squad_select(
-    callback: CallbackQuery,
-    widget: Select,
-    dialog_manager: DialogManager,
-    selected_squad: UUID,
-    toggle_internal_squad: FromDishka[ToggleInternalSquad],
-) -> None:
-    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
-    await toggle_internal_squad(user, ToggleInternalSquadDto(target_user_id, selected_squad))
-
-
-@inject
-async def on_external_squad_select(
-    callback: CallbackQuery,
-    widget: Select,
-    dialog_manager: DialogManager,
-    selected_squad: UUID,
-    toggle_external_squad: FromDishka[ToggleExternalSquad],
-) -> None:
-    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
-    await toggle_external_squad(user, ToggleExternalSquadDto(target_user_id, selected_squad))
-
-
-@inject
 async def on_transactions(
     callback: CallbackQuery,
     widget: Button,
@@ -779,60 +744,6 @@ async def on_send(
 
     await notifier.notify_user(user, i18n_key="ntf-common.double-click-confirm")
     logger.debug(f"{user.log} Awaiting confirmation for message send")
-
-
-@inject
-async def on_sync(
-    callback: CallbackQuery,
-    widget: Button,
-    dialog_manager: DialogManager,
-    notifier: FromDishka[Notifier],
-    check_subscription_sync_state: FromDishka[CheckSubscriptionSyncState],
-) -> None:
-    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
-
-    try:
-        needs_sync = await check_subscription_sync_state(user, target_user_id)
-
-        if not needs_sync:
-            await notifier.notify_user(user, i18n_key="ntf-user.sync-already")
-            return
-
-        await dialog_manager.switch_to(state=DashboardUser.SYNC)
-
-    except ValueError:
-        await notifier.notify_user(user, i18n_key="ntf-user.sync-missing-data")
-
-
-@inject
-async def on_sync_from_remnawave(
-    callback: CallbackQuery,
-    widget: Button,
-    dialog_manager: DialogManager,
-    notifier: FromDishka[Notifier],
-    sync_subscription_from_remnawave: FromDishka[SyncSubscriptionFromRemnawave],
-) -> None:
-    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
-    await sync_subscription_from_remnawave(user, target_user_id)
-    await notifier.notify_user(user, i18n_key="ntf-user.sync-success")
-    await dialog_manager.switch_to(state=DashboardUser.MAIN)
-
-
-@inject
-async def on_sync_from_remnashop(
-    callback: CallbackQuery,
-    widget: Button,
-    dialog_manager: DialogManager,
-    notifier: FromDishka[Notifier],
-    sync_subscription_from_remnashop: FromDishka[SyncSubscriptionFromRemnashop],
-) -> None:
-    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
-    await sync_subscription_from_remnashop(user, target_user_id)
-    await notifier.notify_user(user, i18n_key="ntf-user.sync-success")
-    await dialog_manager.switch_to(state=DashboardUser.MAIN)
 
 
 @inject

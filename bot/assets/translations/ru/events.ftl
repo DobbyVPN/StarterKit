@@ -131,7 +131,7 @@ event-bot =
     .update =
     #BotUpdateEvent
 
-    <b>🔅 Событие: Обнаружено обновление Remnashop!</b>
+    <b>🔅 Событие: Обнаружено обновление StarterKit!</b>
 
     <b>📑 Версии</b>:
     <blockquote>

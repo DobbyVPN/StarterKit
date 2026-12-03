@@ -30,7 +30,6 @@ def setup_routers(router: Router) -> None:
         dashboard.access.dialog.router,
         dashboard.broadcast.dialog.router,
         dashboard.promocodes.dialog.router,
-        dashboard.remnawave.dialog.router,
         #
         dashboard.remnashop.dialog.router,
         dashboard.remnashop.gateways.dialog.router,
@@ -44,8 +43,6 @@ def setup_routers(router: Router) -> None:
         #
         dashboard.users.dialog.router,
         dashboard.users.user.dialog.router,
-        #
-        dashboard.importer.dialog.router,
     ]
 
     router.include_routers(*routers)

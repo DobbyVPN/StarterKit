@@ -1,7 +1,6 @@
 import base64
 import io
 from typing import Optional
-from uuid import UUID
 
 from adaptix import Retort
 from aiogram import Bot
@@ -50,12 +49,7 @@ from src.application.use_cases.plan.commands.order import (
     MoveDurationUpDto,
     MovePlanUp,
 )
-from src.application.use_cases.plan.commands.squads import (
-    SanitizePlanSquads,
-    SanitizePlanSquadsDto,
-)
 from src.application.use_cases.plan.exchange import ExportPlans, ParsePlansImport
-from src.application.use_cases.plan.queries.squads import CheckSquadsAvailable
 from src.core.constants import USER_KEY
 from src.core.enums import Currency, MediaType, PlanAvailability, PlanType
 from src.core.exceptions import (
@@ -705,72 +699,6 @@ async def on_allowed_user_remove(
             logger.info(f"{user.log} Removed allowed email '{email}' from plan in memory")
         else:
             logger.warning(f"{user.log} Tried to remove non-existent email '{email}' from plan")
-
-
-@inject
-async def on_squads(
-    callback: CallbackQuery,
-    widget: Button,
-    dialog_manager: DialogManager,
-    notifier: FromDishka[Notifier],
-    check_squads: FromDishka[CheckSquadsAvailable],
-    sanitize_squads: FromDishka[SanitizePlanSquads],
-    retort: FromDishka[Retort],
-) -> None:
-    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-
-    if not await check_squads(user):
-        logger.warning(f"{user.log} Cancelled transition: squads list is empty")
-        await notifier.notify_user(user, i18n_key="ntf-common.squads-empty")
-        return
-
-    plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
-    sanitized = await sanitize_squads(user, SanitizePlanSquadsDto(plan=plan))
-    dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(sanitized)
-
-    await dialog_manager.switch_to(state=RemnashopPlans.SQUADS)
-
-
-@inject
-async def on_internal_squad_select(
-    callback: CallbackQuery,
-    widget: Select,
-    dialog_manager: DialogManager,
-    selected_squad: UUID,
-    retort: FromDishka[Retort],
-) -> None:
-    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
-
-    if selected_squad in plan.internal_squads:
-        plan.internal_squads.remove(selected_squad)
-        logger.info(f"{user.log} Removed squad '{selected_squad}' from plan")
-    else:
-        plan.internal_squads.append(selected_squad)
-        logger.info(f"{user.log} Added squad '{selected_squad}' to plan")
-
-    dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(plan)
-
-
-@inject
-async def on_external_squad_select(
-    callback: CallbackQuery,
-    widget: Select,
-    dialog_manager: DialogManager,
-    selected_squad: UUID,
-    retort: FromDishka[Retort],
-) -> None:
-    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
-
-    if selected_squad == plan.external_squad:
-        plan.external_squad = None
-        logger.info(f"{user.log} Removed squad '{selected_squad}' from plan")
-    else:
-        plan.external_squad = selected_squad
-        logger.info(f"{user.log} Added squad '{selected_squad}' to plan")
-
-    dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(plan)
 
 
 @inject

@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Any, Optional, Union
+from typing import Any, Optional
 
 from adaptix import Retort
 from aiogram_dialog import DialogManager
@@ -7,7 +7,7 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 from remnapy.enums.users import TrafficLimitStrategy
 
-from src.application.common import BotService, Remnawave, TranslatorRunner
+from src.application.common import BotService, TranslatorRunner
 from src.application.common.dao import PlanDao
 from src.application.dto import PlanDto, PlanDurationDto, PlanPriceDto
 from src.core.enums import Currency, PlanAvailability, PlanType
@@ -256,76 +256,3 @@ async def allowed_users_getter(
     combined: list[str] = [f"tg:{tg_id}" for tg_id in plan.allowed_telegram_ids]
     combined += [f"em:{email}" for email in plan.allowed_emails]
     return {"allowed_users": combined}
-
-
-@inject
-async def squads_getter(
-    dialog_manager: DialogManager,
-    retort: FromDishka[Retort],
-    remnawave: FromDishka[Remnawave],
-    **kwargs: Any,
-) -> dict[str, Any]:
-    plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
-
-    internal_dict = {s.uuid: s.name for s in await remnawave.get_internal_squads()}
-
-    if not plan.internal_squads:
-        internal_squads_data: Union[str, bool] = False
-    else:
-        internal_squads_data = ", ".join(
-            internal_dict.get(squad, str(squad)) for squad in plan.internal_squads
-        )
-
-    external_dict = {s.uuid: s.name for s in await remnawave.get_external_squads()}
-    external_squad_data = external_dict.get(plan.external_squad) if plan.external_squad else False
-
-    return {
-        "internal_squads": internal_squads_data,
-        "external_squad": external_squad_data,
-    }
-
-
-@inject
-async def internal_squads_getter(
-    dialog_manager: DialogManager,
-    retort: FromDishka[Retort],
-    remnawave: FromDishka[Remnawave],
-    **kwargs: Any,
-) -> dict[str, Any]:
-    plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
-
-    squads = [
-        {
-            "uuid": squad.uuid,
-            "name": squad.name,
-            "selected": squad.uuid in plan.internal_squads,
-        }
-        for squad in await remnawave.get_internal_squads()
-    ]
-
-    return {
-        "squads": squads,
-    }
-
-
-@inject
-async def external_squads_getter(
-    dialog_manager: DialogManager,
-    retort: FromDishka[Retort],
-    remnawave: FromDishka[Remnawave],
-    **kwargs: Any,
-) -> dict[str, Any]:
-    plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
-
-    squads = [
-        {
-            "uuid": squad.uuid,
-            "name": squad.name,
-            "selected": squad.uuid == plan.external_squad,
-        }
-        for squad in await remnawave.get_external_squads()
-    ]
-
-    return {
-        "squads": squads,
-    }

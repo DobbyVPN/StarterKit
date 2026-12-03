@@ -12,11 +12,6 @@ btn-common =
     .next = ▶️ Далее
     .prev = ◀️ Назад
 
-    .squad-choice = { $selected -> 
-    [1] 🔘
-    *[0] ⚪
-    } { $name }
-
     .duration = ⌛ { $value ->
     [0] { unlimited }
     *[OTHER] { unit-day }
@@ -97,10 +92,8 @@ btn-dashboard =
     .broadcast = 📢 Рассылка
     .promocodes = 🎟 Промокоды
     .access = 🔓 Режим доступа
-    .remnawave = 🌊 RemnaWave
-    .remnashop = 🛍 RemnaShop
+    .remnashop = ⚙️ Настройки бота
     .transactions = 🧾 Транзакции
-    .importer = 📥 Импорт пользователей
 
 btn-statistics =
     .users = 👥 Пользователи
@@ -162,7 +155,6 @@ btn-user =
     .subscription-traffic-limit = 🌐 Лимит трафика
     .subscription-device-limit = 📱 Лимит устройств
     .subscription-expire-time = ⏳ Время истечения
-    .subscription-squads = 🔗 Сквады
     .subscription-traffic-reset = 🔄 Сбросить трафик
     .subscription-devices = 🗒️ Список устройств
     .subscription-url = 📋 Скопировать ссылку
@@ -171,13 +163,7 @@ btn-user =
     .message-preview = 👀 Предпросмотр
     .message-confirm = ✅ Отправить
     .referral-reset = 🔄 Сбросить реф. ссылку
-    .sync = 🌀 Синхронизировать
-    .sync-remnawave = 🌊 Использовать данные Remnawave
-    .sync-remnashop = 🛍 Использовать данные Remnashop
     .give-subscription = 🎁 Выдать подписку
-    .subscription-internal-squads = ⏺️ Внутренние сквады
-    .subscription-external-squads = ⏹️ Внешний сквад
-
     .allowed-plan-choice = { $selected ->
     [1] 🔘
     *[0] ⚪
@@ -488,9 +474,6 @@ btn-plans =
     .traffic = 🌐 Трафик
     .devices = 📱 Устройства
     .allowed = 👥 Разрешенные пользователи
-    .squads = 🔗 Сквады
-    .internal-squads = ⏺️ Внутренние сквады
-    .external-squads = ⏹️ Внешний сквад
     .duration-add = 🆕 Добавить длительность
     .price-choice = 💸 { $price } { $currency }
     .export = 📤 Экспорт
@@ -543,21 +526,6 @@ btn-plans =
     }
 
     
-btn-remnawave =
-    .users = 👥 Пользователи
-    .hosts = 🌐 Хосты
-    .nodes = 🖥️ Ноды
-    .inbounds = 🔌 Инбаунды
-
-btn-importer =
-    .from-xui = 💩 Импорт из панели 3X-UI
-    .sync-from-panel = 🌀 Синхронизация: панель → бот
-    .sync-from-bot = 🤖 Синхронизация: бот → панель
-    .sync-start = ▶️ Синхронизировать
-    .squads = 🔗 Внутренние сквады
-    .import-all = ✅ Импортировать всех
-    .import-active = ❇️ Импортировать активных
-
 btn-subscription =
     .plan = 💳 Перейти к оформлению подписки
     .new = 💸 Купить подписку
