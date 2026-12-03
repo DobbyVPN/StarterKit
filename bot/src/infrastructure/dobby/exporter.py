@@ -1,4 +1,3 @@
-import hashlib
 import json
 import os
 import tempfile
@@ -22,22 +21,13 @@ def key_for(login: UUID) -> str:
     return login.hex
 
 
-def service_key(secret: str) -> str:
-    """A key no user ever gets, listed only when every subscription has ended.
-
-    The server refuses an empty list (it may be a reinstalled bot with an empty database), so
-    when all subscriptions end for real, the bot lists this key alone and everyone else is
-    revoked. Derived from the bot's secret: stable while .env is kept, and nobody can guess it.
-    """
-    return hashlib.sha256(b"dobby-service-key:" + secret.encode()).hexdigest()[:32]
-
-
 def serialize_users(keys: Sequence[str], generation: int) -> bytes:
     """users.json for the VPN server: the whole list of active keys (agreed 02.12).
 
     Listed keys are served, omitted keys are revoked. No dates and no personal data: the bot
-    decides who is served, including the cut-off at expiry. The server ignores an identical
-    repeat and rejects a generation older than the last one it applied.
+    decides who is served, including the cut-off at expiry. An empty list revokes everyone. The
+    server ignores an identical repeat and rejects a generation older than the last one it
+    applied.
     """
     payload = {"schema": SCHEMA_VERSION, "generation": generation, "users": sorted(keys)}
     return json.dumps(payload, separators=(",", ":")).encode()

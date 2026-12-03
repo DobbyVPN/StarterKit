@@ -93,7 +93,7 @@ class KeyDeliveryNotices:
 
     async def on_hold(self, held: Held) -> None:
         """The bot did not upload the key list; the owner decides."""
-        if held.empty:
+        if held.empty_database:
             payload = MessagePayloadDto(
                 i18n_key="ntf-admin.keys-list-empty",
                 i18n_kwargs={"before": held.before},

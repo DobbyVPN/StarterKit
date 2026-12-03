@@ -6,7 +6,7 @@ from uuid import UUID
 import pytest
 
 from src.infrastructure.dobby.export_job import Held, LastExport, UserExportJob
-from src.infrastructure.dobby.exporter import ExportedUser, service_key
+from src.infrastructure.dobby.exporter import ExportedUser
 
 
 class MemoryState:
@@ -57,9 +57,6 @@ class Clock:
         return self.now
 
 
-SERVICE = service_key("bot-secret")
-
-
 class Rig:
     def __init__(
         self, count: int, state: Optional[MemoryState] = None, history: bool = True
@@ -84,7 +81,6 @@ class Rig:
             self.state,
             3600,
             on_hold=on_hold,
-            service_key=SERVICE,
             has_history=has_history,
             clock=self.clock,
         )
@@ -197,7 +193,7 @@ async def test_large_drop_is_held_until_the_owner_confirms() -> None:
     assert len(rig.exporter.files) == 1
     assert len(rig.held) == 1  # told once, not on every run
     held = rig.held[0]
-    assert (held.removed, held.before, held.empty) == (18, 20, False)
+    assert (held.removed, held.before, held.empty_database) == (18, 20, False)
 
     assert await rig.job.confirm(held.digest)
     assert await rig.job.run()
@@ -223,17 +219,17 @@ async def test_nine_removed_is_not_a_large_drop() -> None:
     assert await rig.job.run()
 
 
-async def test_all_subscriptions_ended_leaves_only_the_service_key() -> None:
-    # A small seller whose last users all expired: the server would refuse an empty list,
-    # so the bot lists the service key alone and everyone else is revoked.
+async def test_all_subscriptions_ended_uploads_an_empty_list() -> None:
+    # A small seller whose last users all expired: the empty list revokes everyone.
     rig = Rig(3)
     await rig.job.run()
     rig.users.clear()
+    rig.clock.now += 60
     assert await rig.job.run()
-    assert rig.file["users"] == [SERVICE]
+    assert rig.file["users"] == []
     assert rig.held == []
 
-    # The next payment brings a real key back and the service key goes.
+    # The next payment brings a key back.
     rig.users.append(ExportedUser(id=UUID(int=7)))
     assert await rig.job.run()
     assert rig.file["users"] == [UUID(int=7).hex]
@@ -244,10 +240,10 @@ async def test_many_ending_at_once_still_asks_the_owner() -> None:
     await rig.job.run()
     rig.users.clear()
     assert not await rig.job.run()
-    assert (rig.held[0].removed, rig.held[0].before, rig.held[0].empty) == (12, 12, False)
+    assert (rig.held[0].removed, rig.held[0].before, rig.held[0].empty_database) == (12, 12, False)
     assert await rig.job.confirm(rig.held[0].digest)
     assert await rig.job.run()
-    assert rig.file["users"] == [SERVICE]
+    assert rig.file["users"] == []
 
 
 async def test_reinstalled_bot_with_empty_database_uploads_nothing() -> None:
@@ -259,23 +255,23 @@ async def test_reinstalled_bot_with_empty_database_uploads_nothing() -> None:
     reinstalled = Rig(0, state=state, history=False)
     assert not await reinstalled.job.run()
     assert reinstalled.exporter.files == []
-    assert reinstalled.held[0].empty
+    assert reinstalled.held[0].empty_database
+    # There is nothing to confirm: the button is not offered and a digest is not accepted.
+    assert not await reinstalled.job.confirm("0" * 16) and not await reinstalled.job.run()
+    assert reinstalled.exporter.files == []
 
 
-async def test_empty_list_with_no_service_key_is_never_uploaded() -> None:
-    rig = Rig(3, history=False)
-    await rig.job.run()
-    rig.users.clear()
-    assert not await rig.job.run()
-    assert not await rig.job.run()
-    assert len(rig.exporter.files) == 1
-    assert len(rig.held) == 1 and rig.held[0].empty
-
-
-def test_service_key_is_stable_secret_and_looks_like_any_key() -> None:
-    assert service_key("bot-secret") == SERVICE
-    assert service_key("another-bot") != SERVICE
-    assert len(SERVICE) == 32 and int(SERVICE, 16) >= 0
+async def test_reinstalled_bot_with_many_keys_before_is_held_without_a_button() -> None:
+    # The same with a large list: still the empty-database notice, not a large drop to confirm.
+    state = MemoryState()
+    await Rig(20, state=state).job.run()
+    reinstalled = Rig(0, state=state, history=False)
+    assert not await reinstalled.job.run()
+    held = reinstalled.held[0]
+    assert (held.removed, held.before, held.empty_database) == (20, 20, True)
+    state.confirmed = held.digest  # even a stray confirmation does not let it through
+    assert not await reinstalled.job.run()
+    assert reinstalled.exporter.files == []
 
 
 async def test_fresh_install_without_users_uploads_nothing_and_says_nothing() -> None:
