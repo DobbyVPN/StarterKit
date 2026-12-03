@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, model_validator
 
 from src.core.config.base import BaseConfig
 
@@ -15,9 +15,10 @@ class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
     export_path: Path = Path("/opt/remnashop/data/users.json")
 
     # The VPN server's SFTP-only account for the key list. Empty host: write export_path.
+    # The user name comes from the team that runs the server: there is no default.
     sftp_host: str = ""
     sftp_port: int = 22
-    sftp_user: str = "dobbybot"
+    sftp_user: str = ""
     sftp_key_path: Path = Path("/opt/remnashop/data/sftp_key")
     # The server's host key, e.g. "ssh-ed25519 AAAA...": pinned, never trusted on first use.
     sftp_host_key: str = ""
@@ -25,7 +26,7 @@ class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
     # Empty: connect to sftp_host directly. sftp_host is then the VPN server's tunnel address.
     sftp_jump_host: str = ""
     sftp_jump_port: int = 22
-    sftp_jump_user: str = "dobbyjump"
+    sftp_jump_user: str = ""
     sftp_jump_host_key: str = ""
 
     # Subscription link shown to the user. "{id}" is replaced with the user's key, e.g.
@@ -73,3 +74,13 @@ class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
     # Referral bonus for the invited friend on their first payment, in days (0 = none).
     # The inviter's reward is set in the admin menu (referral system).
     referral_friend_bonus_days: int = 30
+
+    @model_validator(mode="after")
+    def require_sftp_users(self) -> "DobbyConfig":
+        # Checked when the config loads, so the bot and the worker stop at start, not on the
+        # first upload.
+        if self.sftp_host and not self.sftp_user:
+            raise ValueError("DOBBY_SFTP_USER is required with DOBBY_SFTP_HOST")
+        if self.sftp_jump_host and not self.sftp_jump_user:
+            raise ValueError("DOBBY_SFTP_JUMP_USER is required with DOBBY_SFTP_JUMP_HOST")
+        return self

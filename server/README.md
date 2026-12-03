@@ -4,14 +4,14 @@ The seller's bot is the only source of truth about who is served. It uploads the
 
 ## What is here
 
-- `install.sh`: run once as root by whoever runs the server. It is safe to rerun, and `uninstall` removes everything it added.
+- `install.sh install --user <name> --key <bot public key>`: run once as root by whoever runs the server. The account name has no default: choose it and give it to the bot's owner with the host key. It is safe to rerun, and `uninstall` removes everything it added.
   - **The bot's SFTP account**:
     - chroot `/srv/dobby-bot`, no shell, no forwarding, its own key only (`/etc/dobby-keys/<user>.pub`);
     - `internal-sftp -u 0577` with an allowlist of requests: open, close, write, fsync, stat, realpath, rename;
     - `inbox/` has mode 0300, writable by the bot account only.
   - **`dobby-keys.path` + `dobby-keys.service`**: start the reconciler when `inbox/users.json` changes, and once at boot.
   - **Settings**: `/etc/default/dobby-keys`, including the Salt command.
-- `ingress-jump.sh`: run on the seller's ingress when the VPN server is reachable only through it. It creates an account that may only forward to the VPN server's SSH port.
+- `ingress-jump.sh add --user <name> ...`: run on the seller's ingress when the VPN server is reachable only through it. It creates an account, named by `--user` with no default, that may only forward to the VPN server's SSH port.
 - `dobby-keys-apply`: the reconciler. It uses Python 3 from the system and no extra packages.
 - `tests/`:
   - `python3 -m unittest discover -s server/tests` runs the rules;
