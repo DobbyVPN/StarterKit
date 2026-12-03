@@ -15,19 +15,15 @@ class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
     export_path: Path = Path("/opt/remnashop/data/users.json")
 
     # The VPN server's SFTP-only account for the key list. Empty host: write export_path.
-    # The user name comes from the team that runs the server: there is no default.
+    # Host, port, user and host key come from the team that runs the server; when the server is
+    # reached through the seller's ingress, host and port are the ingress and its forwarded port.
+    # The user name has no default.
     sftp_host: str = ""
     sftp_port: int = 22
     sftp_user: str = ""
     sftp_key_path: Path = Path("/opt/remnashop/data/sftp_key")
     # The server's host key, e.g. "ssh-ed25519 AAAA...": pinned, never trusted on first use.
     sftp_host_key: str = ""
-    # The seller's ingress, when the VPN server is reachable only through it (ssh jump).
-    # Empty: connect to sftp_host directly. sftp_host is then the VPN server's tunnel address.
-    sftp_jump_host: str = ""
-    sftp_jump_port: int = 22
-    sftp_jump_user: str = ""
-    sftp_jump_host_key: str = ""
 
     # Subscription link shown to the user. "{id}" is replaced with the user's key, e.g.
     # https://<subscription host>/keys/{id}/dobby.toml. The ".invalid" default means no server.
@@ -76,11 +72,9 @@ class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
     referral_friend_bonus_days: int = 30
 
     @model_validator(mode="after")
-    def require_sftp_users(self) -> "DobbyConfig":
+    def require_sftp_user(self) -> "DobbyConfig":
         # Checked when the config loads, so the bot and the worker stop at start, not on the
         # first upload.
         if self.sftp_host and not self.sftp_user:
             raise ValueError("DOBBY_SFTP_USER is required with DOBBY_SFTP_HOST")
-        if self.sftp_jump_host and not self.sftp_jump_user:
-            raise ValueError("DOBBY_SFTP_JUMP_USER is required with DOBBY_SFTP_JUMP_HOST")
         return self

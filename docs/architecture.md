@@ -126,13 +126,22 @@ random UUID, so links cannot be guessed. It is lost only if the user record itse
 ## Key list (agreed 02.12)
 
 The bot is the only source of truth about who is served. It writes the whole list of active
-keys to the seller's own VPN server; the server applies it on its own (a systemd path unit and
-masterless Salt, run by the team that operates the server). Nothing is read back.
+keys to the seller's own VPN server over SFTP. Nothing is read back. The server side (the SFTP
+account, sshd, the watcher and receive → validate → apply) is installed and run by the Salt of
+the team that operates the server; it is not in this repository. When the VPN server sits behind
+the seller's ingress, the ingress forwards a TCP port to the server's SSH, accepting only the bot
+server's address, so the bot connects to the ingress address and that port like to any SFTP
+host.
 
 A key is listed when the user's current subscription is `ACTIVE`, not expired, and the user is
 not blocked. Listed keys are served, omitted keys are revoked. A key is the user's permanent
 random login written as 32 hex characters: no Telegram id, no personal data. The token in the
 subscription link is that key, so the bot knows the link at once.
+
+**Upload format.** The bot writes one JSON object to `inbox/users.json.tmp` and renames it to
+`inbox/users.json`, so the server never reads half a list:
+`{"schema":1,"generation":<unix seconds>,"users":["<key>", ...]}`. `schema` is 1; `users` holds
+every active key, 32 lowercase hex characters each, with no duplicates; no other fields.
 
 ```json
 {"schema":1,"generation":1764633600,"users":["65fd48d292a44bc190889e31f6c97aff"]}
@@ -182,8 +191,7 @@ only feedback: the server writes nothing back.
 | `BOT_TOKEN`, `BOT_OWNER_ID`, `BOT_SUPPORT_USERNAME`, `DATABASE_PASSWORD`, `APP_CRYPT_KEY`, `BOT_SECRET_TOKEN` | As in remnashop |
 | `APP_DOMAIN` | Optional. Only for webhook mode or payment notifications |
 | `DOBBY_TELEGRAM_MODE` | `polling` (default) or `webhook` |
-| `DOBBY_SFTP_HOST`, `DOBBY_SFTP_PORT`, `DOBBY_SFTP_USER` | The VPN server's SFTP account for the key list, write-only to `inbox/` (port 22 by default). The user has no default: it is the name the team gives, required with `DOBBY_SFTP_HOST`. Empty host: the list goes to `DOBBY_EXPORT_PATH` |
-| `DOBBY_SFTP_JUMP_HOST`, `DOBBY_SFTP_JUMP_PORT`, `DOBBY_SFTP_JUMP_USER`, `DOBBY_SFTP_JUMP_HOST_KEY` | The seller's ingress, when the VPN server is reached only through it. The user has no default and, like the host key, is required with `DOBBY_SFTP_JUMP_HOST` |
+| `DOBBY_SFTP_HOST`, `DOBBY_SFTP_PORT`, `DOBBY_SFTP_USER` | The VPN server's SFTP account for the key list, write-only to `inbox/` (port 22 by default). Behind an ingress, the host and port are the ingress and its forwarded port. The user has no default: it is the name the team gives, required with `DOBBY_SFTP_HOST`. Empty host: the list goes to `DOBBY_EXPORT_PATH` |
 | `DOBBY_SFTP_KEY_PATH` | The bot's private SSH key for that account. Default `/opt/remnashop/data/sftp_key` |
 | `DOBBY_SFTP_HOST_KEY` | The server's host key, e.g. `ssh-ed25519 AAAA...`. Required with `DOBBY_SFTP_HOST` |
 | `DOBBY_EXPORT_PATH` | Local key list without SFTP (development). Default `/opt/remnashop/data/users.json` |
