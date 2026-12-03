@@ -12,14 +12,13 @@ from src.application.common.referral_bonus import ReferralFriendBonus
 from src.application.common.uow import UnitOfWork
 from src.application.use_cases.gateways.commands.payment import ProcessPayment
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
-from src.core.config import AppConfig
 
 from .admin import AdminSummaryService, ClientViewStore, RedisClientViewStore
 from .backend import DobbyBackend, ExportTrigger
 from .config import DobbyConfig
 from .downloads import AndroidDownloadLink
 from .export_job import RedisExportState, UserExportJob
-from .exporter import FileUserExporter, UserExporter, service_key
+from .exporter import FileUserExporter, UserExporter
 from .key_delivery import KeyDeliveryNotices
 from .links import SubscriptionLinkProvider, TemplateLinkProvider
 from .live_links import HttpLinkProbe, LinkProbe, LinkWatcher, LiveLinkStore, RedisLiveLinks
@@ -172,7 +171,6 @@ class DobbyProvider(Provider):
         user_dao: UserDao,
         links: SubscriptionLinkProvider,
         notifier: Notifier,
-        app_config: AppConfig,
     ) -> UserExportJob:
         notices = KeyDeliveryNotices(uow, subscription_dao, user_dao, links, notifier)
         return UserExportJob(
@@ -181,7 +179,6 @@ class DobbyProvider(Provider):
             state=RedisExportState(redis),
             force_interval_seconds=config.force_export_interval_seconds,
             on_hold=notices.on_hold,
-            service_key=service_key(app_config.crypt_key.get_secret_value()),
             has_history=lambda: has_subscriptions(session),
         )
 

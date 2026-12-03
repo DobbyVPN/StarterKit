@@ -96,12 +96,16 @@ def is_large_drop(before: int, removed: int) -> bool:
 
 @dataclass(frozen=True)
 class Held:
-    """A list the bot did not upload. An empty one cannot be confirmed: the server refuses it."""
+    """A list the bot did not upload.
+
+    empty_database: the bot has no subscriptions at all, so the empty list comes from a
+    reinstall with an empty database, not from subscriptions that ended. It cannot be confirmed.
+    """
 
     digest: str
     removed: int
     before: int
-    empty: bool
+    empty_database: bool
 
 
 class UserExportJob:
@@ -116,12 +120,12 @@ class UserExportJob:
     identical repeat. Time, not a counter: after a reinstall the bot starts from the clock, not
     from 1, so the server does not reject its files as older.
 
-    When every subscription has ended, the list holds only the service key: the server refuses
-    an empty list, and only a bot with no subscriptions at all (a reinstall with an empty
-    database) produces one.
+    When every subscription has ended, the list is empty and is uploaded: the server revokes
+    everyone. Like any list, it is held first if it is a large drop.
 
-    Before writing, an empty list or a large drop is held and the owner is told once (on_hold).
-    The owner may confirm a large drop (confirm()); an empty list is never uploaded.
+    Before writing, a large drop is held and the owner is told once (on_hold); the owner may
+    confirm it (confirm()). An empty list from a bot with no subscriptions at all (a reinstall
+    with an empty database) is never uploaded: the owner is told if keys were uploaded before.
     """
 
     def __init__(
@@ -131,7 +135,6 @@ class UserExportJob:
         state: ExportState,
         force_interval_seconds: int,
         on_hold: Callable[[Held], Awaitable[None]],
-        service_key: Optional[str] = None,
         has_history: Optional[Callable[[], Awaitable[bool]]] = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -140,15 +143,14 @@ class UserExportJob:
         self.state = state
         self.force_interval_seconds = force_interval_seconds
         self.on_hold = on_hold
-        self.service_key = service_key
         self.has_history = has_history
         self.clock = clock
 
     async def run(self, force: bool = False) -> bool:
         async with self.state.lock():
             keys = frozenset(key_for(user.id) for user in await self.load_users())
-            if not keys and self.service_key and self.has_history and await self.has_history():
-                keys = frozenset({self.service_key})  # Everyone's subscription has ended.
+            # No keys and no subscriptions at all: an empty database, not users who ended.
+            empty_database = not keys and not (self.has_history and await self.has_history())
             last = await self.state.get_last()
             now = self.clock()
 
@@ -158,7 +160,7 @@ class UserExportJob:
                     return False
                 generation = last.generation
             else:
-                if await self._hold(keys, last):
+                if await self._hold(keys, last, empty_database):
                     return False
                 generation = max(int(now), last.generation + 1 if last else 0)
 
@@ -169,13 +171,15 @@ class UserExportJob:
             logger.info(f"Uploaded {len(keys)} keys, generation {generation}")
             return True
 
-    async def _hold(self, keys: frozenset[str], last: Optional[LastExport]) -> bool:
+    async def _hold(
+        self, keys: frozenset[str], last: Optional[LastExport], empty_database: bool
+    ) -> bool:
         """True when this list must not be uploaded. The owner is told once per list."""
         before = len(last.keys) if last else 0
         removed = len(last.keys - keys) if last else 0
         digest = keys_digest(keys)
 
-        if keys:
+        if not empty_database:
             if not is_large_drop(before, removed) or await self.state.get_confirmed() == digest:
                 return False
         elif before == 0:
@@ -184,7 +188,7 @@ class UserExportJob:
         if await self.state.get_held() != digest:
             logger.warning(f"Key list held: {len(keys)} keys, {removed} of {before} removed")
             await self.state.set_held(digest)
-            await self.on_hold(Held(digest, removed, before, empty=not keys))
+            await self.on_hold(Held(digest, removed, before, empty_database=empty_database))
         return True
 
     async def confirm(self, digest: str) -> bool:

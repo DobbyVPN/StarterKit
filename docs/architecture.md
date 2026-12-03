@@ -151,13 +151,12 @@ every active key, 32 lowercase hex characters each, with no duplicates; no other
   the one before. An unchanged list rewritten every hour keeps it, so the server sees an
   identical repeat and does nothing. The server rejects a generation older than the last one it
   applied; a time, unlike a counter, does not restart at 1 after the bot is reinstalled.
-- When every subscription has ended for real, the list holds one service key that no user
-  ever gets (derived from `APP_CRYPT_KEY`), so the server revokes everyone else instead of
-  refusing an empty list. The bot does this only if its database has subscriptions: a
-  reinstalled bot with an empty database still produces an empty list, which is never uploaded.
+- When every subscription has ended for real, the list is empty (`"users":[]`) and is
+  uploaded: the server's Salt revokes everyone (confirmed 04.12).
 - Before writing, the bot holds two kinds of list and tells the owner in Telegram:
-  - an empty list, when there were keys before. The server refuses an empty list anyway (the
-    "bot reinstalled, database empty" case), so it is never uploaded;
+  - an empty list from a database with no subscriptions at all, when there were keys before:
+    a reinstalled bot with an empty database, not users who ended. It is never uploaded and
+    has no button; the owner restores the database;
   - a large drop: at least 10 keys and more than half of the last upload revoked at once. The
     owner gets a button to upload it anyway. Both numbers must hold, so a small seller never
     sees it (2 of 3 expiring on one day is normal).
