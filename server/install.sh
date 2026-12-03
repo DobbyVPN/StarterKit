@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs the bot's key-list receiver on the seller's VPN server. Run as root; safe to rerun.
 #
-#   sh install.sh install --key "ssh-ed25519 AAAA... starterkit-bot" [--user dobbybot]
-#   sh install.sh uninstall [--user dobbybot]
+#   sh install.sh install --user <name> --key "ssh-ed25519 AAAA... starterkit-bot"
+#   sh install.sh uninstall --user <name>
 #
 # It creates:
 #   - an SFTP-only account for the bot: chroot, no shell, no forwarding, its own key only; it may
@@ -14,7 +14,7 @@ set -eu
 
 ACTION=${1-}
 shift || true
-USER_NAME=dobbybot
+USER_NAME=""
 KEY=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -35,6 +35,7 @@ OUTPUT=/etc/dobby/guests/users.json
 
 fail() { echo "Error: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "run as root"
+[ -n "$USER_NAME" ] || fail "--user is required: the account name agreed with the bot's owner"
 printf '%s' "$USER_NAME" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || fail "invalid user name"
 
 reload_sshd() {
@@ -144,5 +145,5 @@ uninstall_all() {
 case "$ACTION" in
     install) install_all ;;
     uninstall) uninstall_all ;;
-    *) echo "Usage: sh install.sh install --key '<bot public key>' [--user NAME] | uninstall [--user NAME]" >&2; exit 2 ;;
+    *) echo "Usage: sh install.sh install --user NAME --key '<bot public key>' | uninstall --user NAME" >&2; exit 2 ;;
 esac

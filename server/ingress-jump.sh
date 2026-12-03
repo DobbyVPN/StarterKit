@@ -2,9 +2,9 @@
 # Lets the bot reach the VPN server through the seller's ingress. Run as root on the ingress;
 # safe to rerun.
 #
-#   sh ingress-jump.sh add --key "ssh-ed25519 AAAA... starterkit-bot" --to <VPN tunnel address>:22 \
-#       [--from <bot address>] [--user dobbyjump]
-#   sh ingress-jump.sh remove [--user dobbyjump]
+#   sh ingress-jump.sh add --user <name> --key "ssh-ed25519 AAAA... starterkit-bot" \
+#       --to <VPN tunnel address>:22 [--from <bot address>]
+#   sh ingress-jump.sh remove --user <name>
 #
 # It creates one account whose only right is to open a connection to the VPN server's SSH port:
 # no shell, no commands, no other destination, no agent, X11 or reverse forwarding. The limits are
@@ -14,7 +14,7 @@ set -eu
 
 ACTION=${1-}
 shift || true
-USER_NAME=dobbyjump
+USER_NAME=""
 KEY=""
 TO=""
 FROM=""
@@ -32,6 +32,7 @@ HOME_DIR=/var/lib/$USER_NAME
 
 fail() { echo "Error: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "run as root"
+[ -n "$USER_NAME" ] || fail "--user is required: the account name agreed with the bot's owner"
 printf '%s' "$USER_NAME" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || fail "invalid user name"
 
 add() {
@@ -74,5 +75,5 @@ remove() {
 case "$ACTION" in
     add) add ;;
     remove) remove ;;
-    *) echo "Usage: sh ingress-jump.sh add --key KEY --to HOST:PORT [--from ADDRESS] [--user NAME] | remove [--user NAME]" >&2; exit 2 ;;
+    *) echo "Usage: sh ingress-jump.sh add --user NAME --key KEY --to HOST:PORT [--from ADDRESS] | remove --user NAME" >&2; exit 2 ;;
 esac

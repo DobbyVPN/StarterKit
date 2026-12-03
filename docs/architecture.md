@@ -182,7 +182,8 @@ only feedback: the server writes nothing back.
 | `BOT_TOKEN`, `BOT_OWNER_ID`, `BOT_SUPPORT_USERNAME`, `DATABASE_PASSWORD`, `APP_CRYPT_KEY`, `BOT_SECRET_TOKEN` | As in remnashop |
 | `APP_DOMAIN` | Optional. Only for webhook mode or payment notifications |
 | `DOBBY_TELEGRAM_MODE` | `polling` (default) or `webhook` |
-| `DOBBY_SFTP_HOST`, `DOBBY_SFTP_PORT`, `DOBBY_SFTP_USER` | The VPN server's SFTP account for the key list, write-only to `inbox/` (port 22, user `dobbybot` by default). Empty host: the list goes to `DOBBY_EXPORT_PATH` |
+| `DOBBY_SFTP_HOST`, `DOBBY_SFTP_PORT`, `DOBBY_SFTP_USER` | The VPN server's SFTP account for the key list, write-only to `inbox/` (port 22 by default). The user has no default: it is the name the team gives, required with `DOBBY_SFTP_HOST`. Empty host: the list goes to `DOBBY_EXPORT_PATH` |
+| `DOBBY_SFTP_JUMP_HOST`, `DOBBY_SFTP_JUMP_PORT`, `DOBBY_SFTP_JUMP_USER`, `DOBBY_SFTP_JUMP_HOST_KEY` | The seller's ingress, when the VPN server is reached only through it. The user has no default and, like the host key, is required with `DOBBY_SFTP_JUMP_HOST` |
 | `DOBBY_SFTP_KEY_PATH` | The bot's private SSH key for that account. Default `/opt/remnashop/data/sftp_key` |
 | `DOBBY_SFTP_HOST_KEY` | The server's host key, e.g. `ssh-ed25519 AAAA...`. Required with `DOBBY_SFTP_HOST` |
 | `DOBBY_EXPORT_PATH` | Local key list without SFTP (development). Default `/opt/remnashop/data/users.json` |

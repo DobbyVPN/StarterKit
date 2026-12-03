@@ -55,6 +55,10 @@ set_env() {
     mv "$ENV_FILE.tmp" "$ENV_FILE"
 }
 
+current() { awk -F= -v k="$1" 'index($0, k "=") == 1 { sub(/^[^=]*=/, ""); print; exit }' "$ENV_FILE"; }
+# previous KEY: its value in an existing bot/.env, so a rerun does not ask to retype it.
+previous() { if [ -f "$ENV_FILE" ]; then current "$1"; fi; }
+
 random_b64() { openssl rand -base64 32 | tr -d '\n'; }
 random_hex() { openssl rand -hex "$1"; }
 
@@ -93,18 +97,20 @@ fi
 say ""
 say "3. The VPN server (from the team; leave the host empty to connect it later)"
 ask SFTP_HOST "SFTP host (the VPN server's tunnel address when it is reached through the ingress)"
-SFTP_PORT=22 SFTP_USER=dobbybot SFTP_HOST_KEY="" SUBSCRIPTION_URL="https://sub.example.invalid/{id}"
-SFTP_JUMP_HOST="" SFTP_JUMP_PORT=22 SFTP_JUMP_USER=dobbyjump SFTP_JUMP_HOST_KEY=""
+SFTP_PORT=22 SFTP_USER="" SFTP_HOST_KEY="" SUBSCRIPTION_URL="https://sub.example.invalid/{id}"
+SFTP_JUMP_HOST="" SFTP_JUMP_PORT=22 SFTP_JUMP_USER="" SFTP_JUMP_HOST_KEY=""
 if [ -n "$SFTP_HOST" ]; then
     ask SFTP_PORT "SFTP port" 22
-    ask SFTP_USER "SFTP user" dobbybot
+    ask SFTP_USER "SFTP user (from the team)" "$(previous DOBBY_SFTP_USER)"
+    [ -n "$SFTP_USER" ] || fail "the SFTP user is required: ask the team for it."
     printf '%s' "$SFTP_USER" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || fail "invalid SFTP user name."
     ask SFTP_HOST_KEY "Server host key (ssh-ed25519 AAAA...)"
     printf '%s' "$SFTP_HOST_KEY" | grep -Eq '^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$' || fail "the host key looks like: ssh-ed25519 AAAA..."
     ask SFTP_JUMP_HOST "Ingress host to go through (empty: the VPN server is reached directly)"
     if [ -n "$SFTP_JUMP_HOST" ]; then
         ask SFTP_JUMP_PORT "Ingress SSH port" 22
-        ask SFTP_JUMP_USER "Ingress user" dobbyjump
+        ask SFTP_JUMP_USER "Ingress user (from the team)" "$(previous DOBBY_SFTP_JUMP_USER)"
+        [ -n "$SFTP_JUMP_USER" ] || fail "the ingress user is required: ask the team for it."
         printf '%s' "$SFTP_JUMP_USER" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || fail "invalid ingress user name."
         ask SFTP_JUMP_HOST_KEY "Ingress host key (ssh-ed25519 AAAA...)"
         printf '%s' "$SFTP_JUMP_HOST_KEY" | grep -Eq '^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+$' || fail "the host key looks like: ssh-ed25519 AAAA..."
@@ -119,7 +125,6 @@ mkdir -p "$DATA_DIR"
 if [ ! -f "$ENV_FILE" ]; then
     cp bot/.env.example "$ENV_FILE"
 fi
-current() { awk -F= -v k="$1" 'index($0, k "=") == 1 { sub(/^[^=]*=/, ""); print; exit }' "$ENV_FILE"; }
 keep_or() { v=$(current "$1"); case "$v" in ""|change_me) printf '%s' "$2" ;; *) printf '%s' "$v" ;; esac; }
 
 DB_PASSWORD=$(keep_or DATABASE_PASSWORD "$(random_hex 24)")

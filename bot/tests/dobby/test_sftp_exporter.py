@@ -45,7 +45,7 @@ def exporter(server: dict[str, Any], host_key: str = "") -> SftpUserExporter:
     return SftpUserExporter(
         host="127.0.0.1",
         port=server["port"],
-        username="dobbybot",
+        username="botuser",
         key_path=server["key_path"],
         host_key=host_key or server["host_key"],
     )
@@ -106,12 +106,12 @@ async def jump(server: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
 
 
 def through(server: dict[str, Any], jump: dict[str, Any], **change: Any) -> SftpUserExporter:
-    hop = {"host": "127.0.0.1", "port": jump["port"], "username": "dobbyjump"}
+    hop = {"host": "127.0.0.1", "port": jump["port"], "username": "jumpuser"}
     hop["host_key"] = change.pop("jump_host_key", jump["host_key"])
     return SftpUserExporter(
         host="127.0.0.1",
         port=change.pop("port", server["port"]),
-        username="dobbybot",
+        username="botuser",
         key_path=server["key_path"],
         host_key=server["host_key"],
         jump=JumpHost(**hop),
