@@ -8,7 +8,6 @@ Runs only when DOBBY_DB_TESTS=1, inside the compose network with migrations appl
 # which only the DB test run provides.
 # ruff: noqa: PLC0415
 
-import json
 import os
 import random
 from datetime import timedelta
@@ -17,6 +16,7 @@ from typing import AsyncIterator
 from uuid import UUID
 
 import pytest
+import yaml
 from dishka import AsyncContainer, Provider, Scope, make_async_container, provide
 
 pytestmark = pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs Postgres")
@@ -41,7 +41,7 @@ class RecordingPublisher:
 async def container(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncContainer]:
-    monkeypatch.setenv("DOBBY_EXPORT_PATH", str(tmp_path / "users.json"))
+    monkeypatch.setenv("DOBBY_EXPORT_PATH", str(tmp_path / "users.sls"))
     monkeypatch.setenv("DOBBY_SUBSCRIPTION_URL_TEMPLATE", "https://sub.example.invalid/{id}")
 
     from aiogram_dialog import BgManagerFactory
@@ -80,7 +80,7 @@ async def export(container: AsyncContainer) -> set[str]:
         job = await request.get(UserExportJob)
         await job.run(force=True)
         path = (await request.get(DobbyConfig)).export_path
-    return set(json.loads(path.read_text())["users"])
+    return set(yaml.safe_load(path.read_text())["users"])
 
 
 async def take_trial(container: AsyncContainer, user_id: int) -> str:

@@ -12,7 +12,7 @@ DEFAULT_REMINDER_HOURS_BEFORE: tuple[int, ...] = (72, 24)
 
 class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
     # Where the key list goes when no SFTP server is set: a local file (development).
-    export_path: Path = Path("/opt/remnashop/data/users.json")
+    export_path: Path = Path("/opt/remnashop/data/users.sls")
 
     # The VPN server's SFTP-only account for the key list. Empty host: write export_path.
     # Host, port, user and host key come from the team that runs the server; when the server is

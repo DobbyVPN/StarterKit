@@ -51,7 +51,7 @@ class Silent:
 
 @pytest.fixture
 async def container(tmp_path, monkeypatch) -> AsyncIterator[AsyncContainer]:  # type: ignore[no-untyped-def]
-    monkeypatch.setenv("DOBBY_EXPORT_PATH", str(tmp_path / "users.json"))
+    monkeypatch.setenv("DOBBY_EXPORT_PATH", str(tmp_path / "users.sls"))
     from aiogram_dialog import BgManagerFactory
 
     from src.application.common import EventPublisher, Notifier, Redirect

@@ -20,7 +20,6 @@ DROP_SHARE = 0.5
 @dataclass(frozen=True)
 class LastExport:
     keys: frozenset[str]
-    generation: int
     exported_at: float
 
 
@@ -64,10 +63,10 @@ class RedisExportState(ExportState):
         if not raw:
             return None
         data = json.loads(raw)
-        return LastExport(frozenset(data["keys"]), int(data["generation"]), float(data["at"]))
+        return LastExport(frozenset(data["keys"]), float(data["at"]))
 
     async def set_last(self, last: LastExport) -> None:
-        data = {"keys": sorted(last.keys), "generation": last.generation, "at": last.exported_at}
+        data = {"keys": sorted(last.keys), "at": last.exported_at}
         await self._set(self.LAST_KEY, json.dumps(data))
 
     async def get_held(self) -> Optional[str]:
@@ -115,11 +114,6 @@ class UserExportJob:
     next run retries it; the minute run also catches changes made outside the backend adapter
     (for example an admin blocking a user).
 
-    generation is the time of the last change of the key set (unix seconds), never smaller than
-    the one before. A forced rewrite of an unchanged set keeps it, so the server sees an
-    identical repeat. Time, not a counter: after a reinstall the bot starts from the clock, not
-    from 1, so the server does not reject its files as older.
-
     When every subscription has ended, the list is empty and is uploaded: the server revokes
     everyone. Like any list, it is held first if it is a large drop.
 
@@ -158,17 +152,14 @@ class UserExportJob:
                 fresh = now - last.exported_at < self.force_interval_seconds
                 if fresh and not force:
                     return False
-                generation = last.generation
-            else:
-                if await self._hold(keys, last, empty_database):
-                    return False
-                generation = max(int(now), last.generation + 1 if last else 0)
+            elif await self._hold(keys, last, empty_database):
+                return False
 
-            await self.exporter.export(serialize_users(sorted(keys), generation))
-            await self.state.set_last(LastExport(keys, generation, now))
+            await self.exporter.export(serialize_users(sorted(keys)))
+            await self.state.set_last(LastExport(keys, now))
             await self.state.set_held(None)
             await self.state.set_confirmed(None)
-            logger.info(f"Uploaded {len(keys)} keys, generation {generation}")
+            logger.info(f"Uploaded {len(keys)} keys")
             return True
 
     async def _hold(

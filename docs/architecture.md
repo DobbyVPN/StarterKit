@@ -138,20 +138,23 @@ not blocked. Listed keys are served, omitted keys are revoked. A key is the user
 random login written as 32 hex characters: no Telegram id, no personal data. The token in the
 subscription link is that key, so the bot knows the link at once.
 
-**Upload format.** The bot writes one JSON object to `inbox/users.json.tmp` and renames it to
-`inbox/users.json`, so the server never reads half a list:
-`{"schema":1,"generation":<unix seconds>,"users":["<key>", ...]}`. `schema` is 1; `users` holds
-every active key, 32 lowercase hex characters each, with no duplicates; no other fields.
+**Upload format.** The bot writes data-only YAML to `users.sls.tmp` in the SFTP account's start
+folder and renames it to `users.sls`, so the server never reads half a list. The file has one
+field, `users`: every active key, sorted, quoted (a key of digits only would read as a number),
+with no duplicates. The server accepts keys of 16-128
+characters `[A-Za-z0-9_-]` and refuses any other field, tags or anchors.
 
-```json
-{"schema":1,"generation":1764633600,"users":["65fd48d292a44bc190889e31f6c97aff"]}
+```yaml
+users:
+  - "65fd48d292a44bc190889e31f6c97aff"
 ```
 
-- `generation` is the time of the last change of the key set (unix seconds), never smaller than
-  the one before. An unchanged list rewritten every hour keeps it, so the server sees an
-  identical repeat and does nothing. The server rejects a generation older than the last one it
-  applied; a time, unlike a counter, does not restart at 1 after the bot is reinstalled.
-- When every subscription has ended for real, the list is empty (`"users":[]`) and is
+The server takes the file once it is renamed, applies it in a few seconds and removes it; an
+unchanged list re-sent every hour changes nothing. It writes nothing back: a refused file only
+leaves the old accounts in place and shows in the server's log, so for the bot it looks like a
+link that does not open.
+
+- When every subscription has ended for real, the list is empty (`users: []`) and is
   uploaded: the server's Salt revokes everyone (confirmed 04.12).
 - Before writing, the bot holds two kinds of list and tells the owner in Telegram:
   - an empty list from a database with no subscriptions at all, when there were keys before:
@@ -164,9 +167,8 @@ every active key, 32 lowercase hex characters each, with no duplicates; no other
 The format lives in `exporter.py` (`serialize_users`), the rules in `export_job.py`, the
 transport in `UserExporter`:
 
-- `SftpUserExporter` (when `DOBBY_SFTP_HOST` is set) writes `inbox/users.json.tmp` on the VPN
-  server's write-only SFTP account and renames it to `inbox/users.json`, so the server never
-  reads half a list. The server's host key is pinned in `DOBBY_SFTP_HOST_KEY`; an unknown key is
+- `SftpUserExporter` (when `DOBBY_SFTP_HOST` is set) writes `users.sls.tmp` on the VPN
+  server's write-only SFTP account and renames it to `users.sls`. The server's host key is pinned in `DOBBY_SFTP_HOST_KEY`; an unknown key is
   refused.
 - `FileUserExporter` (no SFTP host, development) writes `DOBBY_EXPORT_PATH` atomically.
 
@@ -190,10 +192,10 @@ only feedback: the server writes nothing back.
 | `BOT_TOKEN`, `BOT_OWNER_ID`, `BOT_SUPPORT_USERNAME`, `DATABASE_PASSWORD`, `APP_CRYPT_KEY`, `BOT_SECRET_TOKEN` | As in remnashop |
 | `APP_DOMAIN` | Optional. Only for webhook mode or payment notifications |
 | `DOBBY_TELEGRAM_MODE` | `polling` (default) or `webhook` |
-| `DOBBY_SFTP_HOST`, `DOBBY_SFTP_PORT`, `DOBBY_SFTP_USER` | The VPN server's SFTP account for the key list, write-only to `inbox/` (port 22 by default). Behind an ingress, the host and port are the ingress and its forwarded port. The user has no default: it is the name the team gives, required with `DOBBY_SFTP_HOST`. Empty host: the list goes to `DOBBY_EXPORT_PATH` |
+| `DOBBY_SFTP_HOST`, `DOBBY_SFTP_PORT`, `DOBBY_SFTP_USER` | The VPN server's SFTP account for the key list, write-only (port 22 by default). Behind an ingress, the host and port are the ingress and its forwarded port. The user has no default: it is the name the team gives, required with `DOBBY_SFTP_HOST`. Empty host: the list goes to `DOBBY_EXPORT_PATH` |
 | `DOBBY_SFTP_KEY_PATH` | The bot's private SSH key for that account. Default `/opt/remnashop/data/sftp_key` |
 | `DOBBY_SFTP_HOST_KEY` | The server's host key, e.g. `ssh-ed25519 AAAA...`. Required with `DOBBY_SFTP_HOST` |
-| `DOBBY_EXPORT_PATH` | Local key list without SFTP (development). Default `/opt/remnashop/data/users.json` |
+| `DOBBY_EXPORT_PATH` | Local key list without SFTP (development). Default `/opt/remnashop/data/users.sls` |
 | `DOBBY_SUBSCRIPTION_URL_TEMPLATE` | Link template with `{id}`, replaced by the key |
 | `DOBBY_FORCE_EXPORT_INTERVAL_SECONDS` | Forced export period, default 3600 |
 | `DOBBY_REMINDER_HOURS_BEFORE` | Renewal reminders before expiry, hours, default `[72, 24]` |
