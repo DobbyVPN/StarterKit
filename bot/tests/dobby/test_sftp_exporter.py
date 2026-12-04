@@ -12,7 +12,7 @@ from src.infrastructure.dobby.sftp_exporter import SftpUserExporter, known_host
 @pytest.fixture
 async def server(tmp_path: Path) -> AsyncIterator[dict[str, Any]]:
     root = tmp_path / "root"
-    (root / "inbox").mkdir(parents=True)
+    root.mkdir()
     host_key = asyncssh.generate_private_key("ssh-ed25519")
     client_key = asyncssh.generate_private_key("ssh-ed25519")
     key_path = tmp_path / "client_key"
@@ -54,17 +54,17 @@ def exporter(server: dict[str, Any], host_key: str = "") -> SftpUserExporter:
 async def test_writes_the_whole_list_and_replaces_it(server: dict[str, Any]) -> None:
     await exporter(server).export(b"# keys\naaaa\n")
     await exporter(server).export(b"# keys\nbbbb\n")
-    inbox = server["root"] / "inbox"
-    assert (inbox / "users.json").read_bytes() == b"# keys\nbbbb\n"
+    folder = server["root"]
+    assert (folder / "users.sls").read_bytes() == b"# keys\nbbbb\n"
     # No temporary file is left behind for the server to pick up.
-    assert sorted(p.name for p in inbox.iterdir()) == ["users.json"]
+    assert sorted(p.name for p in folder.iterdir()) == ["users.sls"]
 
 
 async def test_unknown_host_key_is_refused(server: dict[str, Any]) -> None:
     other = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode().strip()
     with pytest.raises(asyncssh.Error):
         await exporter(server, host_key=other).export(b"# keys\n")
-    assert not (server["root"] / "inbox" / "users.json").exists()
+    assert not (server["root"] / "users.sls").exists()
 
 
 def test_host_key_line_matches_known_hosts_on_any_port() -> None:

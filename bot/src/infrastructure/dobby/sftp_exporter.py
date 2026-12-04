@@ -22,8 +22,9 @@ def _known_hosts(host: str, port: int, host_key: str) -> Any:
 class SftpUserExporter(UserExporter):
     """Writes the key list to the VPN server over SFTP: whole file, then rename.
 
-    The server gives this account SFTP write access to inbox/ only: no shell, no commands, no
-    reading back. Whether the list was applied, the bot learns from the links themselves.
+    The account starts in its upload folder, where it may only write and rename: no listing, no
+    reading back, no shell, one session at a time. The server picks up users.sls once renamed.
+    Whether the list was applied, the bot learns from the links themselves.
     The server's host key is pinned: an unknown key is refused, never trusted on first use.
     """
 
@@ -57,8 +58,8 @@ class SftpUserExporter(UserExporter):
         )
 
     async def export(self, content: bytes) -> None:
-        final = self._path("inbox", "users.json")
-        temp = self._path("inbox", "users.json.tmp")
+        final = self._path("users.sls")
+        temp = self._path("users.sls.tmp")
         async with self._connect() as conn, conn.start_sftp_client() as sftp:
             async with sftp.open(temp, "wb") as f:
                 await f.write(content)

@@ -1,11 +1,11 @@
-import json
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Optional
 from uuid import UUID
 
 import pytest
+import yaml
 
-from src.infrastructure.dobby.export_job import Held, LastExport, UserExportJob
+from src.infrastructure.dobby.export_job import Held, LastExport, RedisExportState, UserExportJob
 from src.infrastructure.dobby.exporter import ExportedUser
 
 
@@ -46,7 +46,7 @@ class MemoryExporter:
     async def export(self, content: bytes) -> None:
         if self.fail:
             raise ConnectionError("sftp down")
-        self.files.append(json.loads(content))
+        self.files.append(yaml.safe_load(content))
 
 
 class Clock:
@@ -93,14 +93,10 @@ class Rig:
 # The file
 
 
-async def test_file_is_the_agreed_json_with_active_keys_only() -> None:
+async def test_file_is_the_users_list_with_active_keys_only() -> None:
     rig = Rig(2)
     await rig.job.run()
-    assert rig.file == {
-        "schema": 1,
-        "generation": 1_000_000,
-        "users": [UUID(int=1).hex, UUID(int=2).hex],
-    }
+    assert rig.file == {"users": [UUID(int=1).hex, UUID(int=2).hex]}
 
 
 async def test_uploads_only_on_change_or_when_stale() -> None:
@@ -127,39 +123,19 @@ async def test_failed_upload_is_retried_on_next_run() -> None:
     assert await rig.job.run()
 
 
-# generation
+class FakeRedis:
+    def __init__(self, value: bytes) -> None:
+        self.value = value
+
+    async def get(self, key: str) -> bytes:
+        return self.value
 
 
-async def test_unchanged_rewrite_keeps_the_generation() -> None:
-    rig = Rig(1)
-    await rig.job.run()
-    first = rig.file["generation"]
-    rig.clock.now += 3600
-    await rig.job.run()
-    assert await rig.job.run(force=True)
-    assert [f["generation"] for f in rig.exporter.files] == [first, first, first]
-
-
-async def test_a_change_gets_a_newer_generation_even_within_the_same_second() -> None:
-    rig = Rig(2)
-    await rig.job.run()
-    rig.users.pop()
-    await rig.job.run()
-    rig.clock.now += 120
-    rig.users.append(ExportedUser(id=UUID(int=9)))
-    await rig.job.run()
-    generations = [f["generation"] for f in rig.exporter.files]
-    assert generations == [1_000_000, 1_000_001, 1_000_120]
-
-
-async def test_reinstalled_bot_does_not_go_backwards() -> None:
-    # Old bot uploaded generation G; the new one has no state but a later clock.
-    old = Rig(3)
-    await old.job.run()
-    new = Rig(3)
-    new.clock.now = old.clock.now + 86400
-    await new.job.run()
-    assert new.file["generation"] > old.file["generation"]
+async def test_state_saved_by_the_previous_version_still_loads() -> None:
+    # Before users.sls the saved state also held a generation; an upgraded bot ignores it.
+    old = b'{"keys": ["aa"], "generation": 1764633600, "at": 1764633600.5}'
+    last = await RedisExportState(FakeRedis(old)).get_last()  # type: ignore[arg-type]
+    assert last == LastExport(frozenset({"aa"}), 1764633600.5)
 
 
 # The guard before writing
