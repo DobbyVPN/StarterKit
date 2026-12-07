@@ -16,11 +16,24 @@ from .exporter import ExportedUser, UserExporter, key_for, serialize_users
 DROP_MIN_KEYS = 10
 DROP_SHARE = 0.5
 
+# A failed upload is retried every minute. The owner hears about it once it has failed for this
+# long (a short network blip stays quiet), again while it keeps failing, and once it recovers.
+OUTAGE_ALERT_AFTER_SECONDS = 5 * 60
+OUTAGE_REPEAT_SECONDS = 6 * 3600
+
 
 @dataclass(frozen=True)
 class LastExport:
     keys: frozenset[str]
     exported_at: float
+
+
+@dataclass(frozen=True)
+class Outage:
+    """Uploads have failed since `since`; the owner was last told at `alerted_at`."""
+
+    since: float
+    alerted_at: Optional[float] = None
 
 
 class ExportState(Protocol):
@@ -36,6 +49,10 @@ class ExportState(Protocol):
 
     async def set_confirmed(self, digest: Optional[str]) -> None: ...
 
+    async def get_outage(self) -> Optional[Outage]: ...
+
+    async def set_outage(self, outage: Optional[Outage]) -> None: ...
+
     def lock(self) -> AbstractAsyncContextManager[object]: ...
 
 
@@ -43,6 +60,7 @@ class RedisExportState(ExportState):
     LAST_KEY = "dobby:export:last"
     HELD_KEY = "dobby:export:held"
     CONFIRMED_KEY = "dobby:export:confirmed"
+    OUTAGE_KEY = "dobby:export:outage"
     LOCK_KEY = "dobby:export:lock"
 
     def __init__(self, redis: Redis) -> None:
@@ -80,6 +98,19 @@ class RedisExportState(ExportState):
 
     async def set_confirmed(self, digest: Optional[str]) -> None:
         await self._set(self.CONFIRMED_KEY, digest)
+
+    async def get_outage(self) -> Optional[Outage]:
+        raw = await self._get(self.OUTAGE_KEY)
+        if not raw:
+            return None
+        data = json.loads(raw)
+        return Outage(float(data["since"]), data.get("alerted_at"))
+
+    async def set_outage(self, outage: Optional[Outage]) -> None:
+        value = None
+        if outage is not None:
+            value = json.dumps({"since": outage.since, "alerted_at": outage.alerted_at})
+        await self._set(self.OUTAGE_KEY, value)
 
     def lock(self) -> AbstractAsyncContextManager[object]:
         return self.redis.lock(self.LOCK_KEY, timeout=120, blocking_timeout=60)
@@ -130,6 +161,8 @@ class UserExportJob:
         force_interval_seconds: int,
         on_hold: Callable[[Held], Awaitable[None]],
         has_history: Optional[Callable[[], Awaitable[bool]]] = None,
+        on_outage: Optional[Callable[[int], Awaitable[None]]] = None,
+        on_recovered: Optional[Callable[[int], Awaitable[None]]] = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.load_users = load_users
@@ -138,6 +171,8 @@ class UserExportJob:
         self.force_interval_seconds = force_interval_seconds
         self.on_hold = on_hold
         self.has_history = has_history
+        self.on_outage = on_outage
+        self.on_recovered = on_recovered
         self.clock = clock
 
     async def run(self, force: bool = False) -> bool:
@@ -155,12 +190,43 @@ class UserExportJob:
             elif await self._hold(keys, last, empty_database):
                 return False
 
-            await self.exporter.export(serialize_users(sorted(keys)))
+            try:
+                await self.exporter.export(serialize_users(sorted(keys)))
+            except Exception as error:
+                # Not raised: the task would report every failed minute as a bot error.
+                await self._upload_failed(error, now)
+                return False
+            await self._upload_succeeded(now)
             await self.state.set_last(LastExport(keys, now))
             await self.state.set_held(None)
             await self.state.set_confirmed(None)
             logger.info(f"Uploaded {len(keys)} keys")
             return True
+
+    async def _upload_failed(self, error: Exception, now: float) -> None:
+        """Not recorded as uploaded, so the next run retries. The owner is told rarely."""
+        outage = await self.state.get_outage() or Outage(since=now)
+        logger.warning(f"Key list upload failed since {outage.since:.0f}: {error!r}")
+        last_told = outage.alerted_at
+        due = (
+            now - outage.since >= OUTAGE_ALERT_AFTER_SECONDS
+            if last_told is None
+            else now - last_told >= OUTAGE_REPEAT_SECONDS
+        )
+        if due:
+            outage = Outage(outage.since, alerted_at=now)
+            if self.on_outage:
+                await self.on_outage(int((now - outage.since) // 60))
+        await self.state.set_outage(outage)
+
+    async def _upload_succeeded(self, now: float) -> None:
+        outage = await self.state.get_outage()
+        if outage is None:
+            return
+        await self.state.set_outage(None)
+        logger.info("Key list upload works again")
+        if outage.alerted_at is not None and self.on_recovered:
+            await self.on_recovered(int((now - outage.since) // 60))
 
     async def _hold(
         self, keys: frozenset[str], last: Optional[LastExport], empty_database: bool
