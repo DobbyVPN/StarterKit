@@ -164,6 +164,10 @@ link that does not open.
     owner gets a button to upload it anyway. Both numbers must hold, so a small seller never
     sees it (2 of 3 expiring on one day is normal).
 
+A failed upload is retried every minute and is not reported as a bot error. The owner is told
+once it has failed for 5 minutes, again every 6 hours while it keeps failing, and once it works
+again.
+
 The format lives in `exporter.py` (`serialize_users`), the rules in `export_job.py`, the
 transport in `UserExporter`:
 

@@ -2,10 +2,15 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Optional
 from uuid import UUID
 
-import pytest
 import yaml
 
-from src.infrastructure.dobby.export_job import Held, LastExport, RedisExportState, UserExportJob
+from src.infrastructure.dobby.export_job import (
+    Held,
+    LastExport,
+    Outage,
+    RedisExportState,
+    UserExportJob,
+)
 from src.infrastructure.dobby.exporter import ExportedUser
 
 
@@ -14,6 +19,7 @@ class MemoryState:
         self.last: Optional[LastExport] = None
         self.held: Optional[str] = None
         self.confirmed: Optional[str] = None
+        self.outage: Optional[Outage] = None
 
     async def get_last(self) -> Optional[LastExport]:
         return self.last
@@ -32,6 +38,12 @@ class MemoryState:
 
     async def set_confirmed(self, digest: Optional[str]) -> None:
         self.confirmed = digest
+
+    async def get_outage(self) -> Optional[Outage]:
+        return self.outage
+
+    async def set_outage(self, outage: Optional[Outage]) -> None:
+        self.outage = outage
 
     @asynccontextmanager
     async def lock(self) -> AsyncIterator[object]:
@@ -65,6 +77,7 @@ class Rig:
         self.exporter, self.clock = MemoryExporter(), Clock()
         self.state = state or MemoryState()
         self.held: list[Held] = []
+        self.told: list[str] = []
 
         async def load() -> list[ExportedUser]:
             return list(self.users)
@@ -75,6 +88,12 @@ class Rig:
         async def has_history() -> bool:
             return history
 
+        async def on_outage(minutes: int) -> None:
+            self.told.append(f"failing {minutes}")
+
+        async def on_recovered(minutes: int) -> None:
+            self.told.append(f"recovered {minutes}")
+
         self.job = UserExportJob(
             load,
             self.exporter,
@@ -82,6 +101,8 @@ class Rig:
             3600,
             on_hold=on_hold,
             has_history=has_history,
+            on_outage=on_outage,
+            on_recovered=on_recovered,
             clock=self.clock,
         )
 
@@ -116,11 +137,44 @@ async def test_uploads_only_on_change_or_when_stale() -> None:
 async def test_failed_upload_is_retried_on_next_run() -> None:
     rig = Rig(1)
     rig.exporter.fail = True
-    with pytest.raises(ConnectionError):
-        await rig.job.run()
+    assert not await rig.job.run()  # not raised: a failed minute is not a bot error
     rig.exporter.fail = False
     rig.clock.now += 60
     assert await rig.job.run()
+    assert rig.file == {"users": [UUID(int=1).hex]}
+
+
+async def failing_for(rig: Rig, minutes: int) -> None:
+    for _ in range(minutes):
+        rig.clock.now += 60
+        await rig.job.run()
+
+
+async def test_a_short_outage_says_nothing() -> None:
+    rig = Rig(1)
+    rig.exporter.fail = True
+    await rig.job.run()
+    await failing_for(rig, 3)
+    rig.exporter.fail = False
+    await failing_for(rig, 1)
+    assert rig.told == []
+    assert rig.state.outage is None
+
+
+async def test_a_long_outage_is_told_once_then_every_six_hours_then_recovery() -> None:
+    rig = Rig(1)
+    rig.exporter.fail = True
+    await rig.job.run()  # the first failure starts the outage
+    await failing_for(rig, 60)
+    assert rig.told == ["failing 5"]  # after 5 minutes, not every minute
+
+    await failing_for(rig, 6 * 60)
+    assert rig.told == ["failing 5", "failing 365"]
+
+    rig.exporter.fail = False
+    await failing_for(rig, 2)
+    assert rig.told == ["failing 5", "failing 365", "recovered 421"]
+    assert len(rig.exporter.files) == 1
 
 
 class FakeRedis:

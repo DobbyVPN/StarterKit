@@ -91,6 +91,26 @@ class KeyDeliveryNotices:
             )
         )
 
+    async def on_upload_outage(self, minutes: int) -> None:
+        await self.notifier.notify_admins(
+            MessagePayloadDto(
+                i18n_key="ntf-admin.keys-upload-failing",
+                i18n_kwargs={"minutes": minutes},
+                delete_after=None,
+            ),
+            roles=[Role.OWNER],
+        )
+
+    async def on_upload_recovered(self, minutes: int) -> None:
+        await self.notifier.notify_admins(
+            MessagePayloadDto(
+                i18n_key="ntf-admin.keys-upload-recovered",
+                i18n_kwargs={"minutes": minutes},
+                delete_after=None,
+            ),
+            roles=[Role.OWNER],
+        )
+
     async def on_hold(self, held: Held) -> None:
         """The bot did not upload the key list; the owner decides."""
         if held.empty_database:
