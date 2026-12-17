@@ -4,7 +4,14 @@ from adaptix import Retort
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import CommandStart
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (
+    BufferedInputFile,
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputMediaPhoto,
+    Message,
+)
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from aiogram_dialog.widgets.kbd import Button
 from dishka import FromDishka
@@ -42,6 +49,7 @@ from src.core.utils.time import datetime_now
 from src.infrastructure.dobby.admin import AdminSummaryService, ClientViewStore, gift_action
 from src.infrastructure.dobby.config import DobbyConfig
 from src.infrastructure.dobby.overview import snapshot
+from src.telegram.cards import overview_card, photo
 from src.telegram.keyboards import CALLBACK_CHANNEL_CONFIRM, CALLBACK_RULES_ACCEPT
 from src.telegram.purchase_widget import PurchaseWidget
 from src.telegram.routers.subscription.handlers import PURCHASE_TYPE_KEY
@@ -370,8 +378,23 @@ async def on_overview(
         await callback.answer()
         return
     try:
-        text, keys = overview_content(await snapshot(summary, datetime_now()), 0)
+        raw = await snapshot(summary, datetime_now())
+        text, keys = overview_content(raw, 0)
         assert callback.bot is not None
+        image = await photo(overview_card(raw, 0))
+        if image:
+            try:
+                await callback.bot.send_photo(
+                    chat_id=user.telegram_id,
+                    photo=BufferedInputFile(image, filename="stats.png"),
+                    caption=text,
+                    parse_mode="HTML",
+                    reply_markup=keys,
+                    protect_content=True,
+                )
+                return
+            except TelegramBadRequest:
+                logger.warning("Telegram rejected the overview photo, retrying as text")
         await callback.bot.send_message(
             chat_id=user.telegram_id,
             text=text,
@@ -401,9 +424,27 @@ async def change_period(
         await callback.answer()
         return
     await callback.answer()
-    text, keys = overview_content(await snapshot(summary, datetime_now()), int(callback.data[-1]))
+    index = int(callback.data[-1])
+    raw = await snapshot(summary, datetime_now())
+    text, keys = overview_content(raw, index)
     try:
-        await callback.message.edit_text(text, parse_mode="HTML", reply_markup=keys)
+        if callback.message.photo:
+            image = await photo(overview_card(raw, index))
+            if image:
+                await callback.message.edit_media(
+                    media=InputMediaPhoto(
+                        media=BufferedInputFile(image, filename="stats.png"),
+                        caption=text,
+                        parse_mode="HTML",
+                    ),
+                    reply_markup=keys,
+                )
+            else:
+                await callback.message.answer(
+                    text, parse_mode="HTML", reply_markup=keys, protect_content=True
+                )
+        else:
+            await callback.message.edit_text(text, parse_mode="HTML", reply_markup=keys)
     except TelegramBadRequest as exc:
         if "message is not modified" not in exc.message:
             raise

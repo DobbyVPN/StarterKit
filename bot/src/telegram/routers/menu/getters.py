@@ -197,6 +197,7 @@ def subscription_screen_data(
         "is_unlimited": subscription.is_unlimited,
         "expire_date": subscription.expire_at.strftime("%d.%m.%Y"),
         "days_left": days_left,
+        "term_days": subscription.plan_snapshot.duration,
         # A trial cannot be renewed: "Renew" buys a plan instead.
         "purchase_type": PurchaseType.NEW if subscription.is_trial else PurchaseType.RENEW,
         "sub_key": subscription.url,

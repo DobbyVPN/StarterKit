@@ -70,7 +70,7 @@ subscription = Window(
 )
 
 plan = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "plans"),
     I18nFormat("msg-subscription-plan"),
     Column(
         Select(
@@ -90,7 +90,7 @@ plan = Window(
 
 
 plans = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "plans"),
     I18nFormat("msg-subscription-plans"),
     Column(
         Select(
@@ -109,7 +109,7 @@ plans = Window(
 )
 
 duration = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "duration"),
     I18nFormat("msg-subscription-duration"),
     Group(
         Select(
@@ -127,7 +127,7 @@ duration = Window(
             type_factory=int,
             on_click=on_duration_select,
         ),
-        width=2,
+        width=1,
     ),
     Row(
         SwitchTo(
@@ -244,7 +244,7 @@ confirm = Window(
 )
 
 success_payment = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "success"),
     I18nFormat("msg-subscription-success"),
     Group(*connect_buttons, when=F["purchase_type"] == PurchaseType.NEW),
     *back_main_menu_button,
@@ -254,7 +254,7 @@ success_payment = Window(
 )
 
 success_trial = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "success"),
     I18nFormat("msg-subscription-trial"),
     *connect_buttons,
     *back_main_menu_button,

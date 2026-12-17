@@ -1,11 +1,18 @@
 from aiogram import Bot
-from aiogram.types import Message
-from aiogram_dialog.api.entities import NewMessage
+from aiogram.types import BufferedInputFile, InputFile, Message
+from aiogram_dialog.api.entities import MediaAttachment, NewMessage
 from aiogram_dialog.manager.message_manager import SEND_METHODS
 from aiogram_dialog.manager.message_manager import MessageManager as MessageManagerProtocol
 
+from src.telegram.cards import CardMedia
+
 
 class MessageManager(MessageManagerProtocol):
+    async def get_media_source(self, media: MediaAttachment, bot: Bot) -> InputFile | str:
+        if isinstance(media, CardMedia) and not media.file_id:
+            return BufferedInputFile(media.content, filename="card.png")
+        return await super().get_media_source(media, bot)
+
     async def send_text(self, bot: Bot, new_message: NewMessage) -> Message:
         return await bot.send_message(
             new_message.chat.id,

@@ -84,6 +84,18 @@ if [ -z "${INSTALL_BOT_TOKEN-}" ] || [ -n "${INSTALL_BRAND_NAME-}" ]; then
 fi
 BRAND_NAME=${BRAND_NAME:-VPN}
 printf '%s' "$BRAND_NAME" | grep -Eq '^[[:alnum:] ._()+-]{1,36}$' || fail "Invalid service name."
+THEME=$(previous BOT_THEME)
+PALETTE=$(previous BOT_PALETTE)
+if [ -z "${INSTALL_BOT_TOKEN-}" ] || [ -n "${INSTALL_THEME-}" ]; then
+    ask THEME "Menu style (cards/text)" "${THEME:-cards}"
+fi
+THEME=${THEME:-cards}
+case "$THEME" in cards|text) ;; *) fail "Use cards or text for the menu style." ;; esac
+if [ "$THEME" = cards ] && { [ -z "${INSTALL_BOT_TOKEN-}" ] || [ -n "${INSTALL_PALETTE-}" ]; }; then
+    ask PALETTE "Card palette (ocean/forest/graphite)" "${PALETTE:-graphite}"
+fi
+PALETTE=${PALETTE:-graphite}
+case "$PALETTE" in ocean|forest|graphite) ;; *) fail "Invalid card palette." ;; esac
 ask OWNER_ID "Your Telegram ID (a number, e.g. from @userinfobot)"
 printf '%s' "$OWNER_ID" | grep -Eq '^[0-9]+$' || fail "the Telegram ID must be a number."
 ask SUPPORT_USERNAME "Support username, without @"
@@ -129,6 +141,8 @@ set_env DATABASE_PASSWORD "$DB_PASSWORD"
 set_env POSTGRES_PASSWORD "$DB_PASSWORD"
 set_env BOT_TOKEN "$BOT_TOKEN"
 set_env BOT_BRAND_NAME "$BRAND_NAME"
+set_env BOT_THEME "$THEME"
+set_env BOT_PALETTE "$PALETTE"
 set_env BOT_OWNER_ID "$OWNER_ID"
 set_env BOT_SUPPORT_USERNAME "$SUPPORT_USERNAME"
 set_env DOBBY_YOOKASSA_SHOP_ID "$YOOKASSA_SHOP_ID"

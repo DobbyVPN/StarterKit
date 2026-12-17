@@ -104,6 +104,10 @@ menu = Window(
             support_button,
             when=F["sub_state"] == "NONE",
         ),
+        Row(
+            CopyText(text=I18nFormat("btn-connect.copy-key"), copy_text=Format("{sub_key}")),
+            when=(F["sub_state"] == "ACTIVE") & F["key_issued"] & (F["sub_key"].len() <= 256),
+        ),
         # Active: connect once the key is issued; until then the app can already be downloaded.
         Row(
             SwitchTo(

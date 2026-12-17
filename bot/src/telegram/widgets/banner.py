@@ -10,10 +10,11 @@ from aiogram_dialog.widgets.media import StaticMedia
 from loguru import logger
 
 from src.application.dto import TelegramUserDto
-from src.core.branding import ROOT
+from src.core.branding import ROOT, cards_enabled
 from src.core.config import AppConfig
 from src.core.constants import CONFIG_KEY, USER_KEY
 from src.core.enums import BannerFormat, BannerName, Locale
+from src.telegram.cards import CardMedia, card_for, photo
 
 
 @functools.lru_cache(maxsize=64)
@@ -64,7 +65,7 @@ class Banner(StaticMedia):
         dialog_manager: DialogManager,
     ) -> bool:
         config: AppConfig = dialog_manager.middleware_data[CONFIG_KEY]
-        return config.bot.use_banners
+        return config.bot.use_banners and cards_enabled()
 
     async def _render_media(self, data: dict, manager: DialogManager) -> Optional[MediaAttachment]:
         user: TelegramUserDto = manager.middleware_data[USER_KEY]
@@ -79,8 +80,8 @@ class Banner(StaticMedia):
                 return MediaAttachment(
                     type=ContentType.PHOTO, path=image, use_pipe=self.use_pipe, **self.media_params
                 )
-            if (ROOT / "banners").is_dir():
-                return None
+            content = await photo(card_for(section, data))
+            return CardMedia(content) if content else None
         try:
             banner_path, banner_content_type = get_banner(
                 banners_dir=config.banners_dir,
