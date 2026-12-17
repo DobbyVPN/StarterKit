@@ -34,7 +34,7 @@ from .handlers import (
 from .promocode_handlers import getter_promocode, on_promocode_confirm, on_promocode_input
 
 subscription = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "subscription"),
     I18nFormat("msg-subscription-main"),
     Row(
         Button(
@@ -160,7 +160,7 @@ duration = Window(
 )
 
 payment_method = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "payment_method"),
     I18nFormat("msg-subscription-payment-method"),
     Column(
         Select(
@@ -192,7 +192,7 @@ payment_method = Window(
 )
 
 confirm = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "confirm"),
     I18nFormat("msg-subscription-confirm"),
     Row(
         Url(
@@ -264,7 +264,7 @@ success_trial = Window(
 )
 
 failed = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "failed"),
     I18nFormat("msg-subscription-failed"),
     *back_main_menu_button,
     IgnoreUpdate(),
@@ -272,7 +272,7 @@ failed = Window(
 )
 
 promocode_window = Window(
-    Banner(BannerName.PROMOCODE),
+    Banner(BannerName.PROMOCODE, "promocode"),
     I18nFormat("msg-promocode-input", ~F["has_promo"]),
     I18nFormat(
         "msg-promocode-confirm",

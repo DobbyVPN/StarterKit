@@ -246,6 +246,7 @@ download_links = (
 )
 
 mac = Window(
+    Banner(BannerName.MENU, "mac"),
     I18nFormat("msg-menu-mac"),
     Row(
         Url(text=I18nFormat("btn-menu.apple"), id="dl_macos", url=Format("{url_macos}")),

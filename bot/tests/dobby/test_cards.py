@@ -78,3 +78,13 @@ def test_graphite_default(monkeypatch: pytest.MonkeyPatch) -> None:
     image = Image.open(BytesIO(cards.render(card)))
     assert image.getpixel((800, 507)) == (131, 214, 190)
     assert image.getpixel((860, 507)) != (131, 214, 190)
+
+
+def test_checkout_card_does_not_expose_link() -> None:
+    data = {"url": "private-link", "final_amount": 199, "currency": "₽"}
+    card = cards.card_for("confirm", data)
+    assert card and card.title == "199 ₽" and "private-link" not in str(card)
+    assert "отключена" in str(cards.card_for("confirm", dict(data, client_view_blocked=True)))
+    assert "Бесплатно" in str(cards.card_for("confirm", {"is_free": True}))
+    for section in ("mac", "subscription", "payment_method", "failed", "promocode"):
+        assert cards.card_for(section, {}) is not None

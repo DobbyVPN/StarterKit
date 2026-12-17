@@ -59,6 +59,17 @@ def active_card(data: dict[str, Any]) -> Card:
     )
 
 
+def checkout_card(data: dict[str, Any]) -> Card:
+    if data.get("is_free"):
+        return Card("Бесплатно", "Подтвердите получение подписки")
+    if data.get("client_view_blocked"):
+        return Card("Просмотр заказа", "Оплата в режиме клиента отключена")
+    if not data.get("url"):
+        return Card("Ваш заказ", "Проверьте условия подписки")
+    amount = f"{data['final_amount']} {data['currency']}"
+    return Card(amount, "К оплате за подписку")
+
+
 def card_for(section: str, data: dict[str, Any]) -> Card | None:
     if section == "none":
         trial = int(data.get("free_trial_days") or 0)
@@ -71,6 +82,8 @@ def card_for(section: str, data: dict[str, Any]) -> Card | None:
         return Card("Подключите VPN", "Выберите срок подписки")
     if section == "active":
         return active_card(data)
+    if section == "confirm":
+        return checkout_card(data)
     if section == "success":
         if data.get("purchase_type") == "RENEW":
             return Card("Подписка продлена", "Повторная настройка не нужна")
@@ -83,6 +96,11 @@ def card_for(section: str, data: dict[str, Any]) -> Card | None:
         "connect": Card("Как подключиться", "Настройка приложения"),
         "guide": Card("Как это работает", "От подписки до подключения"),
         "download": Card("Скачать приложение", "Выберите свою систему"),
+        "mac": Card("Версия для Mac", "Выберите процессор вашего Mac"),
+        "subscription": Card("Подписка", "Выберите действие"),
+        "payment_method": Card("Способ оплаты", "Выберите подходящий вариант"),
+        "failed": Card("Заказ не завершён", "Обратитесь в поддержку"),
+        "promocode": Card("Промокод", "Скидки и бонусы"),
         "plans": Card("Выберите тариф", "Сравните доступные варианты"),
         "duration": Card("Выберите срок", "Разовый платёж без автопродления"),
         "admin": Card("Обзор бота", "Управление сервисом", "Админка"),
