@@ -1,11 +1,52 @@
+import re
+from pathlib import Path
+
 from aiogram import Bot
 from aiogram.types import Message
-from aiogram_dialog.api.entities import NewMessage
+from aiogram_dialog.api.entities import NewMessage, OldMessage
 from aiogram_dialog.manager.message_manager import SEND_METHODS
 from aiogram_dialog.manager.message_manager import MessageManager as MessageManagerProtocol
 
+from src.core.branding import ROOT, SYMBOLS, load_map
+
+_BANNER_HEADINGS = load_map(ROOT / "banner-headings.json")
+_HEADING = re.compile(r'<b>(?:<tg-emoji emoji-id="\d+">[^<]*</tg-emoji>\s*)?([^<>]+)</b>:?')
+
+
+def banner_caption(path: str | Path, text: str) -> str:
+    """Remove only matching leading headings on this theme's actual attachment."""
+    try:
+        relative = Path(path).relative_to(ROOT / "banners")
+    except ValueError:
+        return text
+    titles = _BANNER_HEADINGS.get(relative.as_posix())
+    if not titles:
+        return text
+    allowed = titles.split("|")
+    while text:
+        line, _, body = text.partition("\n")
+        heading = _HEADING.fullmatch(line.strip())
+        if not heading:
+            break
+        title = heading[1].strip()
+        prefix, _, rest = title.partition(" ")
+        if prefix.rstrip("\ufe0f") in SYMBOLS:
+            title = rest.strip()
+        if title not in allowed:
+            break
+        text = body.lstrip("\r\n")
+    return text
+
 
 class MessageManager(MessageManagerProtocol):
+    async def show_message(
+        self, bot: Bot, new_message: NewMessage, old_message: OldMessage | None
+    ) -> OldMessage:
+        media = new_message.media
+        if media and media.path and new_message.text:
+            new_message.text = banner_caption(media.path, new_message.text) or None
+        return await super().show_message(bot, new_message, old_message)
+
     async def send_text(self, bot: Bot, new_message: NewMessage) -> Message:
         return await bot.send_message(
             new_message.chat.id,

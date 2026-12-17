@@ -11,6 +11,7 @@ from src.application.common import BotService, TranslatorRunner
 from src.application.common.dao import PlanDao
 from src.application.dto import PlanDto, PlanDurationDto, PlanPriceDto
 from src.core.enums import Currency, PlanAvailability, PlanType
+from src.telegram.tariff import RUB_EDITOR, term_label
 
 
 @inject
@@ -69,7 +70,10 @@ async def configurator_getter(
 ) -> dict[str, Any]:
     raw_plan = dialog_manager.dialog_data.get(PlanDto.__name__)
 
-    if raw_plan is None:
+    if raw_plan is None and RUB_EDITOR:
+        plan = PlanDto(name="Новый тариф", type=PlanType.UNLIMITED)
+        dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(plan)
+    elif raw_plan is None:
         plan = PlanDto(
             name=i18n.get("plan-default-name"),
             durations=[
@@ -124,6 +128,17 @@ async def configurator_getter(
     }
 
     data: dict = retort.dump(plan)
+    if RUB_EDITOR:
+        helpers.update(
+            term_lines="\n".join(term_label(plan, t) for t in plan.durations) or "Добавьте срок и цену",
+            type_label=i18n.get("plan-type", plan_type=plan.type),
+            audience=i18n.get("availability-type", availability_type=plan.availability),
+            status_label="Включён" if plan.is_active else "Выключен",
+            trial_label=" · Пробный" if plan.is_trial else "",
+            traffic_label="∞" if plan.is_unlimited_traffic else f"{plan.traffic_limit} ГБ",
+            device_label="∞" if plan.is_unlimited_devices else str(plan.device_limit),
+            details="\n".join(x for x in (plan.description, plan.tag) if x),
+        )
     data.update(helpers)
     return data
 
@@ -203,9 +218,15 @@ async def durations_getter(
     plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
 
     durations = [retort.dump(duration) for duration in plan.durations]
+    if RUB_EDITOR:
+        for record, term in zip(durations, plan.durations, strict=True):
+            record["label"] = term_label(plan, term)
 
     return {
         "deletable": len(durations) > 1,
+        "inline_controls": not RUB_EDITOR,
+        "is_edit": dialog_manager.dialog_data.get("is_edit", False),
+        "show_add": not (RUB_EDITOR and plan.is_trial and durations),
         "durations": durations,
     }
 
@@ -243,6 +264,7 @@ async def price_getter(dialog_manager: DialogManager, **kwargs: Any) -> dict[str
     return {
         "duration": selected_duration,
         "currency": selected_currency,
+        "deletable": len(dialog_manager.dialog_data[PlanDto.__name__]["durations"]) > 1,
     }
 
 

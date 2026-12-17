@@ -9,6 +9,7 @@ from src.telegram.keyboards import main_menu_button
 from src.telegram.states import DashboardRemnashop, RemnashopMenuEditor
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, Column, Group, Row, Select, Start, SwitchTo
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import availability_getter, button_getter, menu_editor_getter, type_getter
 from .handlers import (
@@ -24,10 +25,11 @@ from .handlers import (
 )
 
 menu_editor = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="editor"),
     I18nFormat("msg-menu-editor-main"),
     Group(
         Select(
+            style=enabled_style(F["item"]["is_active"]),
             text=I18nFormat(
                 "btn-menu-editor.button",
                 text=F["item"]["text"],
@@ -56,10 +58,11 @@ menu_editor = Window(
 )
 
 button = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="editor"),
     I18nFormat("msg-menu-editor-button", button_type=F["type"], role=F["required_role"]),
     Row(
         Button(
+            style=enabled_style(F["is_active"]),
             text=I18nFormat("btn-menu-editor.active-toggle", is_active=F["is_active"]),
             id="active_toggle",
             on_click=on_active_toggle,
@@ -67,6 +70,7 @@ button = Window(
     ),
     Row(
         Button(
+            style=enabled_style(F["subscribers_only"]),
             text=I18nFormat(
                 "btn-menu-editor.subscribers-only-toggle",
                 subscribers_only=F["subscribers_only"],
@@ -127,7 +131,7 @@ button = Window(
 )
 
 button_text = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="editor"),
     I18nFormat("msg-menu-editor-button-text"),
     Row(
         SwitchTo(
@@ -142,7 +146,7 @@ button_text = Window(
 )
 
 button_availability = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="editor"),
     I18nFormat("msg-menu-editor-button-availability"),
     Column(
         Select(
@@ -167,7 +171,7 @@ button_availability = Window(
 )
 
 button_type = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="editor"),
     I18nFormat("msg-menu-editor-button-type"),
     Column(
         Select(
@@ -195,7 +199,7 @@ button_type = Window(
 )
 
 button_payload = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="editor"),
     I18nFormat("msg-menu-editor-button-payload", button_type=F["type"]),
     Row(
         SwitchTo(
@@ -211,7 +215,7 @@ button_payload = Window(
 )
 
 button_color = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="editor"),
     I18nFormat("msg-menu-editor-button-color"),
     Row(
         Button(

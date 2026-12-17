@@ -16,6 +16,8 @@ from aiogram_dialog.widgets.kbd.copy import CopyText
 from aiogram_dialog.widgets.kbd.select import Select
 from aiogram_dialog.widgets.kbd.state import Back, Cancel, Next, Start, SwitchTo
 
+from src.core.branding import button_icon
+
 ButtonVariant = InlineKeyboardButton | KeyboardButton
 
 _TG_EMOJI_RE = re.compile(r'<tg-emoji emoji-id="(\d+)">([^<]*)</tg-emoji>')
@@ -45,6 +47,11 @@ class _EmojiRenderMixin:
             for btn in row:
                 if isinstance(btn, InlineKeyboardButton):
                     clean_text, emoji_id = extract_tg_emoji(btn.text)
+                    if not emoji_id and not btn.icon_custom_emoji_id:
+                        attr = "_text" if isinstance(self, CopyText) else "text"
+                        label = getattr(self, attr, None)
+                        key = getattr(label, "key", "")
+                        clean_text, emoji_id = button_icon(key, btn.text)
                     if emoji_id:
                         btn = btn.model_copy(
                             update={

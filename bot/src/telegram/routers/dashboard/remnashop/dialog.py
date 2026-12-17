@@ -1,10 +1,11 @@
 from uuid import UUID
 
 from aiogram_dialog import Dialog, StartMode, Window
-from aiogram_dialog.widgets.text import Format
+from aiogram_dialog.widgets.text import Const, Format
 from magic_filter import F
 
 from src.application.common.policy import Permission
+from src.core.branding import personalize
 from src.core.enums import BannerName
 from src.telegram.keyboards import main_menu_button
 from src.telegram.states import (
@@ -27,7 +28,7 @@ from .getters import admins_getter, all_transactions_getter, remnashop_getter
 from .handlers import on_all_transaction_select, on_logs_request, on_role_revoke, on_user_select
 
 remnashop = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="settings"),
     I18nFormat("msg-remnashop-main"),
     Row(
         SwitchTo(
@@ -76,11 +77,19 @@ remnashop = Window(
     ),
     Row(
         Button(
-            text=I18nFormat("btn-remnashop.logs"),
+            text=Const(personalize("[[icon:logs|📄]] Скачать журнал")),
             id="logs",
             on_click=on_logs_request,
             when=require_permission(Permission.VIEW_LOGS),
         ),
+        Button(
+            text=Const(personalize("[[icon:warn|⚠️]] Ошибки")),
+            id="log_errors",
+            on_click=on_logs_request,
+            when=require_permission(Permission.VIEW_LOGS),
+        ),
+    ),
+    Row(
         Start(
             text=I18nFormat("btn-remnashop.backup"),
             id="backup",
@@ -119,7 +128,7 @@ remnashop = Window(
 )
 
 admins = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="settings"),
     I18nFormat("msg-admins-main"),
     ListGroup(
         Row(
@@ -129,7 +138,7 @@ admins = Window(
                 on_click=on_user_select,
             ),
             Button(
-                text=Format("❌"),
+                text=Format("×"),
                 id="role_revoke",
                 on_click=on_role_revoke,
                 when=F["item"]["is_deletable"],
@@ -153,7 +162,7 @@ admins = Window(
 )
 
 all_transactions = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="settings"),
     I18nFormat("msg-remnashop-transactions"),
     ScrollingGroup(
         Select(

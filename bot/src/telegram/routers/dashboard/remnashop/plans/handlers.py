@@ -61,6 +61,7 @@ from src.core.exceptions import (
     UserAlreadyAllowedError,
 )
 from src.telegram.states import RemnashopPlans
+from src.telegram.tariff import RUB_EDITOR, parse_rubles, parse_term, valid_terms
 from src.telegram.utils import is_double_click
 
 
@@ -507,6 +508,10 @@ async def on_duration_select(
     duration_id = int(dialog_manager.item_id)  # type: ignore[attr-defined]
     dialog_manager.dialog_data["selected_duration"] = duration_id
 
+    if RUB_EDITOR:
+        dialog_manager.dialog_data["selected_currency"] = Currency.RUB.value
+        await dialog_manager.switch_to(state=RemnashopPlans.PRICE)
+        return
     logger.debug(f"{user.log} Selected duration '{duration_id}'")
     await dialog_manager.switch_to(state=RemnashopPlans.PRICES)
 
@@ -524,10 +529,12 @@ async def on_duration_move(
 
     plan = await move_duration_up(
         user,
-        MoveDurationUpDto(current_plan, int(dialog_manager.item_id)),  # type: ignore[attr-defined]
+        MoveDurationUpDto(current_plan, int(dialog_manager.dialog_data["selected_duration"] if RUB_EDITOR else dialog_manager.item_id)),  # type: ignore[attr-defined]
     )
 
     dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(plan)
+    if RUB_EDITOR:
+        await dialog_manager.switch_to(state=RemnashopPlans.DURATIONS)
 
 
 @inject
@@ -540,7 +547,7 @@ async def on_duration_remove(
     remove_plan_duration: FromDishka[RemovePlanDuration],
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    duration_id = int(dialog_manager.item_id)  # type: ignore[attr-defined]
+    duration_id = int(dialog_manager.dialog_data["selected_duration"] if RUB_EDITOR else dialog_manager.item_id)  # type: ignore[attr-defined]
 
     current_plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
 
@@ -550,7 +557,8 @@ async def on_duration_remove(
             RemovePlanDurationDto(current_plan, duration_id),
         )
         dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(updated_plan)
-        logger.debug(f"{user.log} UI updated after duration removal")
+        if RUB_EDITOR:
+            await dialog_manager.switch_to(state=RemnashopPlans.DURATIONS)
 
     except ValueError:
         await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
@@ -575,7 +583,17 @@ async def on_duration_input(
     current_plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
 
     try:
-        updated_plan = await add_plan_duration(user, AddPlanDurationDto(current_plan, message.text))
+        raw_days = message.text
+        if RUB_EDITOR:
+            days, amount = parse_term(message.text, current_plan.is_trial)
+            raw_days = str(days)
+        updated_plan = await add_plan_duration(user, AddPlanDurationDto(current_plan, raw_days))
+        if RUB_EDITOR:
+            term = updated_plan.durations[-1]
+            term.prices = [price for price in term.prices if price.currency == Currency.RUB]
+            term.prices[0].price = amount
+            for index, duration in enumerate(updated_plan.durations, 1):
+                duration.order_index = index
         dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(updated_plan)
         await dialog_manager.switch_to(state=RemnashopPlans.DURATIONS)
 
@@ -622,18 +640,23 @@ async def on_price_input(
     current_plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
 
     try:
+        if RUB_EDITOR:
+            currency_val = Currency.RUB.value
+            value = str(parse_rubles(message.text, current_plan.is_trial))
+        else:
+            value = message.text
         updated_plan = await update_plan_price(
             user,
             UpdatePlanPriceDto(
                 current_plan,
                 duration_days,
                 Currency(currency_val),
-                message.text,
+                value,
             ),
         )
 
         dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(updated_plan)
-        await dialog_manager.switch_to(state=RemnashopPlans.PRICES)
+        await dialog_manager.switch_to(state=RemnashopPlans.DURATIONS if RUB_EDITOR else RemnashopPlans.PRICES)
 
     except ValueError:
         await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
@@ -712,6 +735,10 @@ async def on_plan_confirm(
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
     plan_dto = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
+
+    if RUB_EDITOR and not valid_terms(plan_dto):
+        await callback.answer("Проверьте сроки и цены. У пробного тарифа один срок за 0 ₽.", show_alert=True)
+        return
 
     # Guard against accidental double-submit (same as plan deletion): require an
     # explicit second click within the cooldown before committing.

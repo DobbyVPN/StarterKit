@@ -2,14 +2,16 @@ from aiogram.enums import ButtonStyle
 from aiogram_dialog import Dialog, StartMode
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.style import Style
-from aiogram_dialog.widgets.text import Format
+from aiogram_dialog.widgets.text import Const, Format
 from magic_filter import F
 
 from src.application.common.policy import Permission
+from src.core.branding import personalize
 from src.core.constants import INLINE_QUERY_INVITE
 from src.core.enums import BannerName
 from src.telegram.keyboards import build_buttons_row
 from src.telegram.routers.dashboard.handlers import on_smart_search, on_transactions_list
+from src.telegram.service_info import INFORMATION, TERMS
 from src.telegram.states import (
     Dashboard,
     DashboardBroadcast,
@@ -61,7 +63,7 @@ support_button = Url(
 
 # One screen whose text and buttons follow the subscription: none, active, expired, paused.
 menu = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, screen="home"),
     I18nFormat("msg-client-mode", when=F["client_mode"]),
     I18nFormat("msg-main-menu", when=~F["admin_view"]),
     I18nFormat("msg-admin-home", when=F["admin_view"]),
@@ -154,6 +156,10 @@ menu = Window(
             ),
             when=F["web_enabled"],
         ),
+        *([Row(SwitchTo(
+            text=Const(personalize("[[icon:info|ℹ️]] Информация")),
+            id="service_info", state=MainMenu.INFORMATION,
+        ))] if INFORMATION else []),
         *custom_buttons,
         when=~F["admin_view"],
     ),
@@ -239,7 +245,7 @@ download_links = (
 
 # Download only: works before buying and while the key is on its way.
 download = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, screen="download"),
     I18nFormat("msg-menu-download"),
     *download_links,
     Row(
@@ -252,7 +258,7 @@ download = Window(
 
 # Connect: needs the key. Downloading is one tap away for those without the app.
 connect = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, screen="connect"),
     I18nFormat("msg-menu-connect"),
     Row(
         CopyText(
@@ -281,7 +287,7 @@ connect = Window(
 )
 
 how_it_works = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, screen="connect"),
     I18nFormat("msg-menu-how-it-works"),
     Row(
         Button(
@@ -307,7 +313,7 @@ how_it_works = Window(
 )
 
 invite = Window(
-    Banner(BannerName.REFERRAL),
+    Banner(BannerName.REFERRAL, screen="invite"),
     I18nFormat("msg-menu-invite"),
     Row(
         CopyText(
@@ -359,7 +365,7 @@ admin_back = Row(
 )
 
 admin_payments = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, screen="payments"),
     I18nFormat("msg-admin-payments"),
     Row(
         Button(
@@ -383,7 +389,7 @@ admin_payments = Window(
 )
 
 admin_catalog = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, screen="catalog"),
     I18nFormat("msg-admin-catalog"),
     Row(
         Start(
@@ -406,7 +412,7 @@ admin_catalog = Window(
 
 # The admin's own subscription, as a client sees it, plus a free grant for themselves.
 my_vpn = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, screen="subscription"),
     I18nFormat("msg-admin-my-vpn"),
     Row(
         SwitchTo(
@@ -439,7 +445,7 @@ my_vpn = Window(
 )
 
 gift_self = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, screen="gift"),
     I18nFormat("msg-admin-gift-self"),
     Row(
         Button(text=I18nFormat("btn-admin.gift-month"), id="gift_30", on_click=on_gift_self),
@@ -453,8 +459,24 @@ gift_self = Window(
     state=MainMenu.GIFT_SELF,
 )
 
+information = Window(
+    Const(INFORMATION or "Информация"),
+    *([SwitchTo(text=Const("Условия и оферта"), id="terms", state=MainMenu.TERMS)]
+      if TERMS else []),
+    SwitchTo(text=I18nFormat("btn-back.general"), id="info_back", state=MainMenu.MAIN),
+    state=MainMenu.INFORMATION,
+)
+
+terms = Window(
+    Const(TERMS or "Условия не опубликованы"),
+    SwitchTo(text=I18nFormat("btn-back.general"), id="terms_back", state=MainMenu.INFORMATION),
+    state=MainMenu.TERMS,
+)
+
 router = Dialog(
     menu,
+    information,
+    terms,
     connect,
     download,
     how_it_works,

@@ -10,6 +10,7 @@ from aiogram_dialog.widgets.media import StaticMedia
 from loguru import logger
 
 from src.application.dto import TelegramUserDto
+from src.core.branding import ROOT
 from src.core.config import AppConfig
 from src.core.constants import CONFIG_KEY, USER_KEY
 from src.core.enums import BannerFormat, BannerName, Locale
@@ -50,8 +51,25 @@ def get_banner(
     raise FileNotFoundError(f"Banner '{name}' or global default not found")
 
 
+def screen_banner(screen: str, data: dict[str, Any]) -> str:
+    if screen == "home":
+        if data.get("admin_view"):
+            return "admin"
+        return {"ACTIVE": "subscription", "EXPIRED": "renew", "PAUSED": "support"}.get(
+            str(data.get("sub_state")), "welcome"
+        )
+    if screen in ("success", "trial"):
+        if data.get("purchase_type") == "RENEW":
+            return "renew"
+        return "ready" if data.get("key_issued") else "subscription"
+    if screen == "purchase":
+        return "renew" if data.get("purchase_type") == "RENEW" else "subscription"
+    return screen
+
+
 class Banner(StaticMedia):
-    def __init__(self, name: BannerName) -> None:
+    def __init__(self, name: BannerName, screen: str = "") -> None:
+        self.screen = screen
         self.banner_name = name
         super().__init__(path="path", url=None, type=ContentType.UNKNOWN, when=self._is_use_banners)
 
@@ -67,6 +85,14 @@ class Banner(StaticMedia):
     async def _render_media(self, data: dict, manager: DialogManager) -> Optional[MediaAttachment]:
         user: TelegramUserDto = manager.middleware_data[USER_KEY]
         config: AppConfig = manager.middleware_data[CONFIG_KEY]
+
+        if self.screen:
+            selected = screen_banner(self.screen, data)
+            path = ROOT / "banners" / user.language / f"{selected}.png"
+            if path.is_file():
+                return MediaAttachment(
+                    type=ContentType.PHOTO, path=path, use_pipe=self.use_pipe, **self.media_params
+                )
 
         try:
             banner_path, banner_content_type = get_banner(

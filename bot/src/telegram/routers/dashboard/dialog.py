@@ -20,7 +20,7 @@ from src.telegram.widgets.kbd import Button, Row, Start
 from .handlers import on_smart_search, on_transactions_list
 
 dashboard = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="admin"),
     I18nFormat("msg-dashboard-main"),
     Row(
         Start(

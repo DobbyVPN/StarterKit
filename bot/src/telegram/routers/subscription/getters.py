@@ -13,7 +13,7 @@ from src.application.services import PricingService
 from src.application.use_cases.plan.queries.match import MatchPlan, MatchPlanDto
 from src.application.use_cases.user.queries.plans import GetAvailablePlans
 from src.core.config import AppConfig
-from src.core.enums import PurchaseType
+from src.core.enums import Currency, PurchaseType
 from src.core.utils.i18n_helpers import (
     i18n_format_days,
     i18n_format_device_limit,
@@ -21,6 +21,7 @@ from src.core.utils.i18n_helpers import (
     i18n_format_traffic_limit,
 )
 from src.infrastructure.dobby.live_links import LiveLinkStore, key_ready
+from src.telegram.tariff import RUB_EDITOR, saving, term_label
 
 
 def _get_gateway_title(i18n: TranslatorRunner, gateway: PaymentGatewayDto) -> str:
@@ -138,6 +139,8 @@ async def duration_getter(
         durations.append(
             {
                 "days": duration.days,
+                "term_label": term_label(plan, duration, price.final_amount)
+                if RUB_EDITOR and currency == Currency.RUB else f"{i18n.get(key, **kw)} · {price.final_amount} {currency.symbol}",
                 "period": i18n.get(key, **kw),
                 "final_amount": price.final_amount,
                 "discount_percent": price.discount_percent,
@@ -276,7 +279,7 @@ async def confirm_getter(
         "type": plan.type,
         "devices": i18n_format_device_limit(plan.device_limit),
         "traffic": i18n_format_traffic_limit(plan.traffic_limit),
-        "period": i18n.get(key, **kw),
+        "period": i18n.get(key, **kw) + (saving(plan, duration) if RUB_EDITOR and payment_gateway.currency == Currency.RUB and not is_free else ""),
         "payment_method": selected_payment_method,
         "payment_method_title": _get_gateway_title(i18n, payment_gateway),
         "final_amount": pricing.final_amount,

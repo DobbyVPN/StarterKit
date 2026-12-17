@@ -6,6 +6,7 @@ from src.core.enums import BannerName
 from src.telegram.states import DashboardRemnashop, RemnashopExtra
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, Row, Start, SwitchTo
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import extra_getter
 from .handlers import (
@@ -16,10 +17,11 @@ from .handlers import (
 )
 
 main = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="extra"),
     I18nFormat("msg-extra-main"),
     Row(
         SwitchTo(
+            style=enabled_style(F["device_single_enabled"]),
             text=I18nFormat(
                 "btn-remnashop-extra.device-single",
                 enabled=F["device_single_enabled"],
@@ -30,6 +32,7 @@ main = Window(
     ),
     Row(
         SwitchTo(
+            style=enabled_style(F["device_all_enabled"]),
             text=I18nFormat(
                 "btn-remnashop-extra.device-all",
                 enabled=F["device_all_enabled"],
@@ -40,6 +43,7 @@ main = Window(
     ),
     Row(
         SwitchTo(
+            style=enabled_style(F["link_reset_enabled"]),
             text=I18nFormat(
                 "btn-remnashop-extra.link-reset",
                 enabled=F["link_reset_enabled"],
@@ -50,6 +54,7 @@ main = Window(
     ),
     Row(
         SwitchTo(
+            style=enabled_style(F["referral_reset_enabled"]),
             text=I18nFormat(
                 "btn-remnashop-extra.referral-reset",
                 enabled=F["referral_reset_enabled"],
@@ -60,6 +65,7 @@ main = Window(
     ),
     Row(
         SwitchTo(
+            style=enabled_style(F["trial_channel_guard_enabled"]),
             text=I18nFormat(
                 "btn-remnashop-extra.trial-channel-guard",
                 enabled=F["trial_channel_guard_enabled"],
@@ -70,6 +76,7 @@ main = Window(
     ),
     Row(
         SwitchTo(
+            style=enabled_style(F["mini_app_reserve_enabled"]),
             text=I18nFormat(
                 "btn-remnashop-extra.mini-app-reserve",
                 enabled=F["mini_app_reserve_enabled"],
@@ -92,7 +99,7 @@ main = Window(
 )
 
 device_single = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="extra"),
     I18nFormat(
         "msg-extra-device-single",
         enabled=F["device_single_enabled"],
@@ -100,6 +107,7 @@ device_single = Window(
     ),
     Row(
         Button(
+            style=enabled_style(F["device_single_enabled"]),
             text=I18nFormat("btn-remnashop-extra.toggle", enabled=F["device_single_enabled"]),
             id="device_single_toggle",
             on_click=on_toggle,
@@ -119,7 +127,7 @@ device_single = Window(
 )
 
 device_all = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="extra"),
     I18nFormat(
         "msg-extra-device-all",
         enabled=F["device_all_enabled"],
@@ -127,6 +135,7 @@ device_all = Window(
     ),
     Row(
         Button(
+            style=enabled_style(F["device_all_enabled"]),
             text=I18nFormat("btn-remnashop-extra.toggle", enabled=F["device_all_enabled"]),
             id="device_all_toggle",
             on_click=on_toggle,
@@ -146,7 +155,7 @@ device_all = Window(
 )
 
 link_reset = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="extra"),
     I18nFormat(
         "msg-extra-link-reset",
         enabled=F["link_reset_enabled"],
@@ -154,6 +163,7 @@ link_reset = Window(
     ),
     Row(
         Button(
+            style=enabled_style(F["link_reset_enabled"]),
             text=I18nFormat("btn-remnashop-extra.toggle", enabled=F["link_reset_enabled"]),
             id="link_toggle",
             on_click=on_toggle,
@@ -173,7 +183,7 @@ link_reset = Window(
 )
 
 referral_reset = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="extra"),
     I18nFormat(
         "msg-extra-referral-reset",
         enabled=F["referral_reset_enabled"],
@@ -181,6 +191,7 @@ referral_reset = Window(
     ),
     Row(
         Button(
+            style=enabled_style(F["referral_reset_enabled"]),
             text=I18nFormat("btn-remnashop-extra.toggle", enabled=F["referral_reset_enabled"]),
             id="referral_toggle",
             on_click=on_toggle,
@@ -200,13 +211,14 @@ referral_reset = Window(
 )
 
 trial_channel_guard = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="extra"),
     I18nFormat(
         "msg-extra-trial-channel-guard",
         enabled=F["trial_channel_guard_enabled"],
     ),
     Row(
         Button(
+            style=enabled_style(F["trial_channel_guard_enabled"]),
             text=I18nFormat(
                 "btn-remnashop-extra.toggle",
                 enabled=F["trial_channel_guard_enabled"],
@@ -228,13 +240,14 @@ trial_channel_guard = Window(
 )
 
 mini_app_reserve = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="extra"),
     I18nFormat(
         "msg-extra-mini-app-reserve",
         enabled=F["mini_app_reserve_enabled"],
     ),
     Row(
         Button(
+            style=enabled_style(F["mini_app_reserve_enabled"]),
             text=I18nFormat(
                 "btn-remnashop-extra.toggle",
                 enabled=F["mini_app_reserve_enabled"],

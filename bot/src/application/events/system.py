@@ -66,6 +66,7 @@ class ErrorEvent(BaseEvent, BuildInfoDto):
     ) -> "MessagePayloadDto":
         data = self.__dict__.copy()
         data.pop("exception", None)
+        data.update(telegram_id=None, username=None, name=None)
 
         return MessagePayloadDto(
             i18n_key=self.event_key,

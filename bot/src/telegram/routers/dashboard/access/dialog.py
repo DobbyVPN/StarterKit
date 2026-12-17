@@ -9,6 +9,7 @@ from src.telegram.states import Dashboard, DashboardAccess
 from src.telegram.utils import require_permission
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, Column, Group, Row, Select, Start, SwitchTo
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import access_getter, channel_getter, conditions_getter, rules_getter
 from .handlers import (
@@ -21,7 +22,7 @@ from .handlers import (
 )
 
 access = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="access"),
     I18nFormat("msg-access-main"),
     Row(
         SwitchTo(
@@ -32,11 +33,13 @@ access = Window(
     ),
     Row(
         Button(
+            style=enabled_style(F["payments_allowed"]),
             text=I18nFormat("btn-access.payments-toggle", enabled=F["payments_allowed"]),
             id="payments",
             on_click=on_payments_toggle,
         ),
         Button(
+            style=enabled_style(F["registration_allowed"]),
             text=I18nFormat("btn-access.registration-toggle", enabled=F["registration_allowed"]),
             id="registration",
             on_click=on_registration_toggle,
@@ -67,7 +70,7 @@ access = Window(
 )
 
 conditions = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="access"),
     I18nFormat("msg-access-conditions"),
     Group(
         SwitchTo(
@@ -77,6 +80,7 @@ conditions = Window(
             when=require_permission(Permission.SETTINGS_REQUIREMENT),
         ),
         Button(
+            style=enabled_style(F["rules"]),
             text=I18nFormat("btn-access.condition-toggle", enabled=F["rules"]),
             id="rules",
             on_click=on_condition_toggle,
@@ -89,6 +93,7 @@ conditions = Window(
             when=require_permission(Permission.SETTINGS_REQUIREMENT),
         ),
         Button(
+            style=enabled_style(F["channel"]),
             text=I18nFormat("btn-access.condition-toggle", enabled=F["channel"]),
             id="channel",
             on_click=on_condition_toggle,
@@ -109,7 +114,7 @@ conditions = Window(
 )
 
 rules = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="access"),
     I18nFormat("msg-access-rules"),
     Row(
         SwitchTo(
@@ -125,7 +130,7 @@ rules = Window(
 )
 
 channel = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="access"),
     I18nFormat("msg-access-channel"),
     Row(
         SwitchTo(

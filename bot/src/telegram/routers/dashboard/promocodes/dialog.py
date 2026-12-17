@@ -10,6 +10,7 @@ from src.telegram.keyboards import main_menu_button
 from src.telegram.states import Dashboard, DashboardPromocodes
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, ListGroup, Row, Start, SwitchTo
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import (
     getter_availability_select,
@@ -47,7 +48,7 @@ from .handlers import (
 )
 
 promocodes_main = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="promos"),
     I18nFormat("msg-promocodes-main"),
     Row(
         Button(
@@ -102,16 +103,18 @@ promocodes_main = Window(
 )
 
 configurator = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="promos"),
     I18nFormat("msg-promocode-configurator"),
     Row(
         Button(
+            style=enabled_style(F["is_active"]),
             text=I18nFormat("btn-promocodes.active-toggle", is_active=F["is_active"]),
             id="toggle_active",
             on_click=on_toggle_active,
             when=F["can_manage"],
         ),
         Button(
+            style=enabled_style(F["is_reusable"]),
             text=I18nFormat("btn-promocodes.reusable-toggle", is_reusable=F["is_reusable"]),
             id="toggle_reusable",
             on_click=on_toggle_reusable,
@@ -200,7 +203,7 @@ configurator = Window(
 )
 
 code_input = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="promos"),
     I18nFormat("msg-promocode-input-code"),
     Row(
         Button(
@@ -223,7 +226,7 @@ code_input = Window(
 )
 
 type_select = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="promos"),
     I18nFormat("msg-promocode-select-type"),
     ListGroup(
         Row(
@@ -250,7 +253,7 @@ type_select = Window(
 )
 
 reward_input = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="promos"),
     I18nFormat("msg-promocode-input-reward"),
     Row(
         SwitchTo(
@@ -266,7 +269,7 @@ reward_input = Window(
 )
 
 plan_select = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="promos"),
     I18nFormat("msg-promocode-select-plan"),
     ListGroup(
         Row(
@@ -293,7 +296,7 @@ plan_select = Window(
 )
 
 plan_duration_select = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="promos"),
     I18nFormat("msg-promocode-select-plan-duration"),
     ListGroup(
         Row(
@@ -320,7 +323,7 @@ plan_duration_select = Window(
 )
 
 availability_select = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="promos"),
     I18nFormat("msg-promocode-select-availability"),
     ListGroup(
         Row(
@@ -347,7 +350,7 @@ availability_select = Window(
 )
 
 expires_input = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="promos"),
     I18nFormat("msg-promocode-input-expires"),
     Row(
         Button(
@@ -371,7 +374,7 @@ expires_input = Window(
 )
 
 max_activations_input = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="promos"),
     I18nFormat("msg-promocode-input-max-activations"),
     Row(
         Button(

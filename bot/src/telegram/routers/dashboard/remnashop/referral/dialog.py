@@ -12,6 +12,7 @@ from src.telegram.keyboards import main_menu_button
 from src.telegram.states import DashboardRemnashop, RemnashopReferral
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, Column, Row, Select, Start, SwitchTo
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import (
     accrual_strategy_getter,
@@ -31,10 +32,11 @@ from .handlers import (
 )
 
 referral = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="referral"),
     I18nFormat("msg-referral-main"),
     Row(
         Button(
+            style=enabled_style(F["is_enable"]),
             text=I18nFormat("btn-referral.active-toggle"),
             id="enable",
             on_click=on_enable_toggle,
@@ -87,7 +89,7 @@ referral = Window(
 )
 
 level = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="referral"),
     I18nFormat("msg-referral-level"),
     Row(
         Select(
@@ -112,7 +114,7 @@ level = Window(
 )
 
 reward_type = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="referral"),
     I18nFormat("msg-referral-reward-type"),
     Column(
         Select(
@@ -137,7 +139,7 @@ reward_type = Window(
 )
 
 reward = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="referral"),
     I18nFormat("msg-referral-reward"),
     Row(
         SwitchTo(
@@ -153,7 +155,7 @@ reward = Window(
 )
 
 accrual_strategy = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="referral"),
     I18nFormat("msg-referral-accrual-strategy"),
     Column(
         Select(
@@ -178,7 +180,7 @@ accrual_strategy = Window(
 )
 
 reward_strategy = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="referral"),
     I18nFormat("msg-referral-reward-strategy"),
     Column(
         Select(

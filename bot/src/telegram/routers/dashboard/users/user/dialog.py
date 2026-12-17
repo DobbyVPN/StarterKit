@@ -22,6 +22,7 @@ from src.telegram.widgets.kbd import (
     Start,
     SwitchTo,
 )
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import (
     device_limit_getter,
@@ -80,7 +81,7 @@ from .handlers import (
 )
 
 user = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-main"),
     Row(
         Button(
@@ -149,6 +150,7 @@ user = Window(
     ),
     Row(
         Button(
+            style=enabled_style(F["is_trial_available"]),
             text=I18nFormat("btn-user.trial-toggle"),
             id="trial_toggle",
             on_click=on_trial_toggle,
@@ -184,7 +186,7 @@ user = Window(
 )
 
 subscription = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-subscription-info"),
     Row(
         SwitchTo(
@@ -259,7 +261,7 @@ subscription = Window(
 )
 
 traffic_limit = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-subscription-traffic-limit"),
     Group(
         Select(
@@ -286,7 +288,7 @@ traffic_limit = Window(
 )
 
 device_limit = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-subscription-device-limit"),
     Group(
         Select(
@@ -313,7 +315,7 @@ device_limit = Window(
 )
 
 expire_time = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-subscription-expire-time"),
     Group(
         Select(
@@ -340,7 +342,7 @@ expire_time = Window(
 )
 
 devices_list = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-devices"),
     ListGroup(
         Row(
@@ -349,7 +351,7 @@ devices_list = Window(
                 copy_text=Format("{item[hwid]}"),
             ),
             Button(
-                text=Format("❌"),
+                text=Format("×"),
                 id="delete",
                 on_click=on_device_delete,
             ),
@@ -371,7 +373,7 @@ devices_list = Window(
 )
 
 give_subscription = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-give-subscription"),
     Column(
         Select(
@@ -396,7 +398,7 @@ give_subscription = Window(
 )
 
 subscription_duration = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-give-subscription-duration"),
     Group(
         Select(
@@ -422,7 +424,7 @@ subscription_duration = Window(
 )
 
 statistics = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-statistics"),
     Row(
         SwitchTo(
@@ -445,7 +447,7 @@ statistics = Window(
 )
 
 referrals = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-referrals"),
     ScrollingGroup(
         Select(
@@ -474,7 +476,7 @@ referrals = Window(
 )
 
 transactions_list = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-transactions"),
     ScrollingGroup(
         Select(
@@ -508,7 +510,7 @@ transactions_list = Window(
 )
 
 transaction = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-transaction-info"),
     Row(
         Button(
@@ -539,7 +541,7 @@ transaction = Window(
 )
 
 message = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-message"),
     Row(
         Button(
@@ -568,7 +570,7 @@ message = Window(
 )
 
 discount = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-discount"),
     Row(
         SwitchTo(
@@ -596,7 +598,7 @@ discount = Window(
 )
 
 personal_discount = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-discount-personal"),
     Group(
         Select(
@@ -623,7 +625,7 @@ personal_discount = Window(
 )
 
 purchase_discount = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-discount-purchase"),
     Group(
         Select(
@@ -650,11 +652,11 @@ purchase_discount = Window(
 )
 
 points = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-points"),
     Group(
         Select(
-            text=Format("{item[operation]}{item[points]} 💎"),
+            text=Format("{item[operation]}{item[points]} балл."),
             id="points_select",
             item_id_getter=lambda item: item["points"],
             items="points",
@@ -677,7 +679,7 @@ points = Window(
 )
 
 give_access = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-give-access"),
     Column(
         Select(
@@ -706,7 +708,7 @@ give_access = Window(
 )
 
 role = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, screen="profile"),
     I18nFormat("msg-user-role"),
     Column(
         Select(

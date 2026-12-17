@@ -80,6 +80,7 @@ async def menu_getter(
             "trial_available": False,
             "trial_is_free": True,
             "trial_price": "",
+            "free_trial_days": 0,
             "has_device_limit": False,
             "is_trial": False,
             # subscription-related (nullable)
@@ -109,7 +110,9 @@ async def menu_getter(
                 trial_price_str = (
                     f"{raw_price.normalize():f} {currency.symbol}" if not trial_is_free else ""
                 )
-            data["trial_available"] = menu_data.is_trial_available and menu_data.available_trial
+                if trial_is_free:
+                    data["free_trial_days"] = trial_plan.durations[0].days
+            data["trial_available"] = bool(menu_data.is_trial_available and trial_plan)
             data["trial_is_free"] = trial_is_free
             data["trial_price"] = trial_price_str
             return data

@@ -111,7 +111,7 @@ def test_trial_renew_buys_a_plan() -> None:
 def main_menu(i18n: Any, **kwargs: Any) -> str:
     base = {
         "sub_state": "NONE",
-        "trial_available": 0,
+        "free_trial_days": 0,
         "is_unlimited": 0,
         "expire_date": "01.12.2026",
         "days_left": 5,
@@ -122,10 +122,11 @@ def main_menu(i18n: Any, **kwargs: Any) -> str:
 
 
 def test_main_menu_without_subscription(i18n: Any) -> None:
-    with_trial = main_menu(i18n, trial_available=1)
-    without_trial = main_menu(i18n, trial_available=0)
-    assert "VPN, который просто работает" in with_trial
-    assert "бесплатно" in with_trial
+    with_trial = main_menu(i18n, free_trial_days=3)
+    without_trial = main_menu(i18n)
+    assert "Вместо списка стран — разные способы подключения." in without_trial
+    assert with_trial == without_trial + "\n\n🎁 Первые 3 дня бесплатно, без привязки карты."
+    assert "3 дня" not in main_menu(i18n, free_trial_days=7)
     assert "бесплатно" not in without_trial
 
 
