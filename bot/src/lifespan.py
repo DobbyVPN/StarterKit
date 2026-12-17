@@ -69,7 +69,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 "Bot is not enabled for inline mode. "
                 "Please enable Inline Mode in BotFather for correct work of some features"
             )
-            await event_bus.publish(BotInlineModeDisabledEvent())
+            if await redis.set("notice:inline-disabled", "1", nx=True, ex=86400 * 30):
+                await event_bus.publish(BotInlineModeDisabledEvent())
+        else:
+            await redis.delete("notice:inline-disabled")
 
         states = await bot_service.get_bot_states()
         settings = await settings_dao.get()

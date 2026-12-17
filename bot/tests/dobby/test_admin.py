@@ -145,7 +145,7 @@ def test_summary_text(i18n: Any) -> None:
     args = {"active_subscriptions": 5, "revenue_today": "199 ₽", "revenue_month": "698 ₽"}
     text = str(i18n.get("msg-admin-home", **args))
     assert "Активных подписок: <b>5</b>" in text
-    assert "мониторинг пока не подключён" in text
+    assert "АДМИНКА" in text and "698 ₽" in text
     assert "Заканчиваются" not in text
 
 

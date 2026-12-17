@@ -263,3 +263,18 @@ async def test_reminders_skip_blocked_and_deleted(container: AsyncContainer) -> 
             async with uow:
                 await user_dao.delete(user.id)
                 await uow.commit()
+
+
+async def test_owner_snapshot_database(container: AsyncContainer) -> None:
+    import json
+
+    from src.core.utils.time import datetime_now
+    from src.infrastructure.dobby.admin import AdminSummaryService
+    from src.infrastructure.dobby.overview import snapshot
+
+    async with container(scope=Scope.REQUEST) as request:
+        service = await request.get(AdminSummaryService)
+        result = json.loads(await snapshot(service, datetime_now()))
+        assert result["total"] >= result["active"] >= result["trial"]
+        assert len(result["rows"]) == 3
+        assert all(len(row) == 6 for row in result["rows"])

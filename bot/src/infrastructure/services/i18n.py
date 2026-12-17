@@ -4,6 +4,8 @@ from fluent_compiler.bundle import FluentBundle
 from fluentogram.storage.base import BaseStorage
 from fluentogram.translator import FluentTranslator
 
+from src.core.branding import ROOT, personalize
+
 
 class LayeredFileStorage(BaseStorage):
     def __init__(
@@ -19,13 +21,18 @@ class LayeredFileStorage(BaseStorage):
         self._custom_translators: dict[str, FluentTranslator] = {}
         self._default_translators: dict[str, FluentTranslator] = {}
         self._load_translations()
+        self._brand: dict[str, FluentTranslator] = {}
+        for locale in self._default_translators.keys() | self._custom_translators.keys():
+            override = ROOT / locale / "custom.ftl"
+            if override.is_file():
+                self._brand[locale] = self._make_translator(locale, [override.read_text("utf8")])
 
     def _make_translator(self, locale: str, texts: list[str]) -> FluentTranslator:
         return FluentTranslator(
             locale=locale,
             translator=FluentBundle.from_string(  # type: ignore[no-untyped-call]
                 locale=locale,
-                text="\n".join(texts),
+                text=personalize("\n".join(texts)),
                 use_isolating=self._use_isolating,
             ),
         )
@@ -37,7 +44,16 @@ class LayeredFileStorage(BaseStorage):
                 if not locale_dir.is_dir():
                     continue
                 locale = locale_dir.name
-                texts = [f.read_text("utf8") for f in sorted(locale_dir.rglob("*.ftl"))]
+                custom = locale_dir / "custom.ftl"
+                if custom.is_file():
+                    self._custom_translators[locale] = self._make_translator(
+                        locale, [custom.read_text("utf8")]
+                    )
+                texts = [
+                    f.read_text("utf8")
+                    for f in sorted(locale_dir.rglob("*.ftl"))
+                    if f.name != "custom.ftl"
+                ]
                 if texts:
                     translator = self._make_translator(locale, texts)
                     self._default_translators[locale] = translator
@@ -66,6 +82,8 @@ class LayeredFileStorage(BaseStorage):
         locale_chain = self._locales_map.get(language, (language,))
         result: list[FluentTranslator] = []
         for locale in locale_chain:
+            if locale in self._brand:
+                result.append(self._brand[locale])
             if locale in self._custom_translators:
                 result.append(self._custom_translators[locale])
             if locale in self._default_translators:

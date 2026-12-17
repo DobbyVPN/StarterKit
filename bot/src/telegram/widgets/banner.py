@@ -10,6 +10,7 @@ from aiogram_dialog.widgets.media import StaticMedia
 from loguru import logger
 
 from src.application.dto import TelegramUserDto
+from src.core.branding import ROOT
 from src.core.config import AppConfig
 from src.core.constants import CONFIG_KEY, USER_KEY
 from src.core.enums import BannerFormat, BannerName, Locale
@@ -51,7 +52,8 @@ def get_banner(
 
 
 class Banner(StaticMedia):
-    def __init__(self, name: BannerName) -> None:
+    def __init__(self, name: BannerName, section: str = "") -> None:
+        self.section = section
         self.banner_name = name
         super().__init__(path="path", url=None, type=ContentType.UNKNOWN, when=self._is_use_banners)
 
@@ -68,6 +70,17 @@ class Banner(StaticMedia):
         user: TelegramUserDto = manager.middleware_data[USER_KEY]
         config: AppConfig = manager.middleware_data[CONFIG_KEY]
 
+        section = self.section
+        if section == "home":
+            section = "admin" if data.get("admin_view") else str(data.get("sub_state", "")).lower()
+        if section:
+            image = ROOT / "banners" / f"{section}.png"
+            if image.is_file():
+                return MediaAttachment(
+                    type=ContentType.PHOTO, path=image, use_pipe=self.use_pipe, **self.media_params
+                )
+            if (ROOT / "banners").is_dir():
+                return None
         try:
             banner_path, banner_content_type = get_banner(
                 banners_dir=config.banners_dir,

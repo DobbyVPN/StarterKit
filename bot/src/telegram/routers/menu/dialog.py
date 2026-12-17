@@ -42,6 +42,7 @@ from .handlers import (
     on_get_trial,
     on_gift_self,
     on_invite,
+    on_overview,
     on_reset_referral_code,
     on_text_button_click,
     on_withdraw_points,
@@ -61,7 +62,7 @@ support_button = Url(
 
 # One screen whose text and buttons follow the subscription: none, active, expired, paused.
 menu = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, "home"),
     I18nFormat("msg-client-mode", when=F["client_mode"]),
     I18nFormat("msg-main-menu", when=~F["admin_view"]),
     I18nFormat("msg-admin-home", when=F["admin_view"]),
@@ -89,6 +90,7 @@ menu = Window(
             Button(
                 text=I18nFormat("btn-menu.buy"),
                 id="buy",
+                style=Style(ButtonStyle.PRIMARY),
                 on_click=on_buy,
             ),
             when=F["sub_state"] == "NONE",
@@ -169,6 +171,15 @@ menu = Window(
     # Admin summary screen
     Group(
         Row(
+            Button(
+                text=I18nFormat("btn-menu.stats"),
+                id="overview",
+                on_click=on_overview,
+                style=Style(ButtonStyle.PRIMARY),
+            ),
+            when=F["owner_view"],
+        ),
+        Row(
             Start(
                 text=I18nFormat("btn-admin.users"),
                 id="admin_users",
@@ -226,20 +237,27 @@ download_links = (
     ),
     Row(
         Url(text=I18nFormat("btn-connect.windows"), id="dl_windows", url=Format("{url_windows}")),
-        Url(text=I18nFormat("btn-connect.macos"), id="dl_macos", url=Format("{url_macos}")),
+        SwitchTo(text=I18nFormat("btn-connect.macos"), id="dl_mac", state=MainMenu.MAC),
     ),
+)
+
+mac = Window(
+    I18nFormat("msg-menu-mac"),
     Row(
+        Url(text=I18nFormat("btn-menu.apple"), id="dl_macos", url=Format("{url_macos}")),
         Url(
-            text=I18nFormat("btn-connect.macos-intel"),
-            id="dl_macos_intel",
-            url=Format("{url_macos_intel}"),
+            text=I18nFormat("btn-menu.intel"), id="dl_macos_intel", url=Format("{url_macos_intel}")
         ),
     ),
+    Row(SwitchTo(text=I18nFormat("btn-back.general"), id="back", state=MainMenu.DOWNLOAD)),
+    IgnoreUpdate(),
+    state=MainMenu.MAC,
+    getter=connect_getter,
 )
 
 # Download only: works before buying and while the key is on its way.
 download = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, "download"),
     I18nFormat("msg-menu-download"),
     *download_links,
     Row(
@@ -252,7 +270,7 @@ download = Window(
 
 # Connect: needs the key. Downloading is one tap away for those without the app.
 connect = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, "connect"),
     I18nFormat("msg-menu-connect"),
     Row(
         CopyText(
@@ -281,7 +299,7 @@ connect = Window(
 )
 
 how_it_works = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, "guide"),
     I18nFormat("msg-menu-how-it-works"),
     Row(
         Button(
@@ -457,6 +475,7 @@ router = Dialog(
     menu,
     connect,
     download,
+    mac,
     how_it_works,
     invite,
     admin_payments,

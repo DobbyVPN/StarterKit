@@ -1,16 +1,17 @@
-from typing import Any, Awaitable, Callable
+import json
 
 from adaptix import Retort
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import CommandStart
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from aiogram_dialog.widgets.kbd import Button
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 from loguru import logger
 
-from src.application.common import Notifier, Redirect, TranslatorRunner
+from src.application.common import Notifier, Redirect
 from src.application.common.dao import PlanDao, SettingsDao, SubscriptionDao
 from src.application.dto import (
     MediaDescriptorDto,
@@ -32,16 +33,19 @@ from src.application.use_cases.subscription.commands.set_plan import (
 )
 from src.application.use_cases.user.commands.profile_edit import ResetOwnReferralCode
 from src.application.use_cases.user.queries.plans import GetAvailableTrial
+from src.core.branding import personalize
 from src.core.constants import USER_KEY
 from src.core.enums import PurchaseType
 from src.core.exceptions import CooldownError
 from src.core.utils.i18n_helpers import i18n_format_expire_time
-from src.infrastructure.dobby.admin import ClientViewStore, gift_action
+from src.core.utils.time import datetime_now
+from src.infrastructure.dobby.admin import AdminSummaryService, ClientViewStore, gift_action
 from src.infrastructure.dobby.config import DobbyConfig
+from src.infrastructure.dobby.overview import snapshot
 from src.telegram.keyboards import CALLBACK_CHANNEL_CONFIRM, CALLBACK_RULES_ACCEPT
 from src.telegram.purchase_widget import PurchaseWidget
 from src.telegram.routers.subscription.handlers import PURCHASE_TYPE_KEY
-from src.telegram.states import MainMenu, Subscription
+from src.telegram.states import DashboardStatistics, MainMenu, Subscription
 
 router = Router(name=__name__)
 
@@ -55,27 +59,12 @@ async def on_start_dialog(user: TelegramUserDto, dialog_manager: DialogManager) 
     )
 
 
-async def _send_welcome(
-    user: TelegramUserDto,
-    send: Callable[[str], Awaitable[Any]],
-    subscription_dao: SubscriptionDao,
-    i18n: TranslatorRunner,
-) -> None:
-    """The idea of the service, before the menu, for users who never had a subscription.
-    Users with a subscription (active, paused or expired) get their usual screen only."""
-    if await subscription_dao.get_current(user.id) is None:
-        await send(i18n.get("msg-start-welcome"))
-
-
 @router.message(CommandStart(ignore_case=True))
 async def on_start_command(
     message: Message,
     user: TelegramUserDto,
     dialog_manager: DialogManager,
-    subscription_dao: FromDishka[SubscriptionDao],
-    i18n: FromDishka[TranslatorRunner],
 ) -> None:
-    await _send_welcome(user, message.answer, subscription_dao, i18n)
     await on_start_dialog(user, dialog_manager)
 
 
@@ -84,11 +73,7 @@ async def on_rules_accept(
     callback: CallbackQuery,
     user: TelegramUserDto,
     dialog_manager: DialogManager,
-    subscription_dao: FromDishka[SubscriptionDao],
-    i18n: FromDishka[TranslatorRunner],
 ) -> None:
-    if callback.message is not None:
-        await _send_welcome(user, callback.message.answer, subscription_dao, i18n)
     await on_start_dialog(user, dialog_manager)
 
 
@@ -97,11 +82,7 @@ async def on_channel_confirm(
     callback: CallbackQuery,
     user: TelegramUserDto,
     dialog_manager: DialogManager,
-    subscription_dao: FromDishka[SubscriptionDao],
-    i18n: FromDishka[TranslatorRunner],
 ) -> None:
-    if callback.message is not None:
-        await _send_welcome(user, callback.message.answer, subscription_dao, i18n)
     await on_start_dialog(user, dialog_manager)
 
 
@@ -322,3 +303,107 @@ async def on_gift_self(
     logger.info(f"{user.log} Gave themselves a subscription: '{action}' {days} days")
     await notifier.notify_user(user, i18n_key="ntf-admin.gift-done")
     await dialog_manager.switch_to(MainMenu.MY_VPN)
+
+
+PERIODS = ("Сегодня", "7 дней", "30 дней")
+
+
+def overview_content(raw: str, index: int) -> tuple[str, InlineKeyboardMarkup]:
+    details = json.loads(raw)
+    new, paid, amount, refunds, failed, pending = details["rows"][index]
+
+    def money(value: int) -> str:
+        whole, part = divmod(value, 100)
+        suffix = f",{part:02d}" if part else ""
+        return f"{whole:,}".replace(",", " ") + suffix + " ₽"
+
+    text = personalize("<b>◆ АДМИНКА · [[service]]</b>\n\n")
+    text += (
+        f"Пользователи · <b>{details['total']}</b>\n"
+        f"Активные подписки · <b>{details['active']}</b> "
+        f"(пробных {details['trial']})\n\n"
+        f"<b>{PERIODS[index]}</b> · {details['timezone']}\n"
+        f"Новых пользователей · {new}\n"
+        f"Успешные оплаты · {paid}\n"
+        f"Выручка · <b>{money(amount)}</b>\n"
+        f"Возвраты · {money(refunds)}\n"
+        f"В ожидании · {pending}\n"
+        f"Неуспешные · {failed}\n\n"
+        "<i>Только рублёвые операции по дате изменения статуса. "
+        "Тестовые платежи исключены. Возвраты показаны отдельно.</i>"
+    )
+    keys = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=name,
+                    callback_data=f"overview:{i}",
+                    style="primary" if i == index else None,
+                )
+                for i, name in enumerate(PERIODS)
+            ]
+        ]
+    )
+    return text, keys
+
+
+def owner_chat(callback: CallbackQuery, user: TelegramUserDto) -> bool:
+    return (
+        user.is_owner
+        and isinstance(callback.message, Message)
+        and callback.message.chat.type == "private"
+        and callback.message.chat.id == user.telegram_id
+        and callback.from_user.id == user.telegram_id
+    )
+
+
+@inject
+async def on_overview(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    summary: FromDishka[AdminSummaryService],
+    client_view: FromDishka[ClientViewStore],
+) -> None:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    if not owner_chat(callback, user) or user.is_blocked or await client_view.is_on(user.id):
+        await callback.answer()
+        return
+    try:
+        text, keys = overview_content(await snapshot(summary, datetime_now()), 0)
+        assert callback.bot is not None
+        await callback.bot.send_message(
+            chat_id=user.telegram_id,
+            text=text,
+            parse_mode="HTML",
+            reply_markup=keys,
+            protect_content=True,
+        )
+    except Exception:
+        logger.exception("Could not send owner overview")
+        await dialog_manager.start(DashboardStatistics.MAIN)
+
+
+@router.callback_query(F.data.in_({"overview:0", "overview:1", "overview:2"}))
+async def change_period(
+    callback: CallbackQuery,
+    user: TelegramUserDto,
+    summary: FromDishka[AdminSummaryService],
+    client_view: FromDishka[ClientViewStore],
+) -> None:
+    if (
+        not owner_chat(callback, user)
+        or user.is_blocked
+        or not isinstance(callback.message, Message)
+        or not callback.data
+        or await client_view.is_on(user.id)
+    ):
+        await callback.answer()
+        return
+    await callback.answer()
+    text, keys = overview_content(await snapshot(summary, datetime_now()), int(callback.data[-1]))
+    try:
+        await callback.message.edit_text(text, parse_mode="HTML", reply_markup=keys)
+    except TelegramBadRequest as exc:
+        if "message is not modified" not in exc.message:
+            raise

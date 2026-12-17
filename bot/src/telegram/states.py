@@ -13,6 +13,7 @@ class MainMenu(StatesGroup):
     INVITE_ABOUT = State()
     CONNECT = State()
     DOWNLOAD = State()
+    MAC = State()
     ADMIN_PAYMENTS = State()
     ADMIN_CATALOG = State()
     MY_VPN = State()
