@@ -13,7 +13,7 @@ from redis.asyncio import Redis
 from src.core.config import AppConfig
 from src.infrastructure.taskiq.broker import broker
 from src.monitoring.observer import Plan, tick
-from src.monitoring.route import ROOT, approval_key, authorized, configured
+from src.monitoring.route import ROOT, approval_key, authorized, configured, matches_target
 
 
 @dataclass
@@ -22,14 +22,14 @@ class Topic:
     redis: Redis
     plan: Plan
 
-    async def publish(self, chat: int, topic: int, body: str, mid: int | None) -> int:
+    async def publish(self, chat: int, topic: int | None, body: str, mid: int | None) -> int:
         if [chat, topic] != self.plan.route[-2:]:
             raise ValueError
         bot, plan = self.bot, self.plan
         target = await bot.get_chat(chat_id=chat)
         if not authorized(plan, await self.redis.get(approval_key(bot.id))):
             raise ValueError
-        if target.id != chat or not target.is_forum:
+        if not matches_target(plan, target):
             raise ValueError
         if mid is not None:
             try:
@@ -42,7 +42,7 @@ class Topic:
             return mid
         msg = await bot.send_message(
             chat_id=chat,
-            message_thread_id=topic,
+            **({"message_thread_id": topic} if topic is not None else {}),
             text=body,
             parse_mode=None,
             protect_content=True,

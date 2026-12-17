@@ -9,7 +9,13 @@ from redis.asyncio import Redis
 from src.application.dto import TelegramUserDto
 from src.core.config import AppConfig
 from src.core.enums import Role
-from src.monitoring.route import approval_key, configured, fingerprint, owner_request
+from src.monitoring.route import (
+    approval_key,
+    configured,
+    fingerprint,
+    matches_target,
+    owner_request,
+)
 
 router = Router(name=__name__)
 
@@ -41,13 +47,16 @@ async def monitor_route(
         return
     try:
         plan = configured(owner, bot.id)
-        if (command.args or "").split() != [str(plan.chat), str(plan.topic)]:
+        expected = [str(plan.chat)]
+        if plan.topic is not None:
+            expected.append(str(plan.topic))
+        if (command.args or "").split() != expected:
             raise ValueError
         target = await bot.get_chat(chat_id=plan.chat)
-        if target.id != plan.chat or not target.is_forum:
+        if not matches_target(plan, target):
             raise ValueError
     except Exception:
-        await message.answer("Проверьте локальный маршрут, ID группы и номер темы.")
+        await message.answer("Проверьте локальный маршрут, ID группы и настройки тем.")
         return
     await redis.set(key, fingerprint(plan))
-    await message.answer("Маршрут мониторинга подтверждён. Доставка в тему ещё не проверена.")
+    await message.answer("Маршрут мониторинга подтверждён. Доставка ещё не проверена.")

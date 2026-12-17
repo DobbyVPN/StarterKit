@@ -14,7 +14,7 @@ from typing import Any
 from .engine import CT, State, accept, external, problems, text, valid, watchdog
 from .metrics import validate_rule
 
-Publish = Callable[[int, int, str, int | None], Awaitable[int]]
+Publish = Callable[[int, int | None, str, int | None], Awaitable[int]]
 
 
 def validate_node(node: str, spec: State) -> None:
@@ -45,7 +45,7 @@ class Plan:
     owner: int
     bot: int
     chat: int
-    topic: int
+    topic: int | None
     nodes: dict[str, State]
 
     @classmethod
@@ -54,11 +54,18 @@ class Plan:
             raise ValueError
         plan = cls(**raw)
         if not (
-            all(type(x) is int for x in (plan.owner, plan.bot, plan.chat, plan.topic))
+            all(type(x) is int for x in (plan.owner, plan.bot, plan.chat))
             and plan.owner == owner > 0
             and plan.bot == bot > 0
-            and re.fullmatch(r"-100[1-9][0-9]{5,12}", str(plan.chat))
-            and 1 < plan.topic < 2**31
+            and -(2**52) < plan.chat < 0
+            and (
+                plan.topic is None
+                or (
+                    type(plan.topic) is int
+                    and 1 < plan.topic < 2**31
+                    and re.fullmatch(r"-100[1-9][0-9]{5,12}", str(plan.chat))
+                )
+            )
             and isinstance(plan.nodes, dict)
             and 0 < len(plan.nodes) <= 64
         ):
@@ -68,7 +75,7 @@ class Plan:
         return plan
 
     @property
-    def route(self) -> list[int]:
+    def route(self) -> list[int | None]:
         return [self.owner, self.bot, self.chat, self.topic]
 
 
