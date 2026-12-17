@@ -28,7 +28,7 @@ from .handlers import (
 )
 
 notifications = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "notifications"),
     I18nFormat("msg-notifications-main"),
     Row(
         SwitchTo(
@@ -57,7 +57,7 @@ notifications = Window(
 )
 
 user = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "notifications"),
     I18nFormat("msg-notifications-user"),
     Column(
         Select(
@@ -86,7 +86,7 @@ user = Window(
 )
 
 system = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "notifications"),
     I18nFormat("msg-notifications-system"),
     Row(
         SwitchTo(
@@ -123,7 +123,7 @@ system = Window(
 )
 
 system_type = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "notifications"),
     I18nFormat("msg-notifications-system-type"),
     Row(
         Button(
@@ -151,7 +151,7 @@ system_type = Window(
 )
 
 system_route = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "notifications"),
     I18nFormat("msg-notifications-system-route"),
     Row(
         SwitchTo(
@@ -186,7 +186,7 @@ system_route = Window(
 )
 
 system_route_chat_id = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "notifications"),
     I18nFormat("msg-notifications-system-route-chat-id"),
     Row(
         SwitchTo(
@@ -202,7 +202,7 @@ system_route_chat_id = Window(
 )
 
 system_route_thread_id = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "notifications"),
     I18nFormat("msg-notifications-system-route-thread-id"),
     Row(
         SwitchTo(
@@ -218,7 +218,7 @@ system_route_thread_id = Window(
 )
 
 system_default_route = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "notifications"),
     I18nFormat("msg-notifications-system-default-route"),
     Row(
         SwitchTo(
@@ -253,7 +253,7 @@ system_default_route = Window(
 )
 
 system_default_route_chat_id = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "notifications"),
     I18nFormat("msg-notifications-system-route-chat-id"),
     Row(
         SwitchTo(
@@ -269,7 +269,7 @@ system_default_route_chat_id = Window(
 )
 
 system_default_route_thread_id = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "notifications"),
     I18nFormat("msg-notifications-system-route-thread-id"),
     Row(
         SwitchTo(

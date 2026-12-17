@@ -27,7 +27,7 @@ from .getters import admins_getter, all_transactions_getter, remnashop_getter
 from .handlers import on_all_transaction_select, on_logs_request, on_role_revoke, on_user_select
 
 remnashop = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "settings"),
     I18nFormat("msg-remnashop-main"),
     Row(
         SwitchTo(
@@ -119,7 +119,7 @@ remnashop = Window(
 )
 
 admins = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "admins"),
     I18nFormat("msg-admins-main"),
     ListGroup(
         Row(
@@ -153,7 +153,7 @@ admins = Window(
 )
 
 all_transactions = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "transactions"),
     I18nFormat("msg-remnashop-transactions"),
     ScrollingGroup(
         Select(

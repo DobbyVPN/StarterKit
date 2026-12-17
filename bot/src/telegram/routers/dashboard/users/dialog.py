@@ -30,7 +30,7 @@ from .handlers import (
 )
 
 users = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "users"),
     I18nFormat("msg-users-main"),
     Row(
         SwitchTo(
@@ -74,7 +74,7 @@ users = Window(
 )
 
 search = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "users"),
     I18nFormat("msg-users-search"),
     Row(
         SwitchTo(
@@ -89,7 +89,7 @@ search = Window(
 )
 
 recent_registered = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "users"),
     I18nFormat("msg-users-recent-registered"),
     ScrollingGroup(
         Select(
@@ -118,7 +118,7 @@ recent_registered = Window(
 )
 
 recent_activity = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "users"),
     I18nFormat("msg-users-recent-activity"),
     ScrollingGroup(
         Select(
@@ -147,7 +147,7 @@ recent_activity = Window(
 )
 
 search_results = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "users"),
     I18nFormat("msg-users-search-results", count=F["count"]),
     ScrollingGroup(
         Select(
@@ -177,7 +177,7 @@ search_results = Window(
 
 
 blacklist = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "users"),
     I18nFormat("msg-users-blacklist"),
     Row(
         Button(
@@ -214,7 +214,7 @@ blacklist = Window(
 )
 
 blacklist_users = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "users"),
     I18nFormat("msg-users-blacklist-list"),
     ScrollingGroup(
         Select(
@@ -243,7 +243,7 @@ blacklist_users = Window(
 )
 
 blacklist_block = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "users"),
     I18nFormat("msg-users-blacklist-block"),
     Row(
         SwitchTo(
@@ -272,7 +272,7 @@ blacklist_block = Window(
 )
 
 blacklist_sources = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "users"),
     I18nFormat("msg-users-blacklist-sources"),
     ScrollingGroup(
         ListGroup(

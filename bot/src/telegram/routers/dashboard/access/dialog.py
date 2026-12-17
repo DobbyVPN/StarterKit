@@ -21,7 +21,7 @@ from .handlers import (
 )
 
 access = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "access"),
     I18nFormat("msg-access-main"),
     Row(
         SwitchTo(
@@ -67,7 +67,7 @@ access = Window(
 )
 
 conditions = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "access"),
     I18nFormat("msg-access-conditions"),
     Group(
         SwitchTo(
@@ -109,7 +109,7 @@ conditions = Window(
 )
 
 rules = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "access"),
     I18nFormat("msg-access-rules"),
     Row(
         SwitchTo(
@@ -125,7 +125,7 @@ rules = Window(
 )
 
 channel = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "access"),
     I18nFormat("msg-access-channel"),
     Row(
         SwitchTo(

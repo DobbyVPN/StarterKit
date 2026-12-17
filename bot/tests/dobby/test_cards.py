@@ -1,5 +1,7 @@
+import hashlib
 import json
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -7,8 +9,10 @@ from aiogram.types import BufferedInputFile
 from PIL import Image
 
 from src.core.branding import cards_enabled, palette
+from src.core.enums import BannerName, Locale
 from src.telegram import cards
 from src.telegram.message_manager import MessageManager
+from src.telegram.widgets import banner
 
 
 @pytest.mark.parametrize(
@@ -88,3 +92,30 @@ def test_checkout_card_does_not_expose_link() -> None:
     assert "Бесплатно" in str(cards.card_for("confirm", {"is_free": True}))
     for section in ("mac", "subscription", "payment_method", "failed", "promocode"):
         assert cards.card_for(section, {}) is not None
+
+
+def test_private_logo_never_used_as_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = tmp_path / "default.png"
+    old.write_bytes(b"previous logo")
+    monkeypatch.setattr(banner, "_LEGACY_LOGO", hashlib.sha256(old.read_bytes()).hexdigest())
+    for name in BannerName:
+        assert banner.get_banner(tmp_path, tmp_path, name, Locale.RU, Locale.RU) is None
+    assert old.is_file()
+    custom = tmp_path / "ru" / "dashboard.png"
+    custom.parent.mkdir()
+    custom.write_bytes(b"my image")
+    result = banner.get_banner(tmp_path, tmp_path, BannerName.DASHBOARD, Locale.RU, Locale.EN)
+    assert result and result[0] == custom
+
+
+def test_generated_owner_and_invitation_cards() -> None:
+    for section in cards.ADMIN_CARDS:
+        card = cards.card_for(section, {})
+        assert card and card.tag == "Админка"
+    users = cards.card_for("users", {})
+    invite = cards.card_for("invite", {"referral_url": "private"})
+    assert users and users.title == "Пользователи"
+    assert invite and not invite.tag and "private" not in str(invite)
+    assert cards.render(invite) != cards.render(users)

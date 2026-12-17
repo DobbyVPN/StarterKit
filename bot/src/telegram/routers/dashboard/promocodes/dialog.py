@@ -47,7 +47,7 @@ from .handlers import (
 )
 
 promocodes_main = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "promocodes"),
     I18nFormat("msg-promocodes-main"),
     Row(
         Button(
@@ -102,7 +102,7 @@ promocodes_main = Window(
 )
 
 configurator = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "promocodes"),
     I18nFormat("msg-promocode-configurator"),
     Row(
         Button(
@@ -200,7 +200,7 @@ configurator = Window(
 )
 
 code_input = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "promocodes"),
     I18nFormat("msg-promocode-input-code"),
     Row(
         Button(
@@ -223,7 +223,7 @@ code_input = Window(
 )
 
 type_select = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "promocodes"),
     I18nFormat("msg-promocode-select-type"),
     ListGroup(
         Row(
@@ -250,7 +250,7 @@ type_select = Window(
 )
 
 reward_input = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "promocodes"),
     I18nFormat("msg-promocode-input-reward"),
     Row(
         SwitchTo(
@@ -266,7 +266,7 @@ reward_input = Window(
 )
 
 plan_select = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "promocodes"),
     I18nFormat("msg-promocode-select-plan"),
     ListGroup(
         Row(
@@ -293,7 +293,7 @@ plan_select = Window(
 )
 
 plan_duration_select = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "promocodes"),
     I18nFormat("msg-promocode-select-plan-duration"),
     ListGroup(
         Row(
@@ -320,7 +320,7 @@ plan_duration_select = Window(
 )
 
 availability_select = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "promocodes"),
     I18nFormat("msg-promocode-select-availability"),
     ListGroup(
         Row(
@@ -347,7 +347,7 @@ availability_select = Window(
 )
 
 expires_input = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "promocodes"),
     I18nFormat("msg-promocode-input-expires"),
     Row(
         Button(
@@ -371,7 +371,7 @@ expires_input = Window(
 )
 
 max_activations_input = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "promocodes"),
     I18nFormat("msg-promocode-input-max-activations"),
     Row(
         Button(

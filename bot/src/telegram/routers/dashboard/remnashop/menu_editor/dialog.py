@@ -24,7 +24,7 @@ from .handlers import (
 )
 
 menu_editor = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "menu_editor"),
     I18nFormat("msg-menu-editor-main"),
     Group(
         Select(
@@ -56,7 +56,7 @@ menu_editor = Window(
 )
 
 button = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "menu_editor"),
     I18nFormat("msg-menu-editor-button", button_type=F["type"], role=F["required_role"]),
     Row(
         Button(
@@ -127,7 +127,7 @@ button = Window(
 )
 
 button_text = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "menu_editor"),
     I18nFormat("msg-menu-editor-button-text"),
     Row(
         SwitchTo(
@@ -142,7 +142,7 @@ button_text = Window(
 )
 
 button_availability = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "menu_editor"),
     I18nFormat("msg-menu-editor-button-availability"),
     Column(
         Select(
@@ -167,7 +167,7 @@ button_availability = Window(
 )
 
 button_type = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "menu_editor"),
     I18nFormat("msg-menu-editor-button-type"),
     Column(
         Select(
@@ -195,7 +195,7 @@ button_type = Window(
 )
 
 button_payload = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "menu_editor"),
     I18nFormat("msg-menu-editor-button-payload", button_type=F["type"]),
     Row(
         SwitchTo(
@@ -211,7 +211,7 @@ button_payload = Window(
 )
 
 button_color = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "menu_editor"),
     I18nFormat("msg-menu-editor-button-color"),
     Row(
         Button(

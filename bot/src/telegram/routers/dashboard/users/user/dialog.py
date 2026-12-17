@@ -80,7 +80,7 @@ from .handlers import (
 )
 
 user = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-main"),
     Row(
         Button(
@@ -184,7 +184,7 @@ user = Window(
 )
 
 subscription = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-subscription-info"),
     Row(
         SwitchTo(
@@ -259,7 +259,7 @@ subscription = Window(
 )
 
 traffic_limit = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-subscription-traffic-limit"),
     Group(
         Select(
@@ -286,7 +286,7 @@ traffic_limit = Window(
 )
 
 device_limit = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-subscription-device-limit"),
     Group(
         Select(
@@ -313,7 +313,7 @@ device_limit = Window(
 )
 
 expire_time = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-subscription-expire-time"),
     Group(
         Select(
@@ -340,7 +340,7 @@ expire_time = Window(
 )
 
 devices_list = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-devices"),
     ListGroup(
         Row(
@@ -371,7 +371,7 @@ devices_list = Window(
 )
 
 give_subscription = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-give-subscription"),
     Column(
         Select(
@@ -396,7 +396,7 @@ give_subscription = Window(
 )
 
 subscription_duration = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-give-subscription-duration"),
     Group(
         Select(
@@ -422,7 +422,7 @@ subscription_duration = Window(
 )
 
 statistics = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-statistics"),
     Row(
         SwitchTo(
@@ -445,7 +445,7 @@ statistics = Window(
 )
 
 referrals = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-referrals"),
     ScrollingGroup(
         Select(
@@ -474,7 +474,7 @@ referrals = Window(
 )
 
 transactions_list = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-transactions"),
     ScrollingGroup(
         Select(
@@ -508,7 +508,7 @@ transactions_list = Window(
 )
 
 transaction = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-transaction-info"),
     Row(
         Button(
@@ -539,7 +539,7 @@ transaction = Window(
 )
 
 message = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-message"),
     Row(
         Button(
@@ -568,7 +568,7 @@ message = Window(
 )
 
 discount = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-discount"),
     Row(
         SwitchTo(
@@ -596,7 +596,7 @@ discount = Window(
 )
 
 personal_discount = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-discount-personal"),
     Group(
         Select(
@@ -623,7 +623,7 @@ personal_discount = Window(
 )
 
 purchase_discount = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-discount-purchase"),
     Group(
         Select(
@@ -650,7 +650,7 @@ purchase_discount = Window(
 )
 
 points = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-points"),
     Group(
         Select(
@@ -677,7 +677,7 @@ points = Window(
 )
 
 give_access = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-give-access"),
     Column(
         Select(
@@ -706,7 +706,7 @@ give_access = Window(
 )
 
 role = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "user"),
     I18nFormat("msg-user-role"),
     Column(
         Select(

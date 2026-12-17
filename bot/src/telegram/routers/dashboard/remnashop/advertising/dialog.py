@@ -24,7 +24,7 @@ from .handlers import (
 )
 
 links = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "advertising"),
     I18nFormat("msg-ad-links-main"),
     Row(
         Button(
@@ -64,7 +64,7 @@ links = Window(
 )
 
 configurator = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "advertising"),
     I18nFormat("msg-ad-link-configurator"),
     Row(
         SwitchTo(
@@ -138,7 +138,7 @@ configurator = Window(
 )
 
 name = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "advertising"),
     I18nFormat("msg-ad-link-name"),
     Row(
         SwitchTo(
@@ -154,7 +154,7 @@ name = Window(
 )
 
 code = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "advertising"),
     I18nFormat("msg-ad-link-code"),
     Row(
         Button(
@@ -177,7 +177,7 @@ code = Window(
 )
 
 stats = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "advertising"),
     I18nFormat(
         "msg-ad-link-stats",
         name=F["name"],

@@ -31,7 +31,7 @@ from .handlers import (
 )
 
 referral = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "referral_settings"),
     I18nFormat("msg-referral-main"),
     Row(
         Button(
@@ -87,7 +87,7 @@ referral = Window(
 )
 
 level = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "referral_settings"),
     I18nFormat("msg-referral-level"),
     Row(
         Select(
@@ -112,7 +112,7 @@ level = Window(
 )
 
 reward_type = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "referral_settings"),
     I18nFormat("msg-referral-reward-type"),
     Column(
         Select(
@@ -137,7 +137,7 @@ reward_type = Window(
 )
 
 reward = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "referral_settings"),
     I18nFormat("msg-referral-reward"),
     Row(
         SwitchTo(
@@ -153,7 +153,7 @@ reward = Window(
 )
 
 accrual_strategy = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "referral_settings"),
     I18nFormat("msg-referral-accrual-strategy"),
     Column(
         Select(
@@ -178,7 +178,7 @@ accrual_strategy = Window(
 )
 
 reward_strategy = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "referral_settings"),
     I18nFormat("msg-referral-reward-strategy"),
     Column(
         Select(

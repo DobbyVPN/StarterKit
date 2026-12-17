@@ -19,7 +19,7 @@ from .handlers import (
 )
 
 main = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "backup"),
     I18nFormat("msg-backup-main"),
     Row(
         Button(
@@ -76,7 +76,7 @@ main = Window(
 )
 
 interval = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "backup"),
     I18nFormat("msg-backup-set-interval"),
     Row(
         SwitchTo(
@@ -92,7 +92,7 @@ interval = Window(
 )
 
 max_files = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "backup"),
     I18nFormat("msg-backup-set-max-files"),
     Row(
         SwitchTo(

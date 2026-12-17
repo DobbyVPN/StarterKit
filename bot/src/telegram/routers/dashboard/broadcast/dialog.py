@@ -35,7 +35,7 @@ from .handlers import (
 )
 
 broadcast = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "broadcast"),
     I18nFormat("msg-broadcast-main"),
     Row(
         Button(
@@ -94,7 +94,7 @@ broadcast = Window(
 )
 
 list = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "broadcast"),
     I18nFormat("msg-broadcast-list"),
     ScrollingGroup(
         Select(
@@ -128,7 +128,7 @@ list = Window(
 )
 
 view = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "broadcast"),
     I18nFormat("msg-broadcast-view"),
     Row(
         SwitchTo(
@@ -176,7 +176,7 @@ view = Window(
 )
 
 plan = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "broadcast"),
     I18nFormat("msg-broadcast-plan-select"),
     Column(
         Select(
@@ -206,7 +206,7 @@ plan = Window(
 )
 
 send = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "broadcast"),
     I18nFormat("msg-broadcast-send"),
     Row(
         SwitchTo(
@@ -243,7 +243,7 @@ send = Window(
 )
 
 content = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "broadcast"),
     I18nFormat("msg-broadcast-content"),
     Row(
         SwitchTo(
@@ -265,7 +265,7 @@ content = Window(
 )
 
 buttons = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "broadcast"),
     I18nFormat("msg-broadcast-buttons"),
     ListGroup(
         Row(

@@ -1,4 +1,5 @@
 import functools
+import hashlib
 from pathlib import Path
 from typing import Any, Optional
 
@@ -16,6 +17,20 @@ from src.core.constants import CONFIG_KEY, USER_KEY
 from src.core.enums import BannerFormat, BannerName, Locale
 from src.telegram.cards import CardMedia, card_for, photo
 
+# Older images copied this logo into persistent user volumes on first boot.
+# Leave those files untouched and keep operator replacements working.
+_LEGACY_LOGO = "3e075b1c6de4c5b2d95c2077dbd4d7a52526bff9d1a95ed465f36e1aefb7761a"
+
+
+@functools.lru_cache(maxsize=128)
+def usable_image(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    if path.suffix == ".png":
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest() != _LEGACY_LOGO
+    return True
+
 
 @functools.lru_cache(maxsize=64)
 def get_banner(
@@ -24,7 +39,7 @@ def get_banner(
     name: BannerName,
     locale: Locale,
     default_locale: Locale,
-) -> tuple[Path, ContentType]:
+) -> tuple[Path, ContentType] | None:
     search_targets = [
         (banners_dir / locale, name),
         (banners_dir / locale, BannerName.DEFAULT),
@@ -44,16 +59,15 @@ def get_banner(
 
         for banner_format in BannerFormat:
             candidate = directory / f"{banner_name}.{banner_format}"
-            if candidate.exists():
+            if usable_image(candidate):
                 logger.debug(f"Banner '{banner_name}' found at '{candidate}'")
                 return candidate, banner_format.content_type
 
-    logger.error(f"Banner '{name}' not found in any location including global default")
-    raise FileNotFoundError(f"Banner '{name}' or global default not found")
+    return None
 
 
 class Banner(StaticMedia):
-    def __init__(self, name: BannerName, section: str = "") -> None:
+    def __init__(self, name: BannerName, section: str) -> None:
         self.section = section
         self.banner_name = name
         super().__init__(path="path", url=None, type=ContentType.UNKNOWN, when=self._is_use_banners)
@@ -74,29 +88,31 @@ class Banner(StaticMedia):
         section = self.section
         if section == "home":
             section = "admin" if data.get("admin_view") else str(data.get("sub_state", "")).lower()
-        if section:
-            image = ROOT / "banners" / f"{section}.png"
-            if image.is_file():
-                return MediaAttachment(
-                    type=ContentType.PHOTO, path=image, use_pipe=self.use_pipe, **self.media_params
-                )
-            content = await photo(card_for(section, data))
-            return CardMedia(content) if content else None
-        try:
-            banner_path, banner_content_type = get_banner(
+        image = ROOT / "banners" / f"{section}.png"
+        if usable_image(image):
+            return MediaAttachment(
+                type=ContentType.PHOTO, path=image, use_pipe=self.use_pipe, **self.media_params
+            )
+
+        # Keep legacy operator overrides on screens that previously loaded static banners.
+        if self.banner_name in (BannerName.DASHBOARD, BannerName.REFERRAL) or section in (
+            "payments",
+            "catalog",
+            "my_vpn",
+            "gift_self",
+        ):
+            custom = get_banner(
                 banners_dir=config.banners_dir,
                 default_banners_dir=config.default_banners_dir,
                 name=self.banner_name,
                 locale=user.language,
                 default_locale=config.default_locale,
             )
-        except FileNotFoundError:
-            logger.critical(f"Failed to render banner '{self.banner_name}' because file is missing")
-            return None
+            if custom:
+                path, kind = custom
+                return MediaAttachment(
+                    type=kind, path=path, use_pipe=self.use_pipe, **self.media_params
+                )
 
-        return MediaAttachment(
-            type=banner_content_type,
-            path=banner_path,
-            use_pipe=self.use_pipe,
-            **self.media_params,
-        )
+        content = await photo(card_for(section, data))
+        return CardMedia(content) if content else None

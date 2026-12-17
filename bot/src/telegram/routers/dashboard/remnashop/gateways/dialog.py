@@ -39,7 +39,7 @@ from .handlers import (
 )
 
 gateways = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "gateways"),
     I18nFormat("msg-gateways-main"),
     ScrollingGroup(
         ListGroup(
@@ -98,7 +98,7 @@ gateways = Window(
 )
 
 gateway_settings = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "gateways"),
     I18nFormat("msg-gateways-settings", gateway_type=F["gateway_type"]),
     Row(
         Select(
@@ -141,7 +141,7 @@ gateway_settings = Window(
 )
 
 gateway_field = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "gateways"),
     I18nFormat("msg-gateways-field", gateway_type=F["gateway_type"]),
     Row(
         Button(
@@ -165,7 +165,7 @@ gateway_field = Window(
 )
 
 default_currency = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "gateways"),
     I18nFormat("msg-gateways-default-currency"),
     Column(
         Select(
@@ -195,7 +195,7 @@ default_currency = Window(
 )
 
 placement = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "gateways"),
     I18nFormat("msg-gateways-placement"),
     ListGroup(
         Row(

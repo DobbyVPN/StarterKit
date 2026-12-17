@@ -330,7 +330,7 @@ how_it_works = Window(
 )
 
 invite = Window(
-    Banner(BannerName.REFERRAL),
+    Banner(BannerName.REFERRAL, "invite"),
     I18nFormat("msg-menu-invite"),
     Row(
         CopyText(
@@ -382,7 +382,7 @@ admin_back = Row(
 )
 
 admin_payments = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, "payments"),
     I18nFormat("msg-admin-payments"),
     Row(
         Button(
@@ -406,7 +406,7 @@ admin_payments = Window(
 )
 
 admin_catalog = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, "catalog"),
     I18nFormat("msg-admin-catalog"),
     Row(
         Start(
@@ -429,7 +429,7 @@ admin_catalog = Window(
 
 # The admin's own subscription, as a client sees it, plus a free grant for themselves.
 my_vpn = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, "my_vpn"),
     I18nFormat("msg-admin-my-vpn"),
     Row(
         SwitchTo(
@@ -462,7 +462,7 @@ my_vpn = Window(
 )
 
 gift_self = Window(
-    Banner(BannerName.MENU),
+    Banner(BannerName.MENU, "gift_self"),
     I18nFormat("msg-admin-gift-self"),
     Row(
         Button(text=I18nFormat("btn-admin.gift-month"), id="gift_30", on_click=on_gift_self),

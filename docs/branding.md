@@ -32,7 +32,7 @@ Do not place tokens, SSH keys, payment settings or customer data there.
 - `ru/custom.ftl` can override individual Fluent messages. For a message with attributes or variants, copy the complete message including all branches before editing.
 - `[[service]]` is the operator name. `[[app]]` is the client name.
 - Theme translations take precedence over user translations and bundled translations.
-- For optional PNG banners use `banners/none.png`, `active.png`, `expired.png`, `paused.png`, `admin.png`, `guide.png`, `download.png`, `connect.png` under the same banners directory. Missing images fall back to generated cards for supported sections. Enable `BOT_USE_BANNERS` to show the images.
+- For optional PNG banners use `banners/none.png`, `active.png`, `expired.png`, `paused.png`, `admin.png`, `guide.png`, `download.png`, `connect.png`, `invite.png`, `users.png` under the same banners directory. All dialogs have generated cards. Existing custom dashboard, referral and owner menu banners still work. The previous bundled logo in persistent storage is ignored without deleting operator files. Enable `BOT_USE_BANNERS` to show the images.
 - Telegram controls native button colors. HTML purchase widgets are opt-in via `DOBBY_PURCHASE_WIDGET=true` only for bots that support them.
 
 Example override for `ru/custom.ftl`:
