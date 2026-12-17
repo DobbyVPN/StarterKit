@@ -1,0 +1,19 @@
+# Optional, independent probe. Never join the VPN container's network.
+services:
+  health:
+    image: ${HEALTH_PYTHON_IMAGE:?approved local Python 3.12 image with CA roots}
+    pull_policy: never
+    entrypoint: ["python3", "-B", "/check/https_probe.py"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment:
+      AUTHORIZED_HEALTH_URL: ${AUTHORIZED_HEALTH_URL:?}
+      HEALTH_CONTROL_URL: ${HEALTH_CONTROL_URL:?}
+      CHECK_SECONDS: ${HEALTH_INTERVAL:-15}
+    volumes:
+      - ./https_probe.py:/check/https_probe.py:ro
+      - ./probe.py:/check/probe.py:ro
+      - ${HEALTH_REPORT_DIR:?}:/out
+    logging: {driver: none}

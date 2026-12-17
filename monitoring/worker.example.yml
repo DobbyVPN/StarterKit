@@ -1,0 +1,14 @@
+# Optional overlay for the existing bot, independent of the probe container.
+services:
+  remnashop:
+    environment:
+      DOBBY_MONITOR_ENABLED: "1"
+    volumes:
+      - ./data/monitor/route.json:/monitor/route.json:ro
+  remnashop-taskiq-worker:
+    environment:
+      DOBBY_MONITOR_ENABLED: "1"
+    volumes:
+      - ./data/monitor/route.json:/monitor/route.json:ro
+      - ./data/monitor/inbox:/monitor/inbox:ro
+      - ./data/monitor/state:/monitor/state

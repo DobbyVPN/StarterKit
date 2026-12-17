@@ -1,0 +1,217 @@
+"""One local, owner-configured route. No admin fanout or default notification route."""
+
+import asyncio
+import fcntl
+import json
+import os
+import re
+import stat
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .engine import CT, State, accept, external, problems, text, valid, watchdog
+from .metrics import validate_rule
+
+Publish = Callable[[int, int, str, int | None], Awaitable[int]]
+
+
+def validate_node(node: str, spec: State) -> None:
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,23}", node):
+        raise ValueError
+    if not isinstance(spec, dict) or set(spec) != {"roles", "streams"}:
+        raise ValueError
+    roles, streams = spec["roles"], spec["streams"]
+    if (
+        not isinstance(roles, list)
+        or not 1 <= len(roles) <= 8
+        or not all(isinstance(r, str) and re.fullmatch("[a-z][a-z0-9-]{0,15}", r) for r in roles)
+    ):
+        raise ValueError
+    if not isinstance(streams, dict) or not 1 <= len(streams) <= 32:
+        raise ValueError
+    for name, rule in streams.items():
+        if name == CT or external(name):
+            minimum = 10 if name == "HTTPS" else 30
+            if type(rule) is not int or not (rule == 10 if name == CT else minimum <= rule <= 600):
+                raise ValueError
+        else:
+            validate_rule(name, rule)
+
+
+@dataclass(frozen=True)
+class Plan:
+    owner: int
+    bot: int
+    chat: int
+    topic: int
+    nodes: dict[str, State]
+
+    @classmethod
+    def load(cls, raw: State, owner: int, bot: int) -> "Plan":
+        if raw.keys() != {"owner", "bot", "chat", "topic", "nodes"}:
+            raise ValueError
+        plan = cls(**raw)
+        if not (
+            all(type(x) is int for x in (plan.owner, plan.bot, plan.chat, plan.topic))
+            and plan.owner == owner > 0
+            and plan.bot == bot > 0
+            and re.fullmatch(r"-100[1-9][0-9]{5,12}", str(plan.chat))
+            and 1 < plan.topic < 2**31
+            and isinstance(plan.nodes, dict)
+            and 0 < len(plan.nodes) <= 64
+        ):
+            raise ValueError
+        for node, spec in plan.nodes.items():
+            validate_node(node, spec)
+        return plan
+
+    @property
+    def route(self) -> list[int]:
+        return [self.owner, self.bot, self.chat, self.topic]
+
+
+def read_record(path: Path) -> State:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError
+        data = f.read(513)
+    if len(data) > 512:
+        raise ValueError
+    parsed = json.loads(data)
+    if not isinstance(parsed, dict):
+        raise ValueError
+    return parsed
+
+
+def records(folder: Path, key: str, now: int, since: int) -> list[State]:
+    # Accept only recent, atomic snapshots from the per-source read-only inbox.
+    rows: list[State] = []
+    if folder.is_symlink() or folder.parent.is_symlink():
+        return rows
+    try:
+        paths = list(folder.glob("*.json"))
+    except OSError:
+        return rows
+    for p in paths:
+        if not re.fullmatch("[0-9]{10}", p.stem) or not since < int(p.stem) <= now:
+            continue
+        try:
+            row = read_record(p)
+            if row.get("at") == int(p.stem) and valid(key, row):
+                rows.append(row)
+        except (OSError, ValueError, RecursionError):
+            continue
+    return sorted(rows, key=lambda row: row["at"])
+
+
+def timeout_for(key: str, spec: Any) -> int:
+    if isinstance(spec, dict):
+        return max(30, 3 * int(spec["period"]))
+    if key == "HTTPS":
+        return 3 * int(spec) + 15
+    return 40 if key == CT else 2 * int(spec) + 90
+
+
+def observe(node: State, sources: State, folder: Path, now: int) -> None:
+    streams = node.setdefault("streams", {})
+    pending = node.setdefault("pending", {})
+    if set(streams) - sources.keys():
+        # Removing a source is not proof of recovery.
+        raise ValueError("Monitoring inventory changed; review active incidents")
+    batch: list[tuple[int, str, State]] = []
+    for key, spec in sources.items():
+        s = streams.setdefault(key, {})
+        timeout = timeout_for(key, spec)
+        since = max(s.get("at", 0), now - max(timeout, 120))
+        for row in records(folder / key, key, now, since):
+            batch.append((row["at"], key, row))
+    # Fold in event-time order. A failure followed by recovery in the same
+    # minute must still be observable even though only one summary is sent.
+    for at, key, row in sorted(batch, key=lambda event: event[0]):
+        spec = sources[key]
+        rule = spec if isinstance(spec, dict) else None
+        accept(streams[key], key, row, timeout_for(key, spec), rule)
+        for kind, detail in problems(streams).items():
+            if kind in ("vpn", "https") and kind in pending and row.get("result") != "down":
+                # Preserve the symptom if recovery also arrives in this batch.
+                continue
+            pending[kind] = [detail, pending.get(kind, [None, at])[1]]
+    for key, spec in sources.items():
+        watchdog(streams[key], key, now, timeout_for(key, spec))
+    node["current"] = problems(streams)
+    # A missing feed never closes an incident on stale good samples.
+    for key, old in node.get("sent", {}).items():
+        if streams.get(key, {}).get("metrics"):
+            node["current"].setdefault(key, old["detail"])
+
+
+def save(path: Path, state: State) -> None:
+    tmp = path.with_suffix(".tmp")
+    with tmp.open("w") as out:
+        json.dump(state, out)
+        out.flush()
+        os.fsync(out.fileno())
+    tmp.replace(path)
+
+
+async def deliver(
+    node: State, name: str, plan: Plan, publish: Publish, now: int, commit: Callable[[], None]
+) -> int:
+    sent = node.setdefault("sent", {})
+    errors = 0
+    for kind in sorted(set(sent) | node["current"].keys() | node["pending"].keys()):
+        old = sent.get(kind, {})
+        detail = node["current"].get(kind, "")
+        at = now
+        if kind in node["pending"] and not old:
+            previous, at = node["pending"][kind]
+            detail = detail or previous
+        if detail == old.get("detail", ""):
+            node["pending"].pop(kind, None)
+            continue
+        body = text(name, kind, detail, at)
+        if kind == "vpn" and "HTTPS" not in node["streams"]:
+            body += "\nОтдельной проверки узла нет."
+        try:
+            mid = await publish(
+                plan.chat,
+                plan.topic,
+                body,
+                old.get("id") if detail else None,
+            )
+        except Exception:
+            errors += 1
+            continue
+        if detail:
+            sent[kind] = {"id": mid, "detail": detail}
+        else:
+            sent.pop(kind, None)
+        node["pending"].pop(kind, None)
+        commit()
+    return errors
+
+
+async def tick(plan: Plan, inbox: Path, store: Path, now: int, publish: Publish) -> int:
+    with (store / "monitor.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        path = store / "monitor.json"
+        state: dict[str, Any] = (
+            json.loads(path.read_text()) if path.exists() else {"route": plan.route, "nodes": {}}
+        )
+        if state["route"] != plan.route or set(state["nodes"]) - plan.nodes.keys():
+            raise ValueError("Monitoring route or inventory changed; archive old state first")
+        for name, spec in plan.nodes.items():
+            node = state["nodes"].setdefault(name, {})
+            await asyncio.to_thread(observe, node, spec["streams"], inbox / name, now)
+        save(path, state)
+        errors = 0
+        for name, node in state["nodes"].items():
+            display = name + " · " + "/".join(plan.nodes[name]["roles"])
+            errors += await deliver(node, display, plan, publish, now, lambda: save(path, state))
+        return errors

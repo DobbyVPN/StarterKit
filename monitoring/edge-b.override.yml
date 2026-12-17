@@ -1,0 +1,9 @@
+# Merge with compose.example.yml. Require an explicit pin even for one profile.
+services:
+  probe:
+    environment:
+      PROTOCOL: XRAY
+      CHECK_SECONDS: "120"
+      PROFILE_INDEX: "${PROFILE_INDEX:?review EdgeB profile index}"
+      PROFILE_DESCRIPTION: "${PROFILE_DESCRIPTION:?review EdgeB description}"
+      CONFIG_SHA256: "${CONFIG_SHA256:?pin approved digest}"

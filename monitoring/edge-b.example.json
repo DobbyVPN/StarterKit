@@ -1,0 +1,6 @@
+{
+  "owner": 0, "bot": 0, "chat": 0, "topic": 0,
+  "nodes": {
+    "edge-b": {"roles": ["vpn-path"], "streams": {"XRAY.a": 120}}
+  }
+}

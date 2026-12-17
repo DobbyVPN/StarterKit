@@ -1,0 +1,26 @@
+{
+  "owner": 0, "bot": 0, "chat": 0, "topic": 0,
+  "nodes": {
+    "edge-a": {
+      "roles": ["ingress"],
+      "streams": {
+        "node": {"period": 10},
+        "service.front": {"period": 10},
+        "conntrack": 10,
+        "rx_bps": {"period": 10, "high": 900000000, "low": 700000000},
+        "tx_bps": {"period": 10, "high": 900000000, "low": 700000000},
+        "errors": {"period": 10, "high": 3, "low": 0},
+        "loss_bp": {"period": 10, "high": 200, "low": 50}
+      }
+    },
+    "node-b": {
+      "roles": ["vpn","relay"],
+      "streams": {
+        "OUTLINE": 120, "XRAY": 120, "TRUST_TUNNEL": 120,
+        "cpu": {"period": 10, "high": 95, "low": 75},
+        "memory": {"period": 10, "high": 90, "low": 75},
+        "disk.root": {"period": 60, "high": 90, "low": 80}
+      }
+    }
+  }
+}
