@@ -6,6 +6,7 @@ from loguru import logger
 
 from src.application.common import EventPublisher, Interactor, Remnawave
 from src.application.common.dao import SubscriptionDao, UserDao
+from src.application.common.dao import SettingsDao
 from src.application.common.uow import UnitOfWork
 from src.application.dto import PlanSnapshotDto, SubscriptionDto, TransactionDto, UserDto
 from src.application.events import TrialActivatedEvent
@@ -33,11 +34,13 @@ class ActivateTrialSubscription(Interactor[ActivateTrialSubscriptionDto, None]):
     def __init__(
         self,
         uow: UnitOfWork,
+        settings_dao: SettingsDao,
         user_dao: UserDao,
         subscription_dao: SubscriptionDao,
         remnawave: Remnawave,
         event_publisher: EventPublisher,
     ) -> None:
+        self.settings_dao = settings_dao
         self.uow = uow
         self.user_dao = user_dao
         self.subscription_dao = subscription_dao
@@ -45,6 +48,8 @@ class ActivateTrialSubscription(Interactor[ActivateTrialSubscriptionDto, None]):
         self.event_publisher = event_publisher
 
     async def _execute(self, actor: UserDto, data: ActivateTrialSubscriptionDto) -> None:
+        if (await self.settings_dao.get()).access.storefront:
+            raise TrialNotAvailableError("Storefront is read-only")
         user = data.user
         plan = data.plan
 

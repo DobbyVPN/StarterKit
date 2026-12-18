@@ -6,7 +6,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common import EventPublisher, Notifier, Remnawave
-from src.application.common.dao import SubscriptionDao, TransactionDao, UserDao
+from src.application.common.dao import SettingsDao, SubscriptionDao, TransactionDao, UserDao
 from src.application.common.payment_watcher import PaymentWatcher
 from src.application.common.referral_bonus import ReferralFriendBonus
 from src.application.common.uow import UnitOfWork
@@ -123,6 +123,7 @@ class DobbyProvider(Provider):
         transaction_dao: TransactionDao,
         get_payment_gateway_instance: GetPaymentGatewayInstance,
         process_payment: ProcessPayment,
+        settings_dao: SettingsDao,
         redis: Redis,
     ) -> PaymentStatusChecker:
         return PaymentStatusChecker(
@@ -130,6 +131,7 @@ class DobbyProvider(Provider):
             get_payment_gateway_instance,
             process_payment,
             throttle=RedisCheckThrottle(redis),
+            settings_dao=settings_dao,
         )
 
     @provide(scope=Scope.REQUEST)

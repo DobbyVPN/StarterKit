@@ -1,14 +1,15 @@
 from aiogram import F, Router
-from aiogram.types import CallbackQuery, WidgetQuery
+from aiogram.types import CallbackQuery, Message, WidgetQuery
 from aiogram_dialog import DialogManager
 from dishka import FromDishka
 from loguru import logger
 
 from src.application.common.dao import SubscriptionDao
 from src.application.dto import TelegramUserDto
+from src.telegram import service_info
 
 from .model import parse_query
-from .service import CALLBACK_TEXT_PURCHASE, PurchaseWidget
+from .service import CALLBACK_TERMS, CALLBACK_TEXT_PURCHASE, PurchaseWidget
 
 router = Router(name=__name__)
 
@@ -42,3 +43,13 @@ async def on_text_purchase(
 
     await callback.answer()
     await start_text_purchase(dialog_manager, user, subscription_dao)
+
+
+@router.callback_query(F.data == CALLBACK_TERMS)
+async def on_terms(callback: CallbackQuery) -> None:
+    message = callback.message
+    if not service_info.TERMS or not isinstance(message, Message) or message.chat.type != "private":
+        await callback.answer("Условия недоступны")
+        return
+    await callback.answer()
+    await message.answer(service_info.TERMS, parse_mode="HTML", disable_web_page_preview=True)

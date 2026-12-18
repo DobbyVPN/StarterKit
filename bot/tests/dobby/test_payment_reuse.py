@@ -1,3 +1,4 @@
+from unittest.mock import AsyncMock
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Optional
@@ -83,6 +84,7 @@ def make(gateway: FakeGateway, existing: Optional[TransactionDto]) -> CreatePaym
         get_payment_gateway_instance=SimpleNamespace(system=get_gateway),  # type: ignore[arg-type]
         translator_hub=SimpleNamespace(get_translator_by_locale=lambda locale: translator),  # type: ignore[arg-type]
         payment_watcher=Watcher(),
+        settings_dao=SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(access=SimpleNamespace(storefront=False)))),  # type: ignore[arg-type]
     )
 
 

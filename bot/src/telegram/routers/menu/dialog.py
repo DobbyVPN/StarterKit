@@ -36,6 +36,7 @@ from src.telegram.widgets.kbd import (
 )
 from src.telegram.window import Window
 
+from .storefront import catalogue_window, order_window
 from .getters import connect_getter, invite_getter, menu_getter
 from .handlers import (
     on_buy,
@@ -67,6 +68,7 @@ menu = Window(
     I18nFormat("msg-client-mode", when=F["client_mode"]),
     I18nFormat("msg-main-menu", when=~F["admin_view"]),
     I18nFormat("msg-admin-home", when=F["admin_view"]),
+    Const("\nПокупка подписки откроется чуть позже. Уже можно выбрать срок и посмотреть цены.", when=F["storefront"] & ~F["admin_view"] & (F["sub_state"] == "NONE")),
     # Client screen (also for an admin viewing as a client)
     Group(
         # No subscription
@@ -239,6 +241,7 @@ download_links = (
             text=I18nFormat("btn-connect.macos-intel"),
             id="dl_macos_intel",
             url=Format("{url_macos_intel}"),
+            when=F["url_macos_intel"] & (F["url_macos_intel"] != F["url_macos"]),
         ),
     ),
 )
@@ -475,6 +478,8 @@ terms = Window(
 
 router = Dialog(
     menu,
+    catalogue_window,
+    order_window,
     information,
     terms,
     connect,

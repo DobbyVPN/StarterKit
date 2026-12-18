@@ -38,6 +38,7 @@ class AccessSettingsDto(TrackableMixin):
     mode: AccessMode = AccessMode.PUBLIC
     registration_allowed: bool = True
     payments_allowed: bool = True
+    storefront: bool = False
 
     def can_register(self) -> bool:
         if self.mode == AccessMode.RESTRICTED:

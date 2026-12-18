@@ -93,6 +93,9 @@ async def on_get_trial(
     settings_dao: FromDishka[SettingsDao],
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    if (await settings_dao.get()).access.storefront:
+        await callback.answer("Пробный доступ появится чуть позже.", show_alert=True)
+        return
     plan = await get_available_trial.system(user)
 
     if not plan:
@@ -211,11 +214,16 @@ async def on_buy(
     widget: Button,
     dialog_manager: DialogManager,
     subscription_dao: FromDishka[SubscriptionDao],
+    settings_dao: FromDishka[SettingsDao],
     purchase_widget: FromDishka[PurchaseWidget],
     config: FromDishka[DobbyConfig],
 ) -> None:
     """ "Buy" and "Renew": the purchase widget, or the usual screens where it cannot be used."""
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    if (await settings_dao.get()).access.storefront:
+        dialog_manager.dialog_data.pop("preview_term", None)
+        await dialog_manager.switch_to(MainMenu.STOREFRONT)
+        return
     if config.purchase_widget:
         try:
             if await purchase_widget.send(user):

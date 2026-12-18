@@ -9,6 +9,7 @@ from src.application.common import EventPublisher, Interactor
 from src.application.common.dao import PromocodeDao, SubscriptionDao, UserDao
 from src.application.common.policy import Permission
 from src.application.common.remnawave import Remnawave
+from src.application.common.dao import SettingsDao
 from src.application.common.uow import UnitOfWork
 from src.application.dto import PlanSnapshotDto, PromocodeDto, SubscriptionDto, UserDto
 from src.application.dto.promocode import PromocodeActivationDto
@@ -17,6 +18,7 @@ from src.application.use_cases.promocode.queries.validate import (
     ValidatePromocode,
     ValidatePromocodeDto,
 )
+from src.core.exceptions import PromocodeNotAvailableError
 from src.core.enums import PromocodeRewardType, SubscriptionStatus
 from src.core.utils.converters import days_to_datetime
 from src.core.utils.time import datetime_now
@@ -41,6 +43,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
     def __init__(
         self,
         uow: UnitOfWork,
+        settings_dao: SettingsDao,
         promocode_dao: PromocodeDao,
         user_dao: UserDao,
         subscription_dao: SubscriptionDao,
@@ -49,6 +52,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         event_publisher: EventPublisher,
         retort: Retort,
     ) -> None:
+        self.settings_dao = settings_dao
         self.uow = uow
         self.promocode_dao = promocode_dao
         self.user_dao = user_dao
@@ -59,6 +63,8 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         self.retort = retort
 
     async def _execute(self, actor: UserDto, data: ActivatePromocodeDto) -> PromocodeDto:
+        if (await self.settings_dao.get()).access.storefront:
+            raise PromocodeNotAvailableError("Storefront is read-only")
         user = data.user
 
         promo = await self.validate_promocode(

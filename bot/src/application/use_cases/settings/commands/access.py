@@ -19,6 +19,8 @@ class ChangeAccessMode(Interactor[AccessMode, None]):
     async def _execute(self, actor: UserDto, new_mode: AccessMode) -> None:
         async with self.uow:
             settings = await self.settings_dao.get()
+            if settings.access.storefront:
+                return
             old_mode = settings.access.mode
             settings.access.mode = new_mode
             await self.settings_dao.update(settings)
@@ -45,6 +47,8 @@ class TogglePayments(Interactor[None, None]):
     async def _execute(self, actor: UserDto, data: None) -> None:
         async with self.uow:
             settings = await self.settings_dao.get()
+            if settings.access.storefront:
+                return
             new_state = not settings.access.payments_allowed
             settings.access.payments_allowed = new_state
             await self.settings_dao.update(settings)
@@ -77,6 +81,8 @@ class ToggleRegistration(Interactor[None, None]):
     async def _execute(self, actor: UserDto, data: None) -> None:
         async with self.uow:
             settings = await self.settings_dao.get()
+            if settings.access.storefront:
+                return
             new_state = not settings.access.registration_allowed
             settings.access.registration_allowed = new_state
             await self.settings_dao.update(settings)

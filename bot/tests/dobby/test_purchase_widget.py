@@ -6,13 +6,16 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Optional
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
+from aiogram.types import Message
 
 from src.core.utils.time import datetime_now
 from src.infrastructure.dobby.payment_check import NotYourPaymentError, UserCheckResult
 from src.telegram.purchase_widget import model, service
+from src.telegram.purchase_widget.router import on_terms
 from src.telegram.purchase_widget.model import (
     MAX_COMPRESSED_HTML_BYTES,
     MAX_DATA_BYTES,
@@ -235,7 +238,7 @@ def make_widget(  # noqa: C901
         return [gateway]
 
     async def settings_get() -> Any:
-        return SimpleNamespace(default_currency=SimpleNamespace(symbol="₽"))
+        return SimpleNamespace(default_currency=SimpleNamespace(symbol="₽"), access=SimpleNamespace(storefront=False))
 
     widget = PurchaseWidget(
         bot=SimpleNamespace(edit_message_widget_data=edit),  # type: ignore[arg-type]
@@ -367,3 +370,32 @@ async def test_renewal_offers_only_the_current_plan(monkeypatch: pytest.MonkeyPa
     choose = await _ask(widget, "choose")
     assert {o["k"].split(":")[0] for o in choose["o"]} == {"1"}
     assert "tr" not in choose
+
+
+@pytest.mark.parametrize("terms", ["", "<b>Оферта</b>"])
+async def test_widget_offer_button(monkeypatch: pytest.MonkeyPatch, terms: str) -> None:
+    widget, calls = make_widget(monkeypatch)
+    monkeypatch.setattr(service.service_info, "TERMS", terms)
+
+    async def send_widget(**kwargs: Any) -> Any:
+        rows = kwargs["reply_markup"].inline_keyboard
+        assert rows[0][0].callback_data == service.CALLBACK_TEXT_PURCHASE
+        assert len(rows) == 1 + bool(terms)
+        if terms:
+            assert rows[1][0].callback_data == service.CALLBACK_TERMS
+        return SimpleNamespace(chat=SimpleNamespace(id=USER.telegram_id), message_id=42)
+
+    monkeypatch.setattr(widget.bot, "send_widget", send_widget, raising=False)
+    assert await widget.send(USER)
+    assert not calls.payments
+
+
+async def test_widget_terms_keep_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service.service_info, "TERMS", "<b>Оферта</b>")
+    message = Mock(spec=Message, chat=SimpleNamespace(type="private"), answer=AsyncMock())
+    callback = SimpleNamespace(message=message, answer=AsyncMock())
+    await on_terms(callback)  # type: ignore[arg-type]
+    callback.answer.assert_awaited_once()
+    message.answer.assert_awaited_once_with(
+        "<b>Оферта</b>", parse_mode="HTML", disable_web_page_preview=True
+    )

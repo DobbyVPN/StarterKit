@@ -1,5 +1,6 @@
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
+from aiogram_dialog.widgets.text import Const
 from magic_filter import F
 
 from src.application.common.policy import Permission
@@ -19,11 +20,22 @@ from .handlers import (
     on_payments_toggle,
     on_registration_toggle,
     on_rules_input,
+    on_storefront_toggle,
 )
 
 access = Window(
     Banner(BannerName.DASHBOARD, screen="access"),
     I18nFormat("msg-access-main"),
+    Const("Витрина открыта для всех. Оплата и пробный доступ отключены.", when=F["storefront"]),
+    Const("Витрина откроет регистрацию для всех и отключит оплату и пробный доступ.",
+          when=F["owner"] & ~F["storefront"]),
+    Button(
+        text=Const("Витрина · включена", when=F["storefront"]) + Const("Витрина · выключена", when=~F["storefront"]),
+        style=enabled_style(F["storefront"]),
+        id="storefront",
+        on_click=on_storefront_toggle,
+        when=F["owner"],
+    ),
     Row(
         SwitchTo(
             text=I18nFormat("btn-access.conditions"),
@@ -44,6 +56,7 @@ access = Window(
             id="registration",
             on_click=on_registration_toggle,
         ),
+        when=~F["storefront"],
     ),
     Column(
         Select(
@@ -54,6 +67,7 @@ access = Window(
             type_factory=AccessMode,
             on_click=on_access_mode_select,
         ),
+        when=~F["storefront"],
     ),
     Row(
         Start(
