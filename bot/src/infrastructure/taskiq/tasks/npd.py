@@ -1,6 +1,7 @@
 """Optional Telegram side of NPD receipts. This process has no tax credentials."""
 
 import asyncio
+import os
 import time
 from contextlib import closing
 from datetime import datetime
@@ -35,6 +36,12 @@ async def process(db, session, transactions, users, gateways, bot, owner, paymen
         return await gateway.receipt_payment(key)
 
     await _collect_orders(db, session, transactions, since, payment, fetch)
+    if (os.getenv("NPD_BRIDGE") == "browser"
+            and os.getenv("NPD_BROWSER_RELEASE") == "confirmed"
+            and db.execute("SELECT 1 FROM jobs WHERE state='pending'").fetchone()):
+        from src.npd.browser_worker import browser_step
+        gateway = gateway or await gateways.system(PaymentGatewayType.YOOKASSA)
+        await browser_step(db, transactions, gateway)
     if payment:
         for _ in range(10):
             row = db.execute("SELECT state FROM jobs WHERE payment=?", (payment,)).fetchone()

@@ -1,0 +1,25 @@
+services:
+  verify:
+    image: starterkit-local-preview:28debcc
+    pull_policy: never
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    user: "10001:10001"
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:mode=1777,size=64m"]
+    depends_on:
+      npd-firefox: {condition: service_healthy}
+    env_file: [../bot/.env.test]
+    environment:
+      NPD_ALLOW_SUBMISSION: "no"
+      NPD_SHOP: "456"
+      NPD_BRIDGE: simulation
+      STARTERKIT_RECEIPTS: self-employed-b2c-yookassa
+    volumes:
+      - jobs:/jobs:ro
+      - ../bot/src:/opt/remnashop/src:ro
+      - ../bot/tests:/opt/remnashop/tests:ro
+      - ../bot/assets:/opt/remnashop/assets:ro
+      - ./verify.py:/opt/remnashop/verify.py:ro
+    entrypoint: ["python","-B","-u","/opt/remnashop/verify.py"]

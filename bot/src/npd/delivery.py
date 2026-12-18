@@ -10,9 +10,10 @@ from .cards import archive, deliver_card, receipt_button
 from .ledger import change, enabled, record, refund, verify
 
 WARNINGS = {
+    "held": "Заказ остановлен из-за паузы автовыдачи. Сверьте платёж и оформите чек вручную.",
     "invalid": "Данные платежа не совпали. Проверьте сумму, магазин и время.",
     "auth": "Нет доступа к налоговому кабинету. Чек не отправлялся в ФНС.",
-    "unknown": "Ответ ФНС не подтверждён. Сначала сверьте чек в «Моём налоге».",
+    "unknown": "Результат неизвестен. Автоповтора не будет. Сначала сверьте чек в «Моём налоге».",
     "stale": "Превышено время ожидания. Проверьте чек вручную.",
     "refund": "Возврат. Сверьте сумму и скорректируйте чек вручную.",
     "delivery": "Чек сформирован. Не удалось передать его покупателю.",
@@ -104,18 +105,26 @@ async def flush(db, transactions, users, bot, owner):
         )
     for row in db.execute("SELECT * FROM jobs WHERE state='ready' AND due<=?", (now,)).fetchall():
         await deliver(db, row, transactions, users, bot)
-    if not owner or owner <= 0:
+    await notify_owner(db, bot, owner)
+
+
+async def notify_owner(db, bot, owner):
+    now = time.time()
+    if type(owner) is not int or owner <= 0:
         return
     for row in db.execute(
-        "SELECT * FROM jobs WHERE notified=0 AND state NOT IN ('sent','sandbox','resolved')"
+        """SELECT * FROM jobs WHERE notified BETWEEN ? AND 0 AND state NOT IN
+           ('sent','sandbox','resolved')""", (-int(now),)
     ).fetchall():
         state, key = row["state"], row["payment"]
         if state not in WARNINGS or (state == "pending" and row["changed"] > now - 60):
             continue
+        # Lease recovers after a crash between claiming and sending the alert.
+        lease = -int(now + 180)
         with db:
             if not db.execute(
-                "UPDATE jobs SET notified=1 WHERE payment=? AND state=? AND notified=0",
-                (key, state),
+                "UPDATE jobs SET notified=? WHERE payment=? AND state=? AND notified=?",
+                (lease, key, state, row["notified"]),
             ).rowcount:
                 continue
         try:
@@ -123,8 +132,13 @@ async def flush(db, transactions, users, bot, owner):
                 chat_id=owner,
                 parse_mode=None,
                 protect_content=True,
-                text=f"Админка · Чеки НПД\n{WARNINGS[state]}\nПлатёж {key}",
+                text=(f"Чеки и налоги · Заказ {UUID(key).hex[-8:].upper()}\n"
+                      f"{WARNINGS[state]}\nАдминка → Чеки и налоги → Требуют внимания"),
             )
         except Exception:
-            with db:
-                db.execute("UPDATE jobs SET notified=0 WHERE payment=? AND state=?", (key, state))
+            result = 0
+        else:
+            result = 1
+        with db:
+            db.execute("UPDATE jobs SET notified=? WHERE payment=? AND state=? AND notified=?",
+                       (result, key, state, lease))

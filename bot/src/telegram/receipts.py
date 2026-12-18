@@ -28,6 +28,7 @@ from src.telegram.window import Window
 MSK = timezone(timedelta(hours=3))
 MONTHS = "Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь".split()
 LABELS = {
+    "held": "На ручной сверке",
     "pending": "В очереди",
     "issuing": "Формируется",
     "ready": "К отправке",
@@ -170,7 +171,23 @@ def admin_view(db, state):
     view = state.get("view", "main")
     if view == "main":
         state["month"] = selected
-        return overview(rows, selected, now, first)
+        text, keys = overview(rows, selected, now, first)
+        paused, revision, _ = ledger.control(db)
+        if paused:
+            status = "Автовыдача остановлена"
+            keys.append([button("Возобновить автовыдачу", "refresh", f"resume{revision}")])
+        else:
+            status = "Аварийная пауза выключена"
+            keys.append([button("Остановить автовыдачу", "warn", "pause", style="danger")])
+        return f"<b>{status}</b>\n\n{text}", keys
+    if view == "confirm":
+        return (
+            "<b>Возобновить автовыдачу?</b>\n\nТолько для новых оплат. "
+            "Остановленные заказы останутся на ручной сверке. "
+            "Разрешение на реальную выдачу эта кнопка не меняет.",
+            [[button("Да, возобновить", "status_check", f"confirm{state['revision']}", style="success")],
+             [button("Оставить на паузе", "back", "main")]],
+        )
     back = [[button("Назад", "back", "main")]]
     if view == "tax":
         return (
@@ -188,7 +205,7 @@ def admin_view(db, state):
         text = f"<b>{LABELS[status]}</b>\n\n{stamp(r):%d.%m.%Y · %H:%M}\n"
         if r["amount"]:
             text += f"Подписка на {r['days']} дн. · <b>{currency(r['amount'])}</b>\n"
-        text += f"Заказ · {UUID(r['payment']).hex[:8].upper()}"
+        text += f"Заказ · {UUID(r['payment']).hex[-8:].upper()}"
         keys = []
         if status == "delivery":
             text += "\n\nДоход зарегистрирован. Повторится только отправка чека покупателю."
@@ -282,6 +299,33 @@ class Actions(Keyboard):
             state["page"] = int(data[1:])
         elif not owner:
             return True
+        elif data == "pause" or re.fullmatch(r"(?:resume|confirm)[0-9]{1,18}", data):
+            if callback.from_user.id != manager.middleware_data[CONFIG_KEY].bot.owner_id:
+                return True
+            try:
+                with closing(ledger.connect()) as db:
+                    if data == "pause":
+                        ledger.set_pause(db, True)
+                        message = ("Автовыдача остановлена. Уже начатый запрос может завершиться. "
+                                   "Оплаты продолжаются.")
+                    elif data.startswith("resume"):
+                        paused, revision, _ = ledger.control(db)
+                        if paused and data == f"resume{revision}":
+                            state.update(view="confirm", revision=revision)
+                            return True
+                        message = "Кнопка устарела"
+                    elif (state.get("view") == "confirm"
+                          and data == f"confirm{state.get('revision')}"
+                          and ledger.set_pause(db, False, state["revision"])):
+                        message = "Пауза снята только для новых оплат"
+                    else:
+                        message = "Подтверждение устарело"
+            except sqlite3.Error:
+                await callback.answer("Не удалось изменить режим. Проверьте журнал.", show_alert=True)
+                return True
+            state.pop("revision", None)
+            state.update(view="main", page=0)
+            await callback.answer(message, show_alert=True)
         elif data in ("main", "history", "issues", "tax"):
             state.update(view=data, page=0)
         elif data in ("prev", "next"):
@@ -326,6 +370,14 @@ router = Dialog(window(Receipts.ADMIN, "receipts"), window(Receipts.MINE, "subsc
 class Waiting(Keyboard):
     async def _render_keyboard(self, data, manager):
         if not data.get("receipt_id") or not allowed(manager, False):
+            return []
+        try:
+            with closing(ledger.connect()) as db:
+                row = db.execute("SELECT state FROM jobs WHERE payment=?",
+                                 (str(UUID(str(data["receipt_id"]))),)).fetchone()
+                if (row and row[0] == "held") or (not row and ledger.control(db)[0]):
+                    return []
+        except (sqlite3.Error, ValueError):
             return []
         return [
             [

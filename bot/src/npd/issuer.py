@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from . import session as auth
-from .ledger import change, connect, enabled, money, receipt_url
+from .ledger import change, claim_issue, connect, control, enabled, finish_issue, money, receipt_url
 
 SERVICE_NAME = "Услуга по оптимизации сетевого подключения"
 MSK = timezone(timedelta(hours=3))
@@ -80,7 +80,10 @@ class Cabinet:
             raise
 
 
-async def issue_one(db, cabinet):
+async def issue_one(db, cabinet, *, recheck=None):
+    paused, revision, _ = control(db)
+    if paused:
+        return False
     job = db.execute("SELECT * FROM jobs WHERE state='pending' ORDER BY changed LIMIT 1").fetchone()
     if not job:
         return False
@@ -93,20 +96,30 @@ async def issue_one(db, cabinet):
     except Exception:
         change(db, key, "pending", "auth")
         return True
+    if recheck is not None:
+        try:
+            state = await recheck(job)
+        except Exception:
+            state = "check"
+        if state != "pending":
+            change(db, key, "pending", state if state in ("refund", "invalid") else "check")
+            return True
+        if time.time() - job["changed"] > 300:
+            change(db, key, "pending", "stale")
+            return True
     # Commit BEFORE the fiscal POST. Even process death must never cause a second POST.
-    if not change(db, key, "pending", "issuing"):
+    if not claim_issue(db, key, revision):
         return True
     try:
         link = await cabinet.issue(job)
+        finish_issue(db, key, link)
     except Exception:
         change(db, key, "issuing", "unknown")
-    else:
-        change(db, key, "issuing", "ready", receipt=link)
     return True
 
 
 async def run():
-    if not enabled() or os.getenv("NPD_ALLOW_SUBMISSION") != "yes":
+    if os.getenv("NPD_BRIDGE","off") != "off" or not enabled() or os.getenv("NPD_ALLOW_SUBMISSION") != "yes":
         raise SystemExit("Fiscal submissions disabled")
     with auth.exclusive(auth.SESSION), closing(connect()) as db:
         async with auth.client() as client:

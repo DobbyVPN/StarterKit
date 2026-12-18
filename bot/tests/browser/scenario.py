@@ -18,9 +18,8 @@ from aiogram_dialog.api.entities.events import EVENT_CONTEXT_KEY
 from src.core.constants import CONFIG_KEY, CONTAINER_KEY, USER_KEY
 from src.core.enums import Currency, PaymentGatewayType, Role, TransactionStatus
 from src.npd import cards, ledger
-from src.npd.browser_preview import PreviewCabinet
+from src.npd.browser_worker import browser_step
 from src.npd.delivery import collect, flush
-from src.npd.issuer import issue_one
 from src.telegram.states import Receipts
 from tests.dobby.test_receipt_ui import bind
 
@@ -77,11 +76,17 @@ async def scenario(mode, amount, root):
             raise TimeoutError
         return result
 
-    cabinet = PreviewCabinet(exchange, session_active=mode != "expired")
+    gateway = Obj(data=Obj(settings=Obj(shop_id="123")), receipt_payment=fetch)
+
+    async def step(connection):
+        return await browser_step(
+            connection, transactions, gateway, exchange, session_active=mode != "expired"
+        )
+
     with closing(ledger.connect()) as db, closing(ledger.connect()) as other:
         await asyncio.gather(collect(db, tx, fetch), collect(other, tx, fetch))
         await bind(Obj(key=key, chat=chat, manager=manager, bot=bot))
-        await asyncio.gather(issue_one(db, cabinet), issue_one(other, cabinet))
+        await asyncio.gather(step(db), step(other))
         if mode == "retry":
             bot.edit_message_reply_markup.side_effect = [TimeoutError(), None]
             await flush(db, transactions, users, bot, 999)
@@ -90,7 +95,7 @@ async def scenario(mode, amount, root):
                 db.execute("UPDATE jobs SET due=0")
     with closing(ledger.connect()) as db:
         await collect(db, tx, fetch)
-        assert not await issue_one(db, cabinet)
+        assert not await step(db)
         for _ in range(2):
             await flush(db, transactions, users, bot, 999)
         rows = db.execute("SELECT * FROM jobs").fetchall()

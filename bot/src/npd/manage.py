@@ -42,7 +42,7 @@ def main():
                 ok = db.execute(
                     """UPDATE jobs SET state='resolved', receipt=NULL
                     WHERE payment=? AND state IN
-                    ('unknown','check','auth','invalid','refund','delivery','stale')""",
+                    ('held','unknown','check','auth','invalid','refund','delivery','stale')""",
                     (key,),
                 ).rowcount
         if not ok:

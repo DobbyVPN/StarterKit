@@ -196,3 +196,103 @@ async def test_background_payment_redirect(case):
     c.bot.send_message.assert_not_awaited()
     event.chat = FakeChat(id=-1001, type="")
     assert not ui.allowed(c.manager, False)
+
+
+async def test_emergency_owner_only_and_stale_resume(case, monkeypatch):
+    c = case
+    action = ui.Actions("rc")
+    callback = Obj(answer=AsyncMock(), from_user=Obj(id=1001))
+    async def click(data):
+        await action._process_item_callback(callback, data, None, c.manager)
+
+    page = await ui.receipt_data(c.manager)
+    assert page["rows"][-1][0].callback_data == "rc:pause"
+    assert page["rows"][-1][0].style == "danger"
+    callback.from_user.id = 2222
+    await click("pause")
+    callback.from_user.id = 1001
+    c.user.role = Role.ADMIN
+    await click("pause")
+    c.user.role = Role.OWNER
+    monkeypatch.setenv("STARTERKIT_RECEIPTS", "off")
+    await click("pause")
+    monkeypatch.setenv("STARTERKIT_RECEIPTS", ledger.MODE)
+    assert ledger.control(c.db)[:2] == (0, 0)
+    await click("pause")
+    await click("pause")
+    assert ledger.control(c.db)[:2] == (1, 1)
+    assert "остановлена" in (await ui.receipt_data(c.manager))["body"]
+    await click("confirm1")
+    assert ledger.control(c.db)[0]
+    await click("resume1")
+    assert "только для новых" in (await ui.receipt_data(c.manager))["body"].lower()
+    await click("confirm1")
+    assert ledger.control(c.db)[:2] == (0, 2)
+    await click("pause")
+    await click("resume1")
+    await click("confirm1")
+    assert ledger.control(c.db)[:2] == (1, 3)
+
+
+@pytest.mark.parametrize("status", ["unknown", "refund", "check", "auth", "invalid", "held"])
+async def test_owner_alert_is_private_once_per_state(case, status):
+    c = case
+    ledger.change(c.db, c.key, "ready", status)
+    for owner in (-20, 0, None, True, 999, 999):
+        await flush(c.db, c.transactions, c.users, c.bot, owner)
+    c.bot.send_message.assert_awaited_once()
+    kw = c.bot.send_message.call_args.kwargs
+    assert kw["chat_id"] == 999 and kw["protect_content"]
+    assert c.key[-8:].upper() in kw["text"] and c.key not in kw["text"]
+    assert c.link not in kw["text"] and "Требуют внимания" in kw["text"]
+
+
+async def test_interrupted_alert_and_issuer_recovery(case):
+    c = case
+    ledger.change(c.db, c.key, "ready", "issuing")
+    with c.db:
+        c.db.execute("UPDATE jobs SET changed=0")
+    c.bot.send_message.side_effect = [TimeoutError(), None]
+    await flush(c.db, c.transactions, c.users, c.bot, 999)
+    assert tuple(c.db.execute("SELECT state,notified FROM jobs").fetchone()) == ("unknown", 0)
+    with c.db:
+        c.db.execute("UPDATE jobs SET notified=-1")
+    for _ in range(2):
+        await flush(c.db, c.transactions, c.users, c.bot, 999)
+    assert c.bot.send_message.await_count == 2
+    assert c.db.execute("SELECT notified FROM jobs").fetchone()[0] == 1
+
+
+async def test_two_workers_and_active_alert_lease(case):
+    import asyncio
+    from src.npd.delivery import notify_owner
+
+    c = case
+    ledger.change(c.db, c.key, "ready", "unknown")
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def delayed(**kwargs):
+        started.set()
+        await release.wait()
+
+    c.bot.send_message.side_effect = delayed
+    task = asyncio.create_task(notify_owner(c.db, c.bot, 999))
+    await asyncio.wait_for(started.wait(), 2)
+    try:
+        with closing(ledger.connect()) as other:
+            await notify_owner(other, c.bot, 999)
+    finally:
+        release.set()
+        await task
+    c.bot.send_message.assert_awaited_once()
+
+
+async def test_stop_hides_pending_marker_and_preserves_delivery(case):
+    c = case
+    ledger.set_pause(c.db, True)
+    new = str(uuid4())
+    ledger.record(c.db, new, "pending")
+    assert not await ui.Waiting("npdwait").render_keyboard({"receipt_id": new}, c.manager)
+    await flush(c.db, c.transactions, c.users, c.bot, 999)
+    assert c.db.execute("SELECT state FROM jobs WHERE payment=?", (c.key,)).fetchone()[0] == "sent"
+    assert c.db.execute("SELECT state FROM jobs WHERE payment=?", (new,)).fetchone()[0] == "held"

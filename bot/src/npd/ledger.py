@@ -1,5 +1,6 @@
 """One private local volume per shop. Never create a replacement ledger implicitly."""
 
+import hashlib
 import os
 import re
 import sqlite3
@@ -43,7 +44,65 @@ def connect(root: Path | None = None) -> sqlite3.Connection:
     )
     db.execute("""CREATE TABLE IF NOT EXISTS cards(chat INTEGER PRIMARY KEY,
                 payment TEXT,payload BLOB,expiry REAL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS receipt_bindings(
+                digest BLOB PRIMARY KEY, payment TEXT NOT NULL UNIQUE)""")
+    ensure_control(db)
     return db
+
+
+def ensure_control(db):
+    # Migrate old ledgers once. A missing row after migration must never clear a stop.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='issue_control'").fetchone():
+        return
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='issue_control'").fetchone():
+            db.execute("""CREATE TABLE issue_control(
+                id INTEGER PRIMARY KEY CHECK(id=1), paused INTEGER NOT NULL CHECK(paused IN (0,1)),
+                revision INTEGER NOT NULL, cutoff REAL NOT NULL)""")
+            db.execute("INSERT INTO issue_control VALUES(1,0,0,0)")
+
+
+def control(db):
+    row = db.execute("SELECT paused,revision,cutoff FROM issue_control WHERE id=1").fetchone()
+    if not row:
+        raise sqlite3.DatabaseError("Receipt control unavailable")
+    return tuple(row)
+
+
+def set_pause(db, paused, revision=None):
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        current, version, _ = control(db)
+        if current == paused or (not paused and revision != version):
+            return False
+        now = time.time()
+        db.execute("UPDATE issue_control SET paused=?,revision=revision+1,cutoff=? WHERE id=1",
+                   (int(paused), now))
+        # Never drain the stopped queue automatically, even after a rapid resume.
+        db.execute("UPDATE jobs SET state='held',changed=?,notified=0 WHERE state='pending'", (now,))
+        return True
+
+
+def claim_issue(db, key, revision):
+    with db:
+        return bool(db.execute("""UPDATE jobs SET state='issuing',changed=?,notified=0
+            WHERE payment=? AND state='pending' AND EXISTS
+            (SELECT 1 FROM issue_control WHERE id=1 AND paused=0 AND revision=?)""",
+            (time.time(), key, revision)).rowcount)
+
+
+def finish_issue(db, key, link):
+    """Keep the one-to-one binding even after delivery removes the plain URL."""
+    digest = hashlib.sha256(link.encode()).digest()
+    with db:
+        if not db.execute(
+            "UPDATE jobs SET state='ready',receipt=?,changed=?,notified=0 "
+            "WHERE payment=? AND state='issuing'", (link, time.time(), key)
+        ).rowcount:
+            return
+        # A conflicting insert rolls back the transition to ready as well.
+        db.execute("INSERT INTO receipt_bindings VALUES (?,?)", (digest, key))
 
 
 def change(db, key, old, new, **values):
@@ -62,6 +121,11 @@ def change(db, key, old, new, **values):
 
 def record(db, key, state, amount=None, days=None, paid=None):
     with db:
+        if state == "pending":
+            db.execute("BEGIN IMMEDIATE")
+            paused, _, cutoff = control(db)
+            if paused or (cutoff and (not paid or datetime.fromisoformat(paid).timestamp() <= cutoff)):
+                state = "held"
         db.execute(
             """INSERT OR IGNORE INTO jobs(payment,state,amount,days,paid,changed)
             VALUES(?,?,?,?,?,?)""",
@@ -75,7 +139,7 @@ def money(raw):
     return Decimal(raw)
 
 
-def verify(db, tx, data):
+def inspect_payment(db, tx, data):
     """Use only the authenticated GET response, never a webhook amount or Telegram input."""
     key = str(UUID(str(tx.payment_id)))
     shop, since = db.execute("SELECT shop,since FROM config").fetchone()
@@ -83,8 +147,7 @@ def verify(db, tx, data):
         if data["id"] != key or str(data["recipient"]["account_id"]) != shop:
             raise ValueError
         if data["test"] is True:
-            record(db, key, "sandbox")
-            return
+            return "sandbox", None
         if data["test"] is not False or data["paid"] is not True or data["status"] != "succeeded":
             raise ValueError
         amount = money(data["amount"]["value"])
@@ -98,12 +161,22 @@ def verify(db, tx, data):
             raise ValueError
         refunded = money(data.get("refunded_amount", {"value": "0"})["value"])
     except (KeyError, TypeError, AttributeError, ValueError):
-        record(db, key, "invalid")
-        return
+        return "invalid", None
     if refunded:
+        return "refund", None
+    return "pending", (amount, days, paid)
+
+
+def verify(db, tx, data):
+    key = str(UUID(str(tx.payment_id)))
+    state, details = inspect_payment(db, tx, data)
+    if state == "refund":
         refund(db, key)
-        return
-    record(db, key, "pending", str(amount), days, paid.isoformat())
+    elif details:
+        amount, days, paid = details
+        record(db, key, state, str(amount), days, paid.isoformat())
+    else:
+        record(db, key, state)
 
 
 def refund(db, key):
