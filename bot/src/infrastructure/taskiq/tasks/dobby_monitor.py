@@ -3,6 +3,7 @@
 import os
 import time
 from dataclasses import dataclass
+from typing import TypedDict
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
@@ -14,6 +15,10 @@ from src.core.config import AppConfig
 from src.infrastructure.taskiq.broker import broker
 from src.monitoring.observer import Plan, tick
 from src.monitoring.route import ROOT, approval_key, authorized, configured, matches_target
+
+
+class _ThreadOptions(TypedDict, total=False):
+    message_thread_id: int
 
 
 @dataclass
@@ -40,9 +45,12 @@ class Topic:
                 if "message is not modified" not in exc.message:
                     raise
             return mid
+        thread: _ThreadOptions = {}
+        if topic is not None:
+            thread["message_thread_id"] = topic
         msg = await bot.send_message(
             chat_id=chat,
-            **({"message_thread_id": topic} if topic is not None else {}),
+            **thread,
             text=body,
             parse_mode=None,
             protect_content=True,
