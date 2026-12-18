@@ -6,6 +6,7 @@ from src.application.use_cases.gateways.commands.payment import ProcessPayment, 
 from src.application.use_cases.misc.commands.maintenance import CancelOldTransactions
 from src.core.enums import PaymentGatewayType, TransactionStatus
 from src.infrastructure.taskiq.broker import broker
+from src.infrastructure.taskiq.schedules import PERIODIC
 
 
 @broker.task()
@@ -25,7 +26,7 @@ async def handle_payment_transaction_task(
     )
 
 
-@broker.task(schedule=[{"cron": "*/30 * * * *"}])
+@broker.task(**PERIODIC["payments:cancel_old_transactions_task"])
 @inject(patch_module=True)
 async def cancel_old_transactions_task(
     cancel_old_transactions: FromDishka[CancelOldTransactions],

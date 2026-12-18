@@ -2,9 +2,10 @@ from dishka.integrations.taskiq import FromDishka, inject
 
 from src.application.use_cases.blacklist.commands.sources import SyncBlacklistSources
 from src.infrastructure.taskiq.broker import broker
+from src.infrastructure.taskiq.schedules import PERIODIC
 
 
-@broker.task(schedule=[{"cron": "0 */6 * * *"}])
+@broker.task(**PERIODIC["blacklist:auto_blacklist_sync_task"])
 @inject(patch_module=True)
 async def auto_blacklist_sync_task(
     sync_blacklist_sources: FromDishka[SyncBlacklistSources],

@@ -12,3 +12,6 @@ services:
       - ./data/monitor/route.json:/monitor/route.json:ro
       - ./data/monitor/inbox:/monitor/inbox:ro
       - ./data/monitor/state:/monitor/state
+  remnashop-taskiq-scheduler:
+    environment:
+      DOBBY_MONITOR_ENABLED: "1"

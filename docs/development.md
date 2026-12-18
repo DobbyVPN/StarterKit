@@ -65,3 +65,26 @@ curl -X POST http://127.0.0.1:5055/api/v1/payments/yookassa \
   -H 'Content-Type: application/json' \
   -d '{"type":"notification","event":"payment.succeeded","object":{"id":"<payment id>"}}'
 ```
+
+## Memory profile
+
+The scheduler publishes jobs by name from `bot/src/infrastructure/taskiq/schedules.py`.
+Keep the cron expression and retry flags in that registry and reference the same entry
+from the worker decorator. Only the worker should use Taskiq filesystem discovery.
+Keep the receipt feature flag consistent across all three services. Deploy the image
+and Compose command together. An old scheduler image without discovery could miss jobs.
+
+Both bot Dockerfiles adapt the pinned aiogram 3.34.0 package inside the build stage.
+The adapter supplies forward references and eagerly prepares incoming updates and
+aiogram-dialog base classes. Remaining models build on first use, so a new feature
+can increase memory after startup. Python environments outside Docker are unchanged.
+If the upstream file digest changes, inspect the new registration code before updating
+the adapter. To keep upstream behavior, rebuild with `--build-arg LAZY_TELEGRAM=0`.
+The scheduler optimization works independently.
+
+Run the test Compose suite after dependency changes. The small runtime tests verify
+model resolution, both receipt modes, job names, dispatch and stream decoding.
+For memory comparisons use fresh processes with identical settings, warm message and
+callback validation, then read Pss in /proc/self/smaps_rollup. Keep process memory,
+container memory, host MemAvailable and swap separate. Measure real traffic before
+lowering container limits.

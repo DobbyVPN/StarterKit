@@ -73,7 +73,7 @@ services:
     <<: [*build, *common]
     container_name: starterkit-scheduler
     hostname: remnashop-taskiq-scheduler
-    command: taskiq scheduler src.infrastructure.taskiq.scheduler:scheduler --tasks-pattern src/infrastructure/taskiq/tasks/*.py -fsd
+    command: taskiq scheduler src.infrastructure.taskiq.scheduler:scheduler
     depends_on:
       remnashop-redis: { condition: service_healthy }
 

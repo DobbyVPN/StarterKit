@@ -13,6 +13,7 @@ from redis.asyncio import Redis
 
 from src.core.config import AppConfig
 from src.infrastructure.taskiq.broker import broker
+from src.infrastructure.taskiq.schedules import MONITOR_LABELS
 from src.monitoring.observer import Plan, tick
 from src.monitoring.route import ROOT, approval_key, authorized, configured, matches_target
 
@@ -60,7 +61,7 @@ class Topic:
         return msg.message_id
 
 
-@broker.task(schedule=[{"cron": "* * * * *"}], retry_on_error=False)
+@broker.task(**MONITOR_LABELS)
 @inject(patch_module=True)
 async def monitor_task(
     bot: FromDishka[Bot], config: FromDishka[AppConfig], redis: FromDishka[Redis]
