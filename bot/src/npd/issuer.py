@@ -10,6 +10,7 @@ from uuid import UUID
 from . import session as auth
 from .ledger import change, connect, enabled, money, receipt_url
 
+SERVICE_NAME = "Услуга по оптимизации сетевого подключения"
 MSK = timezone(timedelta(hours=3))
 
 
@@ -60,7 +61,7 @@ class Cabinet:
             "client": {"incomeType": "FROM_INDIVIDUAL"},
             "services": [
                 {
-                    "name": "Услуга по оптимизации сетевого подключения",
+                    "name": SERVICE_NAME,
                     "quantity": 1,
                     "amount": str(amount),
                 }
