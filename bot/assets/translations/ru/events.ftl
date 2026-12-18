@@ -87,46 +87,32 @@ event-error =
 
 event-bot =
     .startup =
-    #BotStartupEvent
+    <b>◆ АДМИНКА   ·   [[service]]</b>
 
-    <b>🔅 Событие: Бот запущен!</b>
-
-    { frg-build-info }
-
-    <b>🔓 Доступность</b>:
-    <blockquote>
-    • <b>Режим</b>: { access-mode }
-    • <b>Платежи</b>: { $payments_allowed ->
+    <b>Бот запущен</b>
+    Доступ · { access-mode }
+    Платежи · { $payments_allowed ->
     [0] запрещены
     *[1] разрешены
     }
-    • <b>Регистрация</b>: { $registration_allowed ->
+    Регистрация · { $registration_allowed ->
     [0] запрещена
     *[1] разрешена
     }
-    </blockquote>
 
     .inline-mode-disabled =
-    #BotInlineModeDisabledEvent
+    <b>◆ АДМИНКА   ·   [[service]]</b>
 
-    <b>⚠️ Событие: Inline-режим отключен в BotFather!</b>
+    <b>Inline-режим выключен</b>
+    Приглашения через имя бота в других чатах недоступны. Личный чат работает.
 
-    <blockquote>
-    Бот не настроен для работы в inline-режиме. Некоторые функции бота могут работать некорректно.
-
-    Включите Inline Mode в BotFather: <b>@BotFather → /mybots → Bot Settings → Inline Mode → Enable</b>
-    </blockquote>
+    <blockquote expandable>Для включения откройте @BotFather → /mybots → Bot Settings → Inline Mode → Enable.</blockquote>
 
     .shutdown =
-    #BotShutdownEvent
+    <b>◆ АДМИНКА   ·   [[service]]</b>
 
-    <b>🔅 Событие: Бот остановлен!</b>
-
-    { frg-build-info }
-
-    <blockquote>
-    • <b>Аптайм</b>: { $uptime }
-    </blockquote>
+    <b>Бот остановлен</b>
+    Время работы · { $uptime }
 
     .update =
     #BotUpdateEvent

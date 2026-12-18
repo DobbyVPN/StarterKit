@@ -49,11 +49,9 @@ class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
         "https://github.com/DobbyVPN/DobbyVPN/releases/latest/download/dobbyVPN-windows-amd64.msi"
     )
     download_url_macos: str = (
-        "https://github.com/DobbyVPN/DobbyVPN/releases/latest/download/dobbyVPN-macos-aarch64.pkg"
+        "https://github.com/DobbyVPN/DobbyVPN/releases/latest/download/dobbyVPN-macos-universal.pkg"
     )
-    download_url_macos_intel: str = (
-        "https://github.com/DobbyVPN/DobbyVPN/releases/latest/download/dobbyVPN-macos-amd64.pkg"
-    )
+    download_url_macos_intel: str = ""  # Optional separate installer for custom builds.
     # The Android file name carries the version, so by default the bot looks the current
     # file up in the latest release of this repository. Set a URL to use it instead.
     download_url_android: str = ""
@@ -62,7 +60,7 @@ class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
     # The owner's time zone: where "today" and "this month" start in the admin summary.
     timezone: str = "Europe/Moscow"
     # Choosing and paying in one message widget (Bot API 10.4). Off: the usual screens only.
-    purchase_widget: bool = True
+    purchase_widget: bool = False
 
     # Optional video or page showing how to connect; adds a button to "Connect DobbyVPN".
     connect_guide_url: str = ""

@@ -57,6 +57,7 @@ async def menu_getter(
         data: dict[str, Any] = {
             # user
             "telegram_id": user.telegram_id,
+            "storefront": settings.access.storefront,
             "email": user.email,
             "name": user.name,
             "personal_discount": personal_discount,
@@ -80,6 +81,7 @@ async def menu_getter(
             "trial_available": False,
             "trial_is_free": True,
             "trial_price": "",
+            "free_trial_days": 0,
             "has_device_limit": False,
             "is_trial": False,
             # subscription-related (nullable)
@@ -99,7 +101,7 @@ async def menu_getter(
 
         if not menu_data.current_subscription:
             logger.debug(f"{user.log} has no active subscription")
-            trial_plan = menu_data.available_trial
+            trial_plan = None if settings.access.storefront else menu_data.available_trial
             trial_is_free = True
             trial_price_str = ""
             if trial_plan and menu_data.is_trial_available:
@@ -109,7 +111,9 @@ async def menu_getter(
                 trial_price_str = (
                     f"{raw_price.normalize():f} {currency.symbol}" if not trial_is_free else ""
                 )
-            data["trial_available"] = menu_data.is_trial_available and menu_data.available_trial
+                if trial_is_free:
+                    data["free_trial_days"] = trial_plan.durations[0].days
+            data["trial_available"] = bool(menu_data.is_trial_available and trial_plan)
             data["trial_is_free"] = trial_is_free
             data["trial_price"] = trial_price_str
             return data
@@ -148,6 +152,7 @@ async def admin_screen_data(
         "is_admin": is_admin,
         "client_mode": client_mode,
         "admin_view": is_admin and not client_mode,
+        "owner_view": user.is_owner and not client_mode,
         # Always present: hidden texts are still formatted, so their values must exist.
         "active_subscriptions": 0,
         "revenue_today": "",
@@ -193,6 +198,7 @@ def subscription_screen_data(
         "is_unlimited": subscription.is_unlimited,
         "expire_date": subscription.expire_at.strftime("%d.%m.%Y"),
         "days_left": days_left,
+        "term_days": subscription.plan_snapshot.duration,
         # A trial cannot be renewed: "Renew" buys a plan instead.
         "purchase_type": PurchaseType.NEW if subscription.is_trial else PurchaseType.RENEW,
         "sub_key": subscription.url,
@@ -363,6 +369,10 @@ async def connect_getter(
         "url_ios": dobby_config.download_url_ios,
         "url_android": await android_link.get(),
         "url_windows": dobby_config.download_url_windows,
+        "split_mac": bool(
+            dobby_config.download_url_macos_intel
+            and dobby_config.download_url_macos_intel != dobby_config.download_url_macos
+        ),
         "url_macos": dobby_config.download_url_macos,
         "url_macos_intel": dobby_config.download_url_macos_intel,
         "guide_url": dobby_config.connect_guide_url,

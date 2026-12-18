@@ -10,6 +10,7 @@ from src.telegram.keyboards import main_menu_button
 from src.telegram.states import DashboardRemnashop, RemnashopAdvertising
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, CopyText, ListGroup, Row, Start, SwitchTo
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import code_getter, configurator_getter, links_getter, name_getter, stats_getter
 from .handlers import (
@@ -24,7 +25,7 @@ from .handlers import (
 )
 
 links = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "advertising"),
     I18nFormat("msg-ad-links-main"),
     Row(
         Button(
@@ -36,6 +37,7 @@ links = Window(
     ListGroup(
         Row(
             Button(
+                style=enabled_style(F["item"]["is_active"]),
                 text=I18nFormat(
                     "btn-ad-links.title",
                     name=F["item"]["name"],
@@ -64,7 +66,7 @@ links = Window(
 )
 
 configurator = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "advertising"),
     I18nFormat("msg-ad-link-configurator"),
     Row(
         SwitchTo(
@@ -76,6 +78,7 @@ configurator = Window(
     ),
     Row(
         Button(
+            style=enabled_style(F["is_active"]),
             text=I18nFormat("btn-ad-links.active-toggle", is_active=F["is_active"]),
             id="active_toggle",
             on_click=on_active_toggle,
@@ -138,7 +141,7 @@ configurator = Window(
 )
 
 name = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "advertising"),
     I18nFormat("msg-ad-link-name"),
     Row(
         SwitchTo(
@@ -154,7 +157,7 @@ name = Window(
 )
 
 code = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "advertising"),
     I18nFormat("msg-ad-link-code"),
     Row(
         Button(
@@ -177,7 +180,7 @@ code = Window(
 )
 
 stats = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "advertising"),
     I18nFormat(
         "msg-ad-link-stats",
         name=F["name"],

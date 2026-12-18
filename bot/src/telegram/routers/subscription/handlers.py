@@ -30,6 +30,7 @@ from src.core.constants import PAYMENT_PREFIX, USER_KEY
 from src.core.enums import PaymentGatewayType, PurchaseType, TransactionStatus
 from src.infrastructure.dobby.admin import ClientViewStore, live_payment_blocked
 from src.telegram.states import Subscription
+from src.telegram.tariff import RUB_EDITOR, current_offer
 
 # Start data key: open the dialog straight on choosing a term for this purchase type.
 # Distinct from "purchase_type", which the success screen receives after a payment.
@@ -392,6 +393,7 @@ async def on_duration_select(
     notifier: FromDishka[Notifier],
     pricing_service: FromDishka[PricingService],
     create_payment: FromDishka[CreatePayment],
+    plan_dao: FromDishka[PlanDao],
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
     logger.info(f"{user.log} Selected subscription duration '{selected_duration}' days")
@@ -405,6 +407,10 @@ async def on_duration_select(
         return
 
     plan = retort.load(raw_plan, PlanDto)
+    if RUB_EDITOR and not current_offer(plan, await plan_dao.get_by_id(plan.id), selected_duration):
+        await callback.answer("Тариф изменился. Выберите срок заново.", show_alert=True)
+        await dialog_manager.start(state=Subscription.MAIN)
+        return
     duration = plan.get_duration(selected_duration)
     if duration is None:
         logger.warning(f"{user.log} duration '{selected_duration}' missing (stale dialog data)")
@@ -469,11 +475,17 @@ async def on_payment_method_select(
     notifier: FromDishka[Notifier],
     pricing_service: FromDishka[PricingService],
     create_payment: FromDishka[CreatePayment],
+    plan_dao: FromDishka[PlanDao],
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
     logger.info(f"{user.log} Selected payment method '{selected_payment_method}'")
 
     selected_duration = dialog_manager.dialog_data[CURRENT_DURATION_KEY]
+    plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
+    if RUB_EDITOR and not current_offer(plan, await plan_dao.get_by_id(plan.id), selected_duration):
+        await callback.answer("Тариф изменился. Выберите срок заново.", show_alert=True)
+        await dialog_manager.start(state=Subscription.MAIN)
+        return
     dialog_manager.dialog_data[CURRENT_METHOD_KEY] = selected_payment_method
     purchase_type: PurchaseType = dialog_manager.dialog_data["purchase_type"]
     cache = _load_payment_data(dialog_manager)

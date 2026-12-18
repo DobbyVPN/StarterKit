@@ -1,46 +1,16 @@
-# `Banners`
+# Banners
 
-The `banners/` folder in your **user volume** contains your custom banner images. The bot ships default banners baked into the Docker image at `assets.default/banners/`.
+With `BOT_THEME=cards` and `BOT_USE_BANNERS=true` each screen generates its own
+card if no custom image is available. The installer does not copy a logo.
+Use `assets/brand/banners/{section}.png` for overrides, for example `invite.png`
+or `users.png`. See [branding](../../docs/branding.md).
 
-## Banner configuration
-
-* **`BOT_USE_BANNERS`**: Set to `true` to enable banners, or `false` to disable them.
-
-## How it works
-
-When loading a banner, the system searches in the following order:
-
-**User volume (`assets/banners/`):**
-1. `banners/{user_locale}/{page}` — page-specific banner for the user’s locale
-2. `banners/{user_locale}/default` — default banner for the user’s locale
-3. `banners/{default_locale}/{page}` — page-specific banner for the default locale
-4. `banners/{default_locale}/default` — default banner for the default locale
-5. `banners/default` — global user fallback
-
-**Bot defaults (`assets.default/banners/`, inside image):**
-6. `banners/{user_locale}/{page}` — bot default page banner
-7. `banners/default` — bot global default (last resort)
-
-To **use your own banner** — place the file in `assets/banners/`. It automatically takes priority over the bot’s built-in defaults.
-
-To **use the bot’s shipped defaults** — simply don’t place a file; the image provides it.
-
-## Locale support
-
-Banner filenames must correspond to the predefined names in `/remnashop/src/core/enums.py` as `BannerName`:
-
-* **`DEFAULT`**: The default banner, used when a specific banner is not found.
-* **`MENU`**: The main menu banner.
-* **`DASHBOARD`**: The dashboard banner.
-* **`SUBSCRIPTION`**: The subscription banner.
-* **`REFERRAL`**: The referral banner.
-
-## Supported formats
-
-The following file formats are supported (`BannerFormat` in `/remnashop/src/core/enums.py`):
-
-* **JPG**, **JPEG**, **PNG**, **GIF**, **WEBP**
-
+Older dashboard, referral and owner menu screens also support legacy files
+in `assets/banners`. The user locale takes precedence over the default locale.
+Each locale tries the page name (dashboard, referral or menu) before default,
+then the global default is considered. Supported extensions are jpg, jpeg,
+png, gif and webp. The original shipped PNG is ignored on upgrades.
+Restart the bot, worker and scheduler after changing files.
 
 # `Translations`
 

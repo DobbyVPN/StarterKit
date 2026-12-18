@@ -71,6 +71,6 @@ def test_desktop_defaults_are_direct_files() -> None:
     assert config.download_url_windows.endswith(
         "/releases/latest/download/dobbyVPN-windows-amd64.msi"
     )
-    assert config.download_url_macos.endswith("/latest/download/dobbyVPN-macos-aarch64.pkg")
-    assert config.download_url_macos_intel.endswith("/latest/download/dobbyVPN-macos-amd64.pkg")
+    assert config.download_url_macos.endswith("/latest/download/dobbyVPN-macos-universal.pkg")
+    assert not config.download_url_macos_intel
     assert config.download_url_ios.startswith("https://apps.apple.com/")

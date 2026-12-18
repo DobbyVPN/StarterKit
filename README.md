@@ -8,6 +8,10 @@ A Telegram bot and backend for selling VPN subscriptions on DobbyVPN.
 - `docs/remnawave-map.md` — every Remnawave call in remnashop and what replaced it.
 - `docs/development.md` — build, tests, local run.
 
+## Branding
+
+The default menu works without a theme or Telegram Premium. The installer asks for a service name (or set `INSTALL_BRAND_NAME`). The client app name stays separate. See [customizing text and banners](docs/branding.md).
+
 ## Install
 
 On a Linux server with Docker (any machine outside Russia, not the VPN server itself):
@@ -18,7 +22,7 @@ git clone https://github.com/DobbyVPN/StarterKit.git && cd StarterKit && sh inst
 
 `install.sh` asks for:
 
-- the bot token, your Telegram ID and the support username;
+- the bot token, service name, your Telegram ID and the support username;
 - the YooKassa shop (optional, can be set later in the bot);
 - the VPN server access from the team: SFTP host, port, user, host key and the link template (optional, can be added by running it again).
 

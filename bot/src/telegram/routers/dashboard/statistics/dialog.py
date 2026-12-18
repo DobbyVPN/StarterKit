@@ -33,7 +33,7 @@ from .handlers import (
 )
 
 statistics = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "statistics", screen="stats"),
     I18nFormat("msg-statistics-main"),
     Column(
         SwitchTo(
@@ -75,7 +75,7 @@ statistics = Window(
 )
 
 users = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "statistics", screen="stats"),
     I18nFormat("msg-statistics-users"),
     Row(
         SwitchTo(
@@ -91,7 +91,7 @@ users = Window(
 )
 
 subscriptions = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "statistics", screen="stats"),
     I18nFormat("msg-statistics-subscriptions"),
     StubScroll(id="scroll_subscriptions", pages="pages"),
     Column(
@@ -124,7 +124,7 @@ subscriptions = Window(
 )
 
 transactions = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "statistics", screen="stats"),
     I18nFormat("msg-statistics-transactions"),
     StubScroll(id="scroll_transactions", pages="pages"),
     Column(
@@ -157,7 +157,7 @@ transactions = Window(
 )
 
 promocodes = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "statistics", screen="stats"),
     I18nFormat("msg-statistics-promocodes"),
     ListGroup(
         Row(
@@ -203,7 +203,7 @@ promocodes = Window(
 )
 
 promocode_detail = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "statistics", screen="stats"),
     I18nFormat("msg-statistics-promocode-detail"),
     Row(
         SwitchTo(
@@ -219,7 +219,7 @@ promocode_detail = Window(
 )
 
 referrals = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "statistics", screen="stats"),
     I18nFormat("msg-statistics-referrals"),
     Row(
         SwitchTo(

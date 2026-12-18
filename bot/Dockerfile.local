@@ -13,4 +13,5 @@ ENV UVICORN_RELOAD_ENABLED=true
 ENV PATH="/opt/remnashop/.venv/bin:$PATH"
 
 RUN chmod +x ./docker-entrypoint.sh
+RUN apk add --no-cache font-dejavu
 CMD ["./docker-entrypoint.sh"]

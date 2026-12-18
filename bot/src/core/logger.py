@@ -8,15 +8,12 @@ from loguru import logger
 
 from src.core.config import AppConfig
 from src.core.constants import LOG_DIR
+from src.core.safe_log import structural
 
 LOG_BUFFER_CAPACITY: Final[int] = 200
-LOG_FILENAME: Final[str] = "bot.log"
+LOG_FILENAME: Final[str] = "diagnostics.log"
 LOG_ENCODING: Final[str] = "utf-8"
-LOG_FORMAT: Final[str] = (
-    "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
-    "<level>{level: <8}</level> | "
-    "<cyan>{name}</cyan>:<cyan>{line}</cyan> | <level>{message}</level>"
-)
+LOG_FORMAT: Final[str] = "{time:YYYY-MM-DD HH:mm:ss.SSS} | {level} | {name}:{line} | {message}"
 
 
 class LogBuffer:
@@ -57,18 +54,22 @@ class InterceptHandler(logging.Handler):
 def setup_logger(config: AppConfig) -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     logger.remove()
+    logger.configure(patcher=structural)
+    level = str(config.log.level)
+    if level in ("DEBUG", "NOTSET", "TRACE"):
+        level = "INFO"
 
     logger.add(
         sink=sys.stderr,
-        level=config.log.level,
+        level=level,
         format=LOG_FORMAT,
-        colorize=True,
+        colorize=False,
     )
 
     if config.log.to_file:
         logger.add(
             sink=LOG_DIR / LOG_FILENAME,
-            level=config.log.level,
+            level=level,
             format=LOG_FORMAT,
             rotation=config.log.rotation,
             retention=config.log.retention,
@@ -78,7 +79,7 @@ def setup_logger(config: AppConfig) -> None:
 
     logger.add(
         sink=log_buffer.write,
-        level=config.log.level,
+        level=level,
         format=LOG_FORMAT,
         colorize=False,
     )

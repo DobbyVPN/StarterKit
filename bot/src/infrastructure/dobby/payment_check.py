@@ -5,7 +5,7 @@ from uuid import UUID
 
 from loguru import logger
 
-from src.application.common.dao import TransactionDao
+from src.application.common.dao import SettingsDao, TransactionDao
 from src.application.dto import TransactionDto
 from src.application.use_cases.gateways.commands.payment import ProcessPayment, ProcessPaymentDto
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
@@ -76,17 +76,21 @@ class PaymentStatusChecker:
         process_payment: ProcessPayment,
         throttle: Optional[CheckThrottle] = None,
         now: Callable[[], datetime] = datetime_now,
+        settings_dao: Optional[SettingsDao] = None,
     ) -> None:
         self.transaction_dao = transaction_dao
         self.get_payment_gateway_instance = get_payment_gateway_instance
         self.process_payment = process_payment
         self.throttle = throttle or NoThrottle()
         self.now = now
+        self.settings_dao = settings_dao
 
     async def check(
         self, transaction: TransactionDto, give_up: bool = False
     ) -> Optional[TransactionStatus]:
         """Applies the gateway's status. Returns it, or None while the payment is pending."""
+        if self.settings_dao and (await self.settings_dao.get()).access.storefront:
+            return None
         gateway = await self.get_payment_gateway_instance.system(transaction.gateway_type)
         if not gateway.supports_status_check:
             return None

@@ -8,12 +8,8 @@ UVICORN_RELOAD_ARGS=""
 
 echo "Starting asset initialization"
 
-# --- First run: copy default banners if user banners dir is empty ---
-USER_BANNERS="${ASSETS_CONTAINER_PATH}/banners"
-if [ ! -d "$USER_BANNERS" ] || [ -z "$(ls -A "$USER_BANNERS" 2>/dev/null)" ]; then
-    echo "No user banners found — copying defaults"
-    cp -a "${ASSETS_DEFAULT_PATH}/banners/." "$USER_BANNERS/"
-fi
+# Default cards are generated in memory. Keep existing operator files in place.
+mkdir -p "${ASSETS_CONTAINER_PATH}/banners"
 
 # --- Migrate legacy layout: move pre-0.8 *.ftl (except custom.ftl) into .legacy/ ---
 # Built-in translations now ship in assets.default; the user volume keeps only custom.ftl.

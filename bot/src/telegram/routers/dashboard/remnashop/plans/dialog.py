@@ -2,13 +2,14 @@ from aiogram.enums import ButtonStyle
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.style import Style
-from aiogram_dialog.widgets.text import Format
+from aiogram_dialog.widgets.text import Const, Format
 from magic_filter import F
 from remnapy.enums.users import TrafficLimitStrategy
 
 from src.core.enums import BannerName, Currency, PlanAvailability, PlanType
 from src.telegram.keyboards import main_menu_button
 from src.telegram.states import DashboardRemnashop, RemnashopPlans
+from src.telegram.tariff import RUB_EDITOR
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import (
     Button,
@@ -20,6 +21,7 @@ from src.telegram.widgets.kbd import (
     Start,
     SwitchTo,
 )
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import (
     allowed_users_getter,
@@ -67,7 +69,7 @@ from .handlers import (
 )
 
 plans = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plans-main"),
     Row(
         SwitchTo(
@@ -79,6 +81,7 @@ plans = Window(
     ListGroup(
         Row(
             Button(
+                style=enabled_style(F["item"]["is_active"]),
                 text=I18nFormat(
                     "btn-plans.title",
                     name=F["item"]["name"],
@@ -88,7 +91,7 @@ plans = Window(
                 on_click=on_plan_select,
             ),
             Button(
-                text=Format("🔼"),
+                text=Format("↑"),
                 id="plan_move",
                 on_click=on_plan_move,
             ),
@@ -132,7 +135,7 @@ plans = Window(
 )
 
 plans_import = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plans-import"),
     Row(
         SwitchTo(
@@ -147,7 +150,7 @@ plans_import = Window(
 )
 
 plans_export = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plans-export"),
     Column(
         Select(
@@ -182,26 +185,15 @@ plans_export = Window(
     getter=export_getter,
 )
 
-configurator = Window(
-    Banner(BannerName.DASHBOARD),
+options = Window(
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-configurator"),
     Row(
         Button(
+            style=enabled_style(F["is_active"]),
             text=I18nFormat("btn-plans.active-toggle", is_active=F["is_active"]),
             id="active_toggle",
             on_click=on_active_toggle,
-        ),
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-plans.name"),
-            id="name",
-            state=RemnashopPlans.NAME,
-        ),
-        SwitchTo(
-            text=I18nFormat("btn-plans.description"),
-            id="description",
-            state=RemnashopPlans.DESCRIPTION,
         ),
     ),
     Row(
@@ -246,13 +238,6 @@ configurator = Window(
         ),
     ),
     Row(
-        SwitchTo(
-            text=I18nFormat("btn-plans.durations-prices"),
-            id="durations_prices",
-            state=RemnashopPlans.DURATIONS,
-        ),
-    ),
-    Row(
         CopyText(
             text=I18nFormat("btn-plans.url"),
             copy_text=Format("{plan_url}"),
@@ -261,21 +246,6 @@ configurator = Window(
     ),
     Row(
         Button(
-            text=I18nFormat("btn-plans.create-confirm"),
-            id="create",
-            on_click=on_plan_confirm,
-            style=Style(ButtonStyle.SUCCESS),
-        ),
-        when=~F["is_edit"],
-    ),
-    Row(
-        Button(
-            text=I18nFormat("btn-plans.save"),
-            id="save",
-            on_click=on_plan_confirm,
-            style=Style(ButtonStyle.SUCCESS),
-        ),
-        Button(
             text=I18nFormat("btn-plans.delete"),
             id="delete_plan",
             on_click=on_plan_delete,
@@ -283,21 +253,187 @@ configurator = Window(
         ),
         when=F["is_edit"],
     ),
-    Row(
-        Start(
-            text=I18nFormat("btn-back.general"),
-            id="back",
-            state=RemnashopPlans.MAIN,
-            mode=StartMode.RESET_STACK,
-        ),
+    SwitchTo(
+        text=I18nFormat("btn-back.general"), id="options_back", state=RemnashopPlans.CONFIGURATOR
     ),
     IgnoreUpdate(),
-    state=RemnashopPlans.CONFIGURATOR,
+    state=RemnashopPlans.OPTIONS,
     getter=configurator_getter,
 )
 
+if RUB_EDITOR:
+    configurator = Window(
+        Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
+        I18nFormat("msg-plan-configurator"),
+        Row(
+            SwitchTo(
+                text=I18nFormat("btn-plans.durations-prices"),
+                id="durations_prices",
+                style=Style(ButtonStyle.PRIMARY),
+                state=RemnashopPlans.DURATIONS,
+            ),
+        ),
+        Row(
+            SwitchTo(
+                text=I18nFormat("btn-plans.name"),
+                id="name",
+                state=RemnashopPlans.NAME,
+            ),
+            SwitchTo(
+                text=I18nFormat("btn-plans.description"),
+                id="description",
+                state=RemnashopPlans.DESCRIPTION,
+            ),
+        ),
+        SwitchTo(text=Const("Настройки тарифа"), id="options", state=RemnashopPlans.OPTIONS),
+        Row(
+            Button(
+                text=I18nFormat("btn-plans.create-confirm"),
+                id="create",
+                on_click=on_plan_confirm,
+                style=Style(ButtonStyle.SUCCESS),
+            ),
+            when=~F["is_edit"],
+        ),
+        Row(
+            Button(
+                text=I18nFormat("btn-plans.save"),
+                id="save",
+                on_click=on_plan_confirm,
+                style=Style(ButtonStyle.SUCCESS),
+            ),
+            when=F["is_edit"],
+        ),
+        Row(
+            Start(
+                text=I18nFormat("btn-back.general"),
+                id="back",
+                state=RemnashopPlans.MAIN,
+                mode=StartMode.RESET_STACK,
+            ),
+        ),
+        IgnoreUpdate(),
+        state=RemnashopPlans.CONFIGURATOR,
+        getter=configurator_getter,
+    )
+else:
+    configurator = Window(
+        Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
+        I18nFormat("msg-plan-configurator"),
+        Row(
+            Button(
+                style=enabled_style(F["is_active"]),
+                text=I18nFormat("btn-plans.active-toggle", is_active=F["is_active"]),
+                id="active_toggle",
+                on_click=on_active_toggle,
+            ),
+        ),
+        Row(
+            SwitchTo(
+                text=I18nFormat("btn-plans.name"),
+                id="name",
+                state=RemnashopPlans.NAME,
+            ),
+            SwitchTo(
+                text=I18nFormat("btn-plans.description"),
+                id="description",
+                state=RemnashopPlans.DESCRIPTION,
+            ),
+        ),
+        Row(
+            SwitchTo(
+                text=I18nFormat("btn-plans.availability"),
+                id="availability",
+                state=RemnashopPlans.AVAILABILITY,
+            ),
+            SwitchTo(
+                text=I18nFormat("btn-plans.type"),
+                id="type",
+                state=RemnashopPlans.TYPE,
+            ),
+        ),
+        Row(
+            SwitchTo(
+                text=I18nFormat("btn-plans.traffic"),
+                id="traffic",
+                state=RemnashopPlans.TRAFFIC,
+                when=~F["is_unlimited_traffic"],
+            ),
+            SwitchTo(
+                text=I18nFormat("btn-plans.devices"),
+                id="devices",
+                state=RemnashopPlans.DEVICES,
+                when=~F["is_unlimited_devices"],
+            ),
+        ),
+        Row(
+            SwitchTo(
+                text=I18nFormat("btn-plans.tag"),
+                id="tag",
+                state=RemnashopPlans.TAG,
+            ),
+        ),
+        Row(
+            SwitchTo(
+                text=I18nFormat("btn-plans.allowed"),
+                id="allowed",
+                state=RemnashopPlans.ALLOWED,
+                when=F["availability"] == PlanAvailability.ALLOWED,
+            ),
+        ),
+        Row(
+            SwitchTo(
+                text=I18nFormat("btn-plans.durations-prices"),
+                id="durations_prices",
+                state=RemnashopPlans.DURATIONS,
+            ),
+        ),
+        Row(
+            CopyText(
+                text=I18nFormat("btn-plans.url"),
+                copy_text=Format("{plan_url}"),
+            ),
+            when=F["public_code"],
+        ),
+        Row(
+            Button(
+                text=I18nFormat("btn-plans.create-confirm"),
+                id="create",
+                on_click=on_plan_confirm,
+                style=Style(ButtonStyle.SUCCESS),
+            ),
+            when=~F["is_edit"],
+        ),
+        Row(
+            Button(
+                text=I18nFormat("btn-plans.save"),
+                id="save",
+                on_click=on_plan_confirm,
+                style=Style(ButtonStyle.SUCCESS),
+            ),
+            Button(
+                text=I18nFormat("btn-plans.delete"),
+                id="delete_plan",
+                on_click=on_plan_delete,
+                style=Style(ButtonStyle.DANGER),
+            ),
+            when=F["is_edit"],
+        ),
+        Row(
+            Start(
+                text=I18nFormat("btn-back.general"),
+                id="back",
+                state=RemnashopPlans.MAIN,
+                mode=StartMode.RESET_STACK,
+            ),
+        ),
+        IgnoreUpdate(),
+        state=RemnashopPlans.CONFIGURATOR,
+        getter=configurator_getter,
+    )
+
 name = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-name"),
     Row(
         SwitchTo(
@@ -313,7 +449,7 @@ name = Window(
 )
 
 description = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-description"),
     Row(
         Button(
@@ -337,7 +473,7 @@ description = Window(
 )
 
 tag = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-tag"),
     Row(
         Button(
@@ -361,10 +497,11 @@ tag = Window(
 )
 
 plan_type = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-type"),
     Row(
         Button(
+            style=enabled_style(F["is_trial"]),
             text=I18nFormat("btn-plans.trial"),
             id="trial",
             on_click=on_trial_toggle,
@@ -393,7 +530,7 @@ plan_type = Window(
 )
 
 availability = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-availability"),
     Column(
         Select(
@@ -418,7 +555,7 @@ availability = Window(
 )
 
 traffic = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-traffic"),
     Column(
         Select(
@@ -448,7 +585,7 @@ traffic = Window(
 )
 
 devices = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-devices"),
     Row(
         SwitchTo(
@@ -463,25 +600,28 @@ devices = Window(
 )
 
 durations = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-durations"),
     ListGroup(
         Row(
             Button(
-                text=I18nFormat("btn-common.duration", value=F["item"]["days"]),
+                text=Format("{item[label]}")
+                if RUB_EDITOR
+                else I18nFormat("btn-common.duration", value=F["item"]["days"]),
                 id="duration_select",
                 on_click=on_duration_select,
             ),
             Button(
-                text=Format("🔼"),
+                text=Format("↑"),
                 id="duration_move",
+                when=F["data"]["inline_controls"],
                 on_click=on_duration_move,
             ),
             Button(
-                text=Format("❌"),
+                text=Format("×"),
                 id="duration_remove",
                 on_click=on_duration_remove,
-                when=F["data"]["deletable"],
+                when=F["data"]["deletable"] & F["data"]["inline_controls"],
             ),
         ),
         id="duration_list",
@@ -492,8 +632,25 @@ durations = Window(
         SwitchTo(
             text=I18nFormat("btn-plans.duration-add"),
             id="duration_add",
+            style=Style(ButtonStyle.PRIMARY),
+            when=F["show_add"],
             state=RemnashopPlans.DURATION_ADD,
         ),
+    ),
+    *(
+        [
+            Row(
+                Button(
+                    text=I18nFormat("btn-plans.save"),
+                    id="save_terms",
+                    on_click=on_plan_confirm,
+                    style=Style(ButtonStyle.SUCCESS),
+                    when=F["is_edit"],
+                )
+            )
+        ]
+        if RUB_EDITOR
+        else []
     ),
     Row(
         SwitchTo(
@@ -508,7 +665,7 @@ durations = Window(
 )
 
 durations_add = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-duration"),
     Row(
         SwitchTo(
@@ -523,7 +680,7 @@ durations_add = Window(
 )
 
 prices = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-prices", value=F["duration"]),
     Column(
         Select(
@@ -552,13 +709,29 @@ prices = Window(
 )
 
 price = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-price", value=F["duration"], currency=F["currency"]),
+    *(
+        [
+            Row(
+                Button(text=Const("↑ Выше"), id="term_up", on_click=on_duration_move),
+                Button(
+                    text=Const("Убрать срок"),
+                    id="term_drop",
+                    on_click=on_duration_remove,
+                    style=Style(ButtonStyle.DANGER),
+                ),
+                when=F["deletable"],
+            )
+        ]
+        if RUB_EDITOR
+        else []
+    ),
     Row(
         SwitchTo(
             text=I18nFormat("btn-back.general"),
             id="back",
-            state=RemnashopPlans.PRICES,
+            state=RemnashopPlans.DURATIONS if RUB_EDITOR else RemnashopPlans.PRICES,
         ),
     ),
     MessageInput(func=on_price_input),
@@ -568,7 +741,7 @@ price = Window(
 )
 
 allowed_users = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-allowed-users"),
     ListGroup(
         Row(
@@ -577,7 +750,7 @@ allowed_users = Window(
                 copy_text=Format("{item}"),
             ),
             Button(
-                text=Format("❌"),
+                text=Format("×"),
                 id="allowed_user_remove",
                 on_click=on_allowed_user_remove,
             ),
@@ -604,6 +777,7 @@ router = Dialog(
     plans_import,
     plans_export,
     configurator,
+    options,
     name,
     description,
     tag,

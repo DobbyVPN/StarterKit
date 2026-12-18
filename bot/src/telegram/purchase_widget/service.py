@@ -24,6 +24,7 @@ from src.core.utils.i18n_keys import TimeUnitKey
 from src.core.utils.time import datetime_now
 from src.infrastructure.dobby.admin import ClientViewStore, live_payment_blocked
 from src.infrastructure.dobby.payment_check import NotYourPaymentError, PaymentStatusChecker
+from src.telegram import service_info
 
 from .model import (
     TEXT_KEYS,
@@ -40,6 +41,7 @@ from .model import (
 
 # Callback of the button under the widget: the usual screens, for apps that cannot draw it.
 CALLBACK_TEXT_PURCHASE = "purchase_widget:text"
+CALLBACK_TERMS = "purchase_widget:terms"
 STATE_TTL = timedelta(days=30)
 
 
@@ -112,22 +114,24 @@ class PurchaseWidget:
         i18n = self._i18n(user)
         html = render_html({key: i18n.get(value) for key, value in TEXT_KEYS.items()})
         check_html_size(html)
+        rows = [
+            [
+                InlineKeyboardButton(
+                    text=i18n.get("widget-buy.text-path"), callback_data=CALLBACK_TEXT_PURCHASE
+                )
+            ]
+        ]
+        if service_info.TERMS:
+            rows.append(
+                [InlineKeyboardButton(text="Условия и оферта", callback_data=CALLBACK_TERMS)]
+            )
         message = await self.bot.send_widget(
             chat_id=user.telegram_id,
             html=html,
             chat_data=state.public(),
             caption=i18n.get("widget-buy.caption"),
             allow_queries=True,
-            reply_markup=InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text=i18n.get("widget-buy.text-path"),
-                            callback_data=CALLBACK_TEXT_PURCHASE,
-                        )
-                    ]
-                ]
-            ),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
         )
         await self.store.put(message.chat.id, message.message_id, state)
         logger.info(f"{user.log} Sent the purchase widget '{message.message_id}'")
@@ -139,6 +143,8 @@ class PurchaseWidget:
         self, user: TelegramUserDto, chat_id: int, message_id: int, query: Query
     ) -> str:
         """Answers one widget query with the new public state, or a short error text."""
+        if query != "connect" and (await self.settings_dao.get()).access.storefront:
+            return "Покупка откроется чуть позже. Посмотреть тарифы можно через /start."
         state = await self.store.get(chat_id, message_id)
         if state is None:
             # Unknown or expired message: start over from the current offers.

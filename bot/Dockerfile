@@ -19,7 +19,7 @@ ENV BUILD_BRANCH=${BUILD_BRANCH}
 ENV BUILD_COMMIT=${BUILD_COMMIT}
 ENV BUILD_TAG=${BUILD_TAG}
 
-RUN apk add --no-cache postgresql-client
+RUN apk add --no-cache postgresql-client font-dejavu
 
 COPY --from=builder /opt/remnashop/.venv /opt/remnashop/.venv
 ENV PATH="/opt/remnashop/.venv/bin:$PATH"

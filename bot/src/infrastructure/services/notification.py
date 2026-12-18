@@ -1,7 +1,6 @@
 import asyncio
 import base64
 import string
-import traceback
 from dataclasses import asdict
 from typing import Any, Callable, Optional, Sequence, Union
 
@@ -24,6 +23,7 @@ from aiogram.types import (
 from aiogram.utils.formatting import Text
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from loguru import logger
+from redis.asyncio import Redis
 
 from src.application.common import EventPublisher, Notifier, TranslatorHub
 from src.application.common.dao import SettingsDao, UserDao
@@ -59,9 +59,13 @@ from src.application.events.user import (
     TorrentBlockedEvent,
     UserNotConnectedEvent,
 )
+from src.core.branding import button_icon
 from src.core.config import AppConfig
 from src.core.enums import Locale, Role
+from src.core.logger import log_buffer
+from src.core.safe_log import error_kind
 from src.core.types import AnyKeyboard, NotificationType
+from src.infrastructure.services import owner_notices
 from src.infrastructure.services.event_bus import on_event
 from src.infrastructure.services.notification_queue import NotificationWorker
 from src.telegram.keyboards import (
@@ -86,7 +90,9 @@ class NotificationService(Notifier):
         settings_dao: SettingsDao,
         worker: NotificationWorker,
         event_publisher: EventPublisher,
+        redis: Redis,
     ) -> None:
+        self.redis = redis
         self.bot = bot
         self.config = config
         self.translator_hub = translator_hub
@@ -202,26 +208,9 @@ class NotificationService(Notifier):
     async def on_error_event(self, event: ErrorEvent) -> None:
         logger.info(f"Received '{event.event_type}' event")
 
-        error_type = type(event.exception).__name__
-        error_message = Text(str(event.exception)[:512])
-
-        traceback_str = "".join(
-            traceback.format_exception(
-                type(event.exception),
-                event.exception,
-                event.exception.__traceback__,
-            )
-        )
-
-        from src.core.logger import log_buffer  # noqa: PLC0415
-
-        log_context = log_buffer.get_context()
-        file_content = (
-            "=== LOG CONTEXT (last 100 lines) ===\n\n"
-            f"{log_context}\n\n"
-            "=== EXCEPTION ===\n\n"
-            f"{traceback_str}"
-        )
+        error_type = error_kind(event.exception)
+        error_message = Text("Подробности скрыты")
+        file_content = f"{error_type}\n{log_buffer.get_context()}"
 
         media = MediaDescriptorDto(
             kind="bytes",
@@ -356,6 +345,30 @@ class NotificationService(Notifier):
             logger.debug(f"Skipping notification for web-only user {user.log}")
             return None
 
+        if payload.is_text and owner_notices.enabled(
+            payload.i18n_key, user.telegram_id, self.config.bot.owner_id, user.language
+        ):
+            try:
+                notices = owner_notices.OwnerNotices(
+                    self.bot,
+                    self.redis,
+                    user.telegram_id,
+                    self.translator_hub.get_translator_by_locale(user.language),
+                )
+                return await notices.send(
+                    payload.i18n_key, payload.i18n_kwargs, payload.disable_notification
+                )
+            except (TelegramBadRequest, KeyError, ValueError):
+                logger.warning("Custom owner notice unavailable, using default notification")
+
+        return await self._send_standard(user, payload, user.telegram_id)
+
+    async def _send_standard(
+        self,
+        user: Union[TempUserDto, UserDto],
+        payload: MessagePayloadDto,
+        chat_id: int,
+    ) -> Optional[Message]:
         render_kwargs = payload.i18n_kwargs.copy()
 
         if isinstance(user, UserDto) and payload.i18n_key == "raw-message":
@@ -367,7 +380,7 @@ class NotificationService(Notifier):
             payload.disable_default_markup,
             payload.delete_after,
             user.language,
-            user.telegram_id,
+            chat_id,
         )
 
         text = self._get_translated_text(
@@ -385,7 +398,7 @@ class NotificationService(Notifier):
         try:
             if payload.is_text:
                 message = await self.bot.send_message(
-                    chat_id=user.telegram_id,
+                    chat_id=chat_id,
                     text=text,
                     disable_web_page_preview=True,
                     **kwargs,
@@ -398,7 +411,7 @@ class NotificationService(Notifier):
                     logger.warning(f"Unknown media type for payload '{payload}'")
                     return None
 
-                message = await method(user.telegram_id, media, caption=text, **kwargs)
+                message = await method(chat_id, media, caption=text, **kwargs)
             else:
                 logger.error(f"Payload must contain text or media for user {user.log}")
                 return None
@@ -406,7 +419,7 @@ class NotificationService(Notifier):
             if message and payload.delete_after:
                 asyncio.create_task(
                     self._schedule_message_deletion(
-                        chat_id=user.telegram_id,
+                        chat_id=chat_id,
                         message_id=message.message_id,
                         delay=payload.delete_after,
                     )
@@ -501,6 +514,8 @@ class NotificationService(Notifier):
                     btn_dict = i_btn.model_dump()
                     translated = self._get_translated_text(locale, i_btn.text) or i_btn.text
                     clean_text, emoji_id = extract_tg_emoji(translated)
+                    if not emoji_id and not i_btn.icon_custom_emoji_id:
+                        clean_text, emoji_id = button_icon(i_btn.text, translated)
                     btn_dict["text"] = clean_text
                     if emoji_id and not btn_dict.get("icon_custom_emoji_id"):
                         btn_dict["icon_custom_emoji_id"] = emoji_id

@@ -19,6 +19,7 @@ from src.telegram.widgets.kbd import (
     Start,
     SwitchTo,
 )
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import (
     currency_getter,
@@ -39,7 +40,7 @@ from .handlers import (
 )
 
 gateways = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "gateways"),
     I18nFormat("msg-gateways-main"),
     ScrollingGroup(
         ListGroup(
@@ -55,6 +56,7 @@ gateways = Window(
                     on_click=on_gateway_test,
                 ),
                 Button(
+                    style=enabled_style(F["item"]["is_active"]),
                     text=I18nFormat("btn-gateway.active-toggle", is_active=F["item"]["is_active"]),
                     id="active_toggle",
                     on_click=on_active_toggle,
@@ -98,7 +100,7 @@ gateways = Window(
 )
 
 gateway_settings = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "gateways"),
     I18nFormat("msg-gateways-settings", gateway_type=F["gateway_type"]),
     Row(
         Select(
@@ -141,7 +143,7 @@ gateway_settings = Window(
 )
 
 gateway_field = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "gateways"),
     I18nFormat("msg-gateways-field", gateway_type=F["gateway_type"]),
     Row(
         Button(
@@ -165,7 +167,7 @@ gateway_field = Window(
 )
 
 default_currency = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "gateways"),
     I18nFormat("msg-gateways-default-currency"),
     Column(
         Select(
@@ -195,7 +197,7 @@ default_currency = Window(
 )
 
 placement = Window(
-    Banner(BannerName.DASHBOARD),
+    Banner(BannerName.DASHBOARD, "gateways"),
     I18nFormat("msg-gateways-placement"),
     ListGroup(
         Row(
@@ -204,7 +206,7 @@ placement = Window(
                 id="gateway",
             ),
             Button(
-                text=Format("🔼"),
+                text=Format("↑"),
                 id="move",
                 on_click=on_gateway_move,
             ),

@@ -2,14 +2,16 @@ from aiogram.enums import ButtonStyle
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.style import Style
-from aiogram_dialog.widgets.text import Format
+from aiogram_dialog.widgets.text import Const, Format
 from magic_filter import F
 
 from src.core.constants import PAYMENT_PREFIX
 from src.core.enums import BannerName, PaymentGatewayType, PurchaseType
 from src.telegram.keyboards import back_main_menu_button, connect_buttons
 from src.telegram.routers.extra.payment_check import on_paid_button
+from src.telegram.service_info import TERMS
 from src.telegram.states import MainMenu, Subscription
+from src.telegram.tariff import RUB_EDITOR
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, Column, Group, Row, Select, Start, SwitchTo, Url
 
@@ -34,7 +36,7 @@ from .handlers import (
 from .promocode_handlers import getter_promocode, on_promocode_confirm, on_promocode_input
 
 subscription = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "subscription", screen="purchase"),
     I18nFormat("msg-subscription-main"),
     Row(
         Button(
@@ -70,7 +72,7 @@ subscription = Window(
 )
 
 plan = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "plans", screen="purchase"),
     I18nFormat("msg-subscription-plan"),
     Column(
         Select(
@@ -90,7 +92,7 @@ plan = Window(
 
 
 plans = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "plans", screen="purchase"),
     I18nFormat("msg-subscription-plans"),
     Column(
         Select(
@@ -109,11 +111,13 @@ plans = Window(
 )
 
 duration = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "duration", screen="purchase"),
     I18nFormat("msg-subscription-duration"),
     Group(
         Select(
-            text=I18nFormat(
+            text=Format("{item[term_label]}")
+            if RUB_EDITOR
+            else I18nFormat(
                 "btn-subscription.duration",
                 period=F["item"]["period"],
                 final_amount=F["item"]["final_amount"],
@@ -127,7 +131,7 @@ duration = Window(
             type_factory=int,
             on_click=on_duration_select,
         ),
-        width=2,
+        width=1 if RUB_EDITOR else 2,
     ),
     Row(
         SwitchTo(
@@ -160,7 +164,7 @@ duration = Window(
 )
 
 payment_method = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "payment_method", screen="purchase"),
     I18nFormat("msg-subscription-payment-method"),
     Column(
         Select(
@@ -191,9 +195,28 @@ payment_method = Window(
     getter=payment_method_getter,
 )
 
+checkout_terms = Window(
+    Const(TERMS or "Условия не опубликованы"),
+    SwitchTo(text=Const("К заказу"), id="terms_back", state=Subscription.CONFIRM),
+    IgnoreUpdate(),
+    state=Subscription.TERMS,
+)
+
 confirm = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "confirm", screen="purchase"),
     I18nFormat("msg-subscription-confirm"),
+    *(
+        [
+            SwitchTo(
+                text=Const("Условия и оферта"),
+                id="checkout_terms",
+                state=Subscription.TERMS,
+                when=~F["is_free"],
+            )
+        ]
+        if TERMS
+        else []
+    ),
     Row(
         Url(
             text=I18nFormat(
@@ -244,7 +267,7 @@ confirm = Window(
 )
 
 success_payment = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "success"),
     I18nFormat("msg-subscription-success"),
     Group(*connect_buttons, when=F["purchase_type"] == PurchaseType.NEW),
     *back_main_menu_button,
@@ -254,7 +277,7 @@ success_payment = Window(
 )
 
 success_trial = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "success", screen="trial"),
     I18nFormat("msg-subscription-trial"),
     *connect_buttons,
     *back_main_menu_button,
@@ -264,7 +287,7 @@ success_trial = Window(
 )
 
 failed = Window(
-    Banner(BannerName.SUBSCRIPTION),
+    Banner(BannerName.SUBSCRIPTION, "failed"),
     I18nFormat("msg-subscription-failed"),
     *back_main_menu_button,
     IgnoreUpdate(),
@@ -272,7 +295,7 @@ failed = Window(
 )
 
 promocode_window = Window(
-    Banner(BannerName.PROMOCODE),
+    Banner(BannerName.PROMOCODE, "promocode", screen="promo"),
     I18nFormat("msg-promocode-input", ~F["has_promo"]),
     I18nFormat(
         "msg-promocode-confirm",
@@ -321,6 +344,7 @@ router = Dialog(
     duration,
     payment_method,
     confirm,
+    checkout_terms,
     success_payment,
     success_trial,
     failed,
