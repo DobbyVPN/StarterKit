@@ -91,7 +91,9 @@ async def test_periodic_stream(monkeypatch, tmp_path) -> None:
 
     monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
     monkeypatch.setenv("STARTERKIT_RECEIPTS", "self-employed-b2c-yookassa")
-    assert RedisConfig().host == "test-redis"
+    # GitHub publishes its disposable Valkey on the runner. Compose uses service DNS.
+    expected_host = "localhost" if os.getenv("GITHUB_ACTIONS") == "true" else "test-redis"
+    assert RedisConfig().host == expected_host
     instance = scheduler()
     instance.broker.queue_name = stream = f"test-periodic-{uuid4().hex}"
     source = instance.sources[0]
