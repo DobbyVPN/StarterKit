@@ -6,6 +6,7 @@ from redis.asyncio import Redis
 from src.infrastructure.dobby.export_job import UserExportJob
 from src.infrastructure.dobby.live_links import LinkWatcher
 from src.infrastructure.taskiq.broker import broker
+from src.infrastructure.taskiq.schedules import PERIODIC
 
 # Right after a key list goes out: probe new links every 2 seconds, so a user who just paid
 # gets the key as soon as the server makes it work. Stops when none is pending, or after a
@@ -38,7 +39,7 @@ async def watch_new_links_task(
 
 
 # Every minute: links that were slow to open, links no longer active, and the owner alert.
-@broker.task(schedule=[{"cron": "* * * * *"}], retry_on_error=False)
+@broker.task(**PERIODIC["dobby_links:watch_links_task"])
 @inject(patch_module=True)
 async def watch_links_task(
     job: FromDishka[UserExportJob], watcher: FromDishka[LinkWatcher]

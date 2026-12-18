@@ -241,6 +241,18 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             (folder / f"{NOW + t}.json").write_text(json.dumps(data))
         return await tick(self.plan, self.inbox, self.store, NOW + t, self.publish)
 
+    async def test_single_profile_cards(self):
+        self.setup_plan({"XRAY.a": 30})
+        for i, status in enumerate(["down", "down", "ok", "ok"]):
+            await self.step(30 * i, **{"XRAY.a": status})
+        self.assertEqual([mid for _, mid in self.events], [None, 1, None])
+        for (body, _), color in zip(self.events, "🔴🟠🟢"):
+            self.assertTrue(body.startswith("<b>" + color))
+            self.assertIn("vpn-a · Xray", body)
+            self.assertNotIn("edge", body)
+            self.assertNotIn("XRAY.a", body)
+            self.assertIn("МСК</i>", body)
+
     async def test_selection_incident(self):
         self.assertFalse(valid("HTTPS", {"at": NOW, "result": "selection"}))
         for t in (0, 30, 60):
@@ -258,7 +270,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             await self.step(t, XRAY="down")
         for t in (60, 90, 120):
             await self.step(t, XRAY="selection")
-        self.assertIn("Нет подтверждения", self.events[1][0])
+        self.assertIn("Статус VPN пока неизвестен", self.events[1][0])
         self.assertFalse(any("восстановлено" in msg for msg, _ in self.events))
 
     async def test_persistence_and_protocol_grouping(self):
@@ -340,7 +352,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(self.events), 3)
                 self.assertIn("нет свежих данных", self.events[-1][0])
         self.assertEqual(len(self.events), 6)
-        self.assertTrue(all("edge" in body for body, _ in self.events))
+        self.assertTrue(all("vpn-a" in body for body, _ in self.events))
         self.assertFalse(any("Доступность узла" in body for body, _ in self.events))
 
     async def test_mixed_nodes_and_untrusted_input(self):
@@ -386,7 +398,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             probe.emit(folder, NOW + t, result)
         await self.step(100)
         self.assertEqual(len(self.events), 1)
-        self.assertIn("Недоступен профиль · XRAY", self.events[0][0])
+        self.assertIn("🔴 Сбой подключения к VPN", self.events[0][0])
         await self.step(120)
         self.assertIn("восстановлено", self.events[1][0])
 
@@ -407,7 +419,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         for i in [0, 30]:
             await self.step(i, **{"XRAY.a": "down", "XRAY.b": "ok"})
         self.assertIn("Недоступен профиль · XRAY.a", self.events[0][0])
-        self.assertIn("Отдельной проверки узла нет", self.events[0][0])
+        self.assertNotIn("Отдельной проверки узла нет", self.events[0][0])
         for i in [60, 90, 120]:
             await self.step(i, **{"XRAY.a": "down", "XRAY.b": "down"})
         self.assertEqual(len(self.events), 2)

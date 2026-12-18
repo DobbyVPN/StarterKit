@@ -3,11 +3,10 @@ from typing import Optional, Self, Union
 
 from aiogram.types import BotCommand, ContentType
 
+from . import runtime
 
-class UpperStrEnum(StrEnum):
-    @staticmethod
-    def _generate_next_value_(name: str, start: int, count: int, last_values: list) -> str:
-        return name
+LogLevel = runtime.LogLevel
+UpperStrEnum = runtime.UpperStrEnum
 
 
 class Deeplink(StrEnum):
@@ -410,14 +409,3 @@ class Locale(StrEnum):
     UZ = auto()  # Uzbek
     VI = auto()  # Vietnamese
     ZH = auto()  # Chinese
-
-
-class LogLevel(UpperStrEnum):
-    CRITICAL = auto()
-    FATAL = auto()
-    ERROR = auto()
-    WARN = auto()
-    WARNING = auto()
-    INFO = auto()
-    DEBUG = auto()
-    NOTSET = auto()

@@ -8,12 +8,23 @@ from magic_filter import F
 from src.core.constants import PAYMENT_PREFIX
 from src.core.enums import BannerName, PaymentGatewayType, PurchaseType
 from src.telegram.keyboards import back_main_menu_button, connect_buttons
+from src.telegram.receipts import Waiting, icon
 from src.telegram.routers.extra.payment_check import on_paid_button
 from src.telegram.service_info import TERMS
 from src.telegram.states import MainMenu, Subscription
 from src.telegram.tariff import RUB_EDITOR
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
-from src.telegram.widgets.kbd import Button, Column, Group, Row, Select, Start, SwitchTo, Url
+from src.telegram.widgets.kbd import (
+    Button,
+    Column,
+    CopyText,
+    Group,
+    Row,
+    Select,
+    Start,
+    SwitchTo,
+    Url,
+)
 
 from .getters import (
     confirm_getter,
@@ -266,10 +277,35 @@ confirm = Window(
     getter=confirm_getter,
 )
 
+receipt_ready = F["receipt_id"].is_not(None) & F["key_issued"]
+
 success_payment = Window(
     Banner(BannerName.SUBSCRIPTION, "success"),
-    I18nFormat("msg-subscription-success"),
-    Group(*connect_buttons, when=F["purchase_type"] == PurchaseType.NEW),
+    I18nFormat("msg-subscription-success", when=~(receipt_ready)),
+    Format(
+        icon("status_check", "✅") + " <b>Подписка активна до {expire_date}</b>\n"
+        "Скопируйте ключ и вставьте его в приложение.",
+        when=receipt_ready,
+    ),
+    Row(
+        CopyText(
+            text=I18nFormat("btn-connect.copy-key"),
+            copy_text=Format("{subscription_url}"),
+            style=Style(ButtonStyle.SUCCESS),
+        ),
+        when=receipt_ready,
+    ),
+    Row(
+        Start(
+            text=Const(icon("info", "ℹ️") + " Как подключиться"),
+            id="receipt_guide",
+            state=MainMenu.CONNECT,
+            mode=StartMode.RESET_STACK,
+        ),
+        when=receipt_ready,
+    ),
+    Group(*connect_buttons, when=(F["purchase_type"] == PurchaseType.NEW) & ~(receipt_ready)),
+    Waiting("npdwait"),
     *back_main_menu_button,
     IgnoreUpdate(),
     state=Subscription.SUCCESS,

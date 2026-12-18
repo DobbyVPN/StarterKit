@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8">
+<label>Наименование услуги<input disabled></label><label>Стоимость<input disabled></label>
+<button disabled>Выдать чек</button><div role="dialog" hidden><a>Скопировать ссылку в буфер</a></div>
+<script>
+(async()=>{
+ const headers={'Content-Type':'application/json'};
+ const post=(path,obj)=>fetch('/api/v1/'+path,{method:'POST',headers,body:JSON.stringify(obj)});
+ if(await (await fetch('/api/v1/user')).text()!=='{}'||(await fetch('/api/v1/incomes')).status!==403)return;
+ const login=await (await post('auth/token',{refreshToken:'test',deviceInfo:{}})).json();
+ headers.Authorization='Bearer '+login.token;
+ const [name,price]=document.querySelectorAll('input'), btn=document.querySelector('button');
+ name.disabled=price.disabled=btn.disabled=false;
+ btn.onclick=async()=>{
+   btn.disabled=true;
+   const data={services:[{name:name.value,amount:price.value,quantity:1}],totalAmount:price.value,client:{incomeType:'FROM_INDIVIDUAL'},paymentType:'CASH'};
+   if((await post('income',{...data,totalAmount:'0'})).status!==403)return;
+   const receipt=await (await post('income',data)).json();
+   if((await post('income',data)).status!==403)return;
+   if(price.value==='555')receipt.approvedReceiptUuid='demo_wrong_document';
+   document.querySelector('a').href='/api/v1/receipt/'+login.inn+'/'+receipt.approvedReceiptUuid+'/print';
+   document.querySelector('div').hidden=false;
+ };
+})();
+</script>

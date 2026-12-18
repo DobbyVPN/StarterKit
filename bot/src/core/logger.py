@@ -2,13 +2,15 @@ import inspect
 import logging
 import sys
 from collections import deque
-from typing import Final, Union
+from typing import TYPE_CHECKING, Final, Union
 
 from loguru import logger
 
-from src.core.config import AppConfig
-from src.core.constants import LOG_DIR
+from src.core.runtime import LOG_DIR, LogConfig
 from src.core.safe_log import structural
+
+if TYPE_CHECKING:
+    from src.core.config import AppConfig
 
 LOG_BUFFER_CAPACITY: Final[int] = 200
 LOG_FILENAME: Final[str] = "diagnostics.log"
@@ -51,11 +53,15 @@ class InterceptHandler(logging.Handler):
         logger.opt(depth=depth, exception=record.exc_info).log(level, record.getMessage())
 
 
-def setup_logger(config: AppConfig) -> None:
+def setup_logger(config: "AppConfig") -> None:
+    setup_log_sinks(config.log)
+
+
+def setup_log_sinks(log: LogConfig) -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     logger.remove()
     logger.configure(patcher=structural)
-    level = str(config.log.level)
+    level = str(log.level)
     if level in ("DEBUG", "NOTSET", "TRACE"):
         level = "INFO"
 
@@ -66,14 +72,14 @@ def setup_logger(config: AppConfig) -> None:
         colorize=False,
     )
 
-    if config.log.to_file:
+    if log.to_file:
         logger.add(
             sink=LOG_DIR / LOG_FILENAME,
             level=level,
             format=LOG_FORMAT,
-            rotation=config.log.rotation,
-            retention=config.log.retention,
-            compression=config.log.compression,
+            rotation=log.rotation,
+            retention=log.retention,
+            compression=log.compression,
             encoding=LOG_ENCODING,
         )
 

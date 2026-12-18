@@ -1,0 +1,76 @@
+name: npd-rehearsal
+x-limits: &safe
+  network_mode: none
+  pull_policy: never
+  read_only: true
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 64
+  mem_limit: 160m
+  memswap_limit: 160m
+  ulimits: {core: 0}
+  logging: {driver: none}
+  tmpfs: ["/tmp:mode=1777,size=64m,exec"]
+  image: ${NPD_IMAGE:-npd-mac-local:secure2}
+  entrypoint: ["python3","-B","-u"]
+services:
+  npd-init:
+    <<: *safe
+    user: "0:0"
+    cap_add: [CHOWN, FOWNER, SETUID, SETGID, DAC_OVERRIDE]
+    volumes: [./runtime:/app:ro, vault:/vault, public:/public, private:/private, channel:/mnt, guard:/guard, driver:/driver, jobs:/jobs]
+    environment: {REHEARSAL: "yes"}
+    command: [/app/init.py]
+  npd-guard:
+    <<: *safe
+    depends_on:
+      npd-init: {condition: service_completed_successfully}
+    environment: {MODE: simulation, NPD_SHOP: "456"}
+    volumes: [./runtime:/app:ro, guard:/guard, driver:/driver:ro, jobs:/jobs]
+    command: [/app/guard.py]
+    healthcheck:
+      test: ["CMD-SHELL","test -S /guard/api.sock && test -S /jobs/issue.sock"]
+      interval: 2s
+      retries: 10
+  npd-caddy:
+    <<: *safe
+    image: caddy:2.10-alpine
+    depends_on:
+      npd-guard: {condition: service_healthy}
+    environment: {XDG_CONFIG_HOME: /tmp/config, XDG_DATA_HOME: /tmp/data}
+    volumes: [./Caddyfile.test:/Caddyfile:ro, private:/private:ro, channel:/mnt, guard:/guard:ro]
+    entrypoint: ["sh","-ec","cp /usr/bin/caddy /tmp/caddy; exec /tmp/caddy run --config /Caddyfile --adapter caddyfile"]
+    healthcheck:
+      test: ["CMD-SHELL","test -S /mnt/gate.sock"]
+      interval: 2s
+      retries: 10
+  npd-firefox:
+    <<: *safe
+    depends_on:
+      npd-caddy: {condition: service_healthy}
+    init: true
+    stop_grace_period: 30s
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    shm_size: 256m
+    cpus: 1.0
+    pids_limit: 256
+    sysctls: {net.ipv4.ip_unprivileged_port_start: 0}
+    extra_hosts: ["lknpd.nalog.ru:127.0.0.1"]
+    environment: {MODE: simulation, DISPLAY: ":99", HOME: /tmp/home, LD_LIBRARY_PATH: /usr/lib/firefox-esr}
+    tmpfs: ["/tmp:mode=1777,size=256m","/profile:uid=10001,gid=10001,mode=0700,size=256m"]
+    volumes: [./runtime:/app:ro, vault:/vault, public:/public:ro, channel:/mnt:ro, driver:/driver]
+    command: [/app/driver.py]
+    healthcheck:
+      test: ["CMD-SHELL","test -S /driver/control.sock"]
+      interval: 2s
+      retries: 20
+volumes:
+  vault: {}
+  guard: {}
+  channel: {}
+  driver: {}
+  jobs: {}
+  public: {}
+  private: {}

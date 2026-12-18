@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Тестовый кабинет</title>
+<h1>Локальная имитация · без регистрации дохода</h1>
+<button id="new" type="button">Новая продажа</button>
+<section hidden>
+  <label>Наименование услуги<input autocomplete="off"></label>
+  <label>Стоимость<input inputmode="decimal"></label>
+  <label><input type="radio" name="client">Физическое лицо</label>
+  <button type="button" disabled>Смоделировать готовый чек</button>
+</section>
+<output></output>
+<script>
+const open = document.querySelector('#new');
+const sale = document.querySelector('section');
+const [nameField, cost, buyer] = sale.querySelectorAll('input');
+const finish = sale.querySelector('button');
+const result = document.querySelector('output');
+open.onclick = () => { sale.hidden=false; open.hidden=true; };
+sale.oninput = () => {
+  finish.disabled = !(nameField.value.trim() && /^\d+\.\d{2}$/.test(cost.value) && buyer.checked);
+};
+finish.onclick = () => {
+  finish.disabled=true;
+  const amount=cost.value;
+  sale.hidden=true;
+  result.textContent='Обработка';
+  setTimeout(() => {
+    const link=document.createElement('a');
+    link.textContent='Посмотреть чек';
+    link.href='https://lknpd.nalog.ru/api/v1/receipt/000000000000/demo'+Date.now()+'/print';
+    result.replaceChildren(document.createTextNode(amount+' ₽ '),link);
+  },80);
+};
+</script></html>

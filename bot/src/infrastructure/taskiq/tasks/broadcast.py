@@ -29,6 +29,7 @@ from src.core.constants import BATCH_DELAY, BATCH_SIZE_20
 from src.core.enums import BroadcastMessageStatus, BroadcastStatus
 from src.core.utils.iterables import chunked
 from src.infrastructure.taskiq.broker import broker
+from src.infrastructure.taskiq.schedules import PERIODIC
 
 
 @broker.task
@@ -281,7 +282,7 @@ async def delete_broadcast_task(
     return total_messages, deleted_count, total_messages - deleted_count
 
 
-@broker.task(schedule=[{"cron": "0 0 */7 * *"}])
+@broker.task(**PERIODIC["broadcast:delete_broadcasts_task"])
 @inject(patch_module=True)
 async def delete_broadcasts_task(clear_old_broadcasts: FromDishka[ClearOldBroadcasts]) -> None:
     await clear_old_broadcasts.system()

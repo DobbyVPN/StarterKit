@@ -1,34 +1,44 @@
 # StarterKit
 
-A Telegram bot and backend for selling VPN subscriptions on DobbyVPN.
+Telegram-бот для продажи подписок DobbyVPN. Для каждого VPN-сета используйте отдельного бота.
 
-- `bot/` — the bot, based on remnashop (MIT, see `bot/UPSTREAM.md`), with the Remnawave panel
-  replaced by the DobbyVPN backend module in `bot/src/infrastructure/dobby/`.
-- `docs/architecture.md` — how it fits together and what is not decided yet.
-- `docs/remnawave-map.md` — every Remnawave call in remnashop and what replaced it.
-- `docs/development.md` — build, tests, local run.
+## Быстрый старт для продавца
 
-## Branding
+| Что нужно | Как подготовить |
+|---|---|
+| VPN-сервер | Получите у команды параметры SFTP, ключ хоста и шаблон ссылки на подписку. |
+| Сервер бота | Отдельный Linux VDS за пределами России с Docker и Compose. Бот, фоновые задачи и базы могут работать вместе. |
+| Telegram | Создайте бота в @BotFather. Подготовьте токен, свой Telegram ID, название сервиса и контакт поддержки. |
 
-The default menu works without a theme or Telegram Premium. The installer asks for a service name (or set `INSTALL_BRAND_NAME`). The client app name stays separate. See [customizing text and banners](docs/branding.md).
-
-## Install
-
-On a Linux server with Docker (any machine outside Russia, not the VPN server itself):
+На сервере бота выполните
 
 ```sh
 git clone https://github.com/DobbyVPN/StarterKit.git && cd StarterKit && sh install.sh
 ```
 
-`install.sh` asks for:
+1. Ответьте на вопросы установщика. SFTP и ЮKassa можно настроить позже.
+2. Передайте команде VPN **только публичный SSH-ключ**, который выведет установщик. Если пропустили SFTP, повторите `sh install.sh` после получения доступа. Ключи и пароли сохранятся.
+3. Откройте `/start`, проверьте поддержку, тарифы, тестовую оплату и подключение по выданному ключу до запуска продаж.
 
-- the bot token, service name, your Telegram ID and the support username;
-- the YooKassa shop (optional, can be set later in the bot);
-- the VPN server access from the team: SFTP host, port, user, host key and the link template (optional, can be added by running it again).
+Не публикуйте `bot/.env`, закрытые ключи и подписки. [Настройка оформления](docs/branding.md) доступна без Telegram Premium.
 
-It generates the encryption key, the database password and the bot's SSH key for the VPN server, writes `bot/.env` (mode 600), and starts the bot. Running it again keeps the generated keys and passwords and offers the user names given before.
+## Мониторинг по желанию
 
-At the end it prints the bot's public key. Send it to the team that runs your VPN server: their Salt sets up the part that receives the key list, and they give you the SFTP host, port, user and host key to enter.
+По умолчанию выключен. Для каждого подключения нужен изолированный контейнер с TUN на Linux вне проверяемого VPN. Можно использовать VDS бота, если хватает ресурсов. Отдельный сервер позволит проверять VPN независимо от нагрузки на бота.
+
+1. Подготовьте служебную подписку, ожидаемый IP выхода и независимую HTTPS-страницу, возвращающую IP клиента.
+2. Добавьте бота в закрытую группу. [Настройте контейнер, маршрут и обработку отчётов](monitoring/README.md).
+3. В личном чате с ботом отправьте `/monitor_on <chat_id>`. Для группы с темами добавьте ID темы вторым аргументом. Проверьте уведомления о сбое и восстановлении. Отключить отправку можно командой `/monitor_off`.
+
+## Чеки для самозанятых
+
+[Модуль НПД](docs/npd.md) экспериментальный и по умолчанию выключен. При проверке СМС получен HTTP 422. Рабочая выдача чеков не подтверждена. Не включайте автоматическую регистрацию доходов в рабочем магазине.
+
+## Для разработчиков
+
+Бот основан на remnashop. Вместо панели Remnawave используется `bot/src/infrastructure/dobby/`.
+
+[Архитектура](docs/architecture.md) · [Замена Remnawave](docs/remnawave-map.md) · [Сборка и тесты](docs/development.md)
 
 ## License
 

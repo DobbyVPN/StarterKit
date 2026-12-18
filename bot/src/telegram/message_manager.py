@@ -8,6 +8,7 @@ from aiogram_dialog.manager.message_manager import SEND_METHODS
 from aiogram_dialog.manager.message_manager import MessageManager as MessageManagerProtocol
 
 from src.core.branding import ROOT, SYMBOLS, load_map
+from src.npd.cards import show as show_with_receipt
 from src.telegram.cards import CardMedia
 
 _BANNER_HEADINGS = load_map(ROOT / "banner-headings.json")
@@ -46,7 +47,7 @@ class MessageManager(MessageManagerProtocol):
         media = new_message.media
         if media and media.path and new_message.text:
             new_message.text = banner_caption(media.path, new_message.text) or None
-        return await super().show_message(bot, new_message, old_message)
+        return await show_with_receipt(super().show_message, bot, new_message, old_message)
 
     async def get_media_source(self, media: MediaAttachment, bot: Bot) -> InputFile | str:
         if isinstance(media, CardMedia) and not media.file_id:

@@ -215,3 +215,60 @@ async def test_canceled_payment_activates_nothing(container: AsyncContainer) -> 
         assert await state(container, user_id, payment_id) == ("CANCELED", 0)
     finally:
         await cleanup(container, user_id)
+
+
+async def test_receipt_recovery_reads_only_new_paid_orders(container, tmp_path):
+    """Missed immediate job, then two sweeps with a real transaction and fake APIs."""
+    from contextlib import closing
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from src.application.common.dao import TransactionDao, UserDao
+    from src.core.enums import TransactionStatus
+    from src.infrastructure.taskiq.tasks.npd import process
+    from src.npd.ledger import connect, initialize
+
+    old_user, old_key = await make_user_and_payment(container)
+    initialize(tmp_path, "123")
+    user, key = await make_user_and_payment(container)
+    try:
+        StubGateway.status = TransactionStatus.COMPLETED
+        await confirm(container, old_key, "poller")
+        await confirm(container, key, "poller")
+        gateway = SimpleNamespace(
+            data=SimpleNamespace(settings=SimpleNamespace(shop_id="123")),
+            receipt_payment=AsyncMock(
+                return_value={
+                    "id": str(key),
+                    "test": False,
+                    "paid": True,
+                    "status": "succeeded",
+                    "amount": {"currency": "RUB", "value": "2.00"},
+                    "captured_at": datetime.now(timezone.utc).isoformat(),
+                    "recipient": {"account_id": "123"},
+                }
+            ),
+        )
+        with closing(connect(tmp_path)) as db:
+            for _ in range(2):
+                async with container(scope=Scope.REQUEST) as request:
+                    await process(
+                        db,
+                        await request.get(AsyncSession),
+                        await request.get(TransactionDao),
+                        await request.get(UserDao),
+                        SimpleNamespace(system=AsyncMock(return_value=gateway)),
+                        AsyncMock(),
+                        999,
+                        "",
+                    )
+            gateway.receipt_payment.assert_awaited_once_with(key)
+            assert [tuple(row) for row in db.execute("SELECT payment,state FROM jobs")] == [
+                (str(key), "pending")
+            ]
+    finally:
+        await cleanup(container, user)
+        await cleanup(container, old_user)

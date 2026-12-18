@@ -1,0 +1,34 @@
+services:
+  npd-init:
+    environment: {REHEARSAL: "no"}
+    image: starterkit-npd:pilot-amd64
+    build: {context: ., dockerfile: Dockerfile}
+  npd-guard:
+    image: starterkit-npd:pilot-amd64
+    network_mode: bridge
+    restart: unless-stopped
+    environment:
+      MODE: browser
+      NPD_SHOP: ${NPD_SHOP:?shop}
+      NPD_BROWSER_RELEASE: ${NPD_BROWSER_RELEASE:-blocked}
+    secrets: [inn]
+  npd-caddy:
+    image: starterkit-caddy:pilot-amd64
+    network_mode: bridge
+    restart: unless-stopped
+    volumes: [./Caddyfile:/Caddyfile:ro]
+  npd-firefox:
+    image: starterkit-npd:pilot-amd64
+    restart: unless-stopped
+    environment: {MODE: browser}
+    secrets: [profile_key]
+    volumes:
+      - type: bind
+        source: ${NPD_VAULT:?encrypted profile folder}
+        target: /vault
+        bind: {create_host_path: false}
+secrets:
+  inn:
+    file: ${NPD_INN_FILE:?private file}
+  profile_key:
+    file: ${NPD_KEY_FILE:?private file}

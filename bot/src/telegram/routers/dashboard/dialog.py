@@ -4,6 +4,7 @@ from aiogram_dialog.widgets.input import MessageInput
 from src.application.common.policy import Permission
 from src.core.enums import BannerName
 from src.telegram.keyboards import back_main_menu_button
+from src.telegram.receipts import entry
 from src.telegram.states import (
     Dashboard,
     DashboardAccess,
@@ -45,6 +46,7 @@ dashboard = Window(
             when=require_permission(Permission.VIEW_STATISTICS),
         ),
     ),
+    Row(entry(True)),
     Row(
         Start(
             text=I18nFormat("btn-dashboard.broadcast"),

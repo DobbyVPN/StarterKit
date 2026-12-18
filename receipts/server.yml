@@ -1,0 +1,32 @@
+# Merge from project root, after docker-compose.yml. Disabled until explicit release.
+include:
+  - path: [receipts/compose.yml, receipts/vds.yml]
+    project_directory: receipts
+x-module: &module
+  STARTERKIT_RECEIPTS: self-employed-b2c-yookassa
+  NPD_ALLOW_SUBMISSION: "no"
+  NPD_BRIDGE: browser
+  NPD_SHOP: ${NPD_SHOP:?set shop}
+  NPD_BROWSER_RELEASE: ${NPD_BROWSER_RELEASE:-blocked}
+x-queue: &queue
+  type: bind
+  source: ${NPD_QUEUE:?existing ledger directory}
+  target: /npd
+  bind: {create_host_path: false}
+services:
+  remnashop:
+    image: starterkit-bot:npd-pilot-amd64
+    pull_policy: never
+    environment: *module
+    volumes: [*queue]
+  remnashop-taskiq-worker:
+    image: starterkit-bot:npd-pilot-amd64
+    pull_policy: never
+    environment: *module
+    volumes:
+      - *queue
+      - jobs:/jobs:ro
+  remnashop-taskiq-scheduler:
+    image: starterkit-bot:npd-pilot-amd64
+    pull_policy: never
+    environment: *module
