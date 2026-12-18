@@ -19,6 +19,7 @@ from src.core.config import AppConfig
 from src.core.enums import Currency, PaymentGatewayType, TransactionStatus
 from src.infrastructure.database.models import Transaction
 from src.infrastructure.taskiq.broker import broker
+from src.infrastructure.taskiq.schedules import PERIODIC
 from src.npd.delivery import collect, flush
 from src.npd.ledger import connect, enabled, refund, verify
 
@@ -107,7 +108,7 @@ _next_alert = 0.0
 
 if enabled():
 
-    @broker.task(schedule=[{"cron": "* * * * *"}], retry_on_error=False)
+    @broker.task(**PERIODIC["npd:sync_receipts"])
     @inject(patch_module=True)
     async def sync_receipts(
         session: FromDishka[AsyncSession],

@@ -9,11 +9,14 @@ from packaging.version import Version
 
 from src.core.enums import Currency
 
-BASE_DIR: Final[Path] = Path(__file__).resolve().parents[2]
+from .runtime import (
+    BASE_DIR,  # noqa: F401 - compatibility export
+    LOG_DIR,  # noqa: F401 - compatibility export
+)
+
 ASSETS_DIR: Final[Path] = BASE_DIR / "assets"
 ASSETS_DEFAULT_DIR: Final[Path] = BASE_DIR / "assets.default"
 BACKUP_DIR: Final[Path] = BASE_DIR / "backups"
-LOG_DIR: Final[Path] = BASE_DIR / "logs"
 
 # Per-currency default price for a freshly added plan duration (mirrors the
 # configurator's 30-day tier). Avoids the absurd USD=100 shared default.

@@ -6,6 +6,12 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --compile-bytecode \
     && rm -rf .venv/lib/python3.12/site-packages/{pip,setuptools,wheel}*
 
+ARG LAZY_TELEGRAM=1
+COPY tools/lazy_telegram.py /tmp/lazy_telegram.py
+RUN if [ "$LAZY_TELEGRAM" = 1 ]; then \
+    python /tmp/lazy_telegram.py .venv/lib/python3.12/site-packages/aiogram/types/__init__.py; \
+    fi
+
 FROM python:3.12-alpine AS final
 WORKDIR /opt/remnashop
 

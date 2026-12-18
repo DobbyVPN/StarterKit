@@ -5,6 +5,7 @@ from dishka.integrations.taskiq import FromDishka, inject
 
 from src.infrastructure.dobby.payment_check import PaymentStatusChecker
 from src.infrastructure.taskiq.broker import broker
+from src.infrastructure.taskiq.schedules import PERIODIC
 
 
 # Fast checks of one new payment: every few seconds at first, then less often (see
@@ -23,7 +24,7 @@ async def watch_payment_task(
 
 # Every minute: all pending payments, including ones whose fast checks were lost on a
 # restart. Gives up on payments older than GIVE_UP_AFTER.
-@broker.task(schedule=[{"cron": "* * * * *"}], retry_on_error=False)
+@broker.task(**PERIODIC["dobby_payments:sweep_pending_payments_task"])
 @inject(patch_module=True)
 async def sweep_pending_payments_task(checker: FromDishka[PaymentStatusChecker]) -> None:
     await checker.sweep()
