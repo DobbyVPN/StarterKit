@@ -57,6 +57,7 @@ async def menu_getter(
         data: dict[str, Any] = {
             # user
             "telegram_id": user.telegram_id,
+            "storefront": settings.access.storefront,
             "email": user.email,
             "name": user.name,
             "personal_discount": personal_discount,
@@ -100,7 +101,7 @@ async def menu_getter(
 
         if not menu_data.current_subscription:
             logger.debug(f"{user.log} has no active subscription")
-            trial_plan = menu_data.available_trial
+            trial_plan = None if settings.access.storefront else menu_data.available_trial
             trial_is_free = True
             trial_price_str = ""
             if trial_plan and menu_data.is_trial_available:
@@ -368,6 +369,10 @@ async def connect_getter(
         "url_ios": dobby_config.download_url_ios,
         "url_android": await android_link.get(),
         "url_windows": dobby_config.download_url_windows,
+        "split_mac": bool(
+            dobby_config.download_url_macos_intel
+            and dobby_config.download_url_macos_intel != dobby_config.download_url_macos
+        ),
         "url_macos": dobby_config.download_url_macos,
         "url_macos_intel": dobby_config.download_url_macos_intel,
         "guide_url": dobby_config.connect_guide_url,

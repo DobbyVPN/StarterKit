@@ -4,6 +4,7 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from src.application.common import Notifier
+from src.infrastructure.services.owner_notices import HELP_CALLBACK
 from src.telegram.states import Notification
 
 router = Router(name=__name__)
@@ -23,3 +24,12 @@ async def on_close_notification(
         message_id=callback.message.message_id,
     )
     await callback.answer()
+
+
+@router.callback_query(F.data == HELP_CALLBACK)
+async def on_inline_help(callback: CallbackQuery) -> None:
+    await callback.answer(
+        "Откройте @BotFather → /mybots → выберите бота → Bot Settings → Inline Mode → Enable. "
+        "Затем снова попробуйте пригласить друга.",
+        show_alert=True,
+    )

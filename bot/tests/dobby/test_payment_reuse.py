@@ -1,7 +1,10 @@
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Optional
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
+
+import pytest
 
 from src.application.dto import (
     PaymentResultDto,
@@ -83,6 +86,9 @@ def make(gateway: FakeGateway, existing: Optional[TransactionDto]) -> CreatePaym
         get_payment_gateway_instance=SimpleNamespace(system=get_gateway),  # type: ignore[arg-type]
         translator_hub=SimpleNamespace(get_translator_by_locale=lambda locale: translator),  # type: ignore[arg-type]
         payment_watcher=Watcher(),
+        settings_dao=SimpleNamespace(
+            get=AsyncMock(return_value=SimpleNamespace(access=SimpleNamespace(storefront=False)))
+        ),  # type: ignore[arg-type]
     )
 
 
@@ -145,3 +151,13 @@ async def test_new_payment_when_there_is_nothing_to_reuse() -> None:
     result = await make(gateway, None)._execute(USER, request())
     assert gateway.created == 1
     assert result.url == "https://pay.example.invalid/new"
+
+
+@pytest.mark.parametrize("existing", [None, unpaid()])
+async def test_storefront_prevents_creation_and_reuse(existing) -> None:
+    gateway = FakeGateway(pending_url="https://pay.example.invalid/existing")
+    use_case = make(gateway, existing)
+    use_case.settings_dao.get.return_value.access.storefront = True
+    with pytest.raises(ValueError, match="Storefront"):
+        await use_case._execute(USER, request())
+    assert gateway.created == 0

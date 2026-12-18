@@ -49,11 +49,9 @@ class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
         "https://github.com/DobbyVPN/DobbyVPN/releases/latest/download/dobbyVPN-windows-amd64.msi"
     )
     download_url_macos: str = (
-        "https://github.com/DobbyVPN/DobbyVPN/releases/latest/download/dobbyVPN-macos-aarch64.pkg"
+        "https://github.com/DobbyVPN/DobbyVPN/releases/latest/download/dobbyVPN-macos-universal.pkg"
     )
-    download_url_macos_intel: str = (
-        "https://github.com/DobbyVPN/DobbyVPN/releases/latest/download/dobbyVPN-macos-amd64.pkg"
-    )
+    download_url_macos_intel: str = ""  # Optional separate installer for custom builds.
     # The Android file name carries the version, so by default the bot looks the current
     # file up in the latest release of this repository. Set a URL to use it instead.
     download_url_android: str = ""

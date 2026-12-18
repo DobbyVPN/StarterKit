@@ -15,6 +15,7 @@ from src.application.common import (
 from src.application.common.dao import (
     PaymentGatewayDao,
     ReferralDao,
+    SettingsDao,
     SubscriptionDao,
     TransactionDao,
     UserDao,
@@ -152,12 +153,14 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
     def __init__(
         self,
         uow: UnitOfWork,
+        settings_dao: SettingsDao,
         payment_gateway_dao: PaymentGatewayDao,
         transaction_dao: TransactionDao,
         get_payment_gateway_instance: GetPaymentGatewayInstance,
         translator_hub: TranslatorHub,
         payment_watcher: PaymentWatcher,
     ) -> None:
+        self.settings_dao = settings_dao
         self.uow = uow
         self.payment_gateway_dao = payment_gateway_dao
         self.transaction_dao = transaction_dao
@@ -166,6 +169,8 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
         self.payment_watcher = payment_watcher
 
     async def _execute(self, actor: UserDto, data: CreatePaymentDto) -> PaymentResultDto:
+        if (await self.settings_dao.get()).access.storefront:
+            raise ValueError("Storefront is read-only")
         gateway_instance = await self.get_payment_gateway_instance.system(data.gateway_type)
         i18n = self.translator_hub.get_translator_by_locale(actor.language)
 
@@ -345,6 +350,7 @@ class ProcessPayment(Interactor[ProcessPaymentDto, None]):
     def __init__(
         self,
         uow: UnitOfWork,
+        settings_dao: SettingsDao,
         user_dao: UserDao,
         transaction_dao: TransactionDao,
         subscription_dao: SubscriptionDao,
@@ -355,6 +361,7 @@ class ProcessPayment(Interactor[ProcessPaymentDto, None]):
         assign_referral_rewards: AssignReferralRewards,
         purchase_subscription: PurchaseSubscription,
     ) -> None:
+        self.settings_dao = settings_dao
         self.uow = uow
         self.user_dao = user_dao
         self.transaction_dao = transaction_dao
@@ -367,6 +374,11 @@ class ProcessPayment(Interactor[ProcessPaymentDto, None]):
         self.purchase_subscription = purchase_subscription
 
     async def _execute(self, actor: UserDto, data: ProcessPaymentDto) -> None:
+        if (await self.settings_dao.get()).access.storefront:
+            return
+        await self._process(data)
+
+    async def _process(self, data: ProcessPaymentDto) -> None:
         payment_id = data.payment_id
         new_status = data.new_transaction_status
 

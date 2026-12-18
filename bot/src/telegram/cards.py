@@ -99,6 +99,14 @@ ADMIN_CARDS = {
 def card_for(section: str, data: dict[str, Any]) -> Card | None:
     if section in ADMIN_CARDS:
         return ADMIN_CARDS[section]
+    if section in {"storefront", "preview_order"} or (section == "none" and data.get("storefront")):
+        return Card(
+            "Тарифы" if section != "preview_order" else "Предпросмотр", "Оплата пока недоступна"
+        )
+    return _subscription_card(section, data)
+
+
+def _subscription_card(section: str, data: dict[str, Any]) -> Card | None:
     if section == "invite":
         return Card("Пригласить друзей", "Поделитесь своей ссылкой")
     if section == "none":

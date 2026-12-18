@@ -7,6 +7,7 @@ from src.telegram.keyboards import main_menu_button
 from src.telegram.states import DashboardRemnashop, RemnashopNotifications
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, Column, Row, Select, Start, SwitchTo
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import (
     system_default_route_getter,
@@ -61,6 +62,7 @@ user = Window(
     I18nFormat("msg-notifications-user"),
     Column(
         Select(
+            style=enabled_style(F["item"]["enabled"]),
             text=I18nFormat(
                 "btn-notifications.user-choice",
                 notification_type=F["item"]["notification_type"],
@@ -97,6 +99,7 @@ system = Window(
     ),
     Column(
         Select(
+            style=enabled_style(F["item"]["enabled"]),
             text=I18nFormat(
                 "btn-notifications.system-choice",
                 notification_type=F["item"]["notification_type"],
@@ -127,6 +130,7 @@ system_type = Window(
     I18nFormat("msg-notifications-system-type"),
     Row(
         Button(
+            style=enabled_style(F["is_active"]),
             text=I18nFormat("btn-notifications.active-toggle"),
             id="toggle",
             on_click=on_system_type_toggle,

@@ -5,6 +5,8 @@ from aiogram.fsm.state import State, StatesGroup
 
 class MainMenu(StatesGroup):
     MAIN = State()
+    STOREFRONT = State()
+    PREVIEW_ORDER = State()
     DEVICES = State()
     DEVICE_CONFIRM_DELETE = State()
     DEVICE_CONFIRM_DELETE_ALL = State()
@@ -19,6 +21,8 @@ class MainMenu(StatesGroup):
     MY_VPN = State()
     GIFT_SELF = State()
     HOW_IT_WORKS = State()
+    INFORMATION = State()
+    TERMS = State()
 
 
 class Notification(StatesGroup):
@@ -27,6 +31,7 @@ class Notification(StatesGroup):
 
 class Subscription(StatesGroup):
     MAIN = State()
+    TERMS = State()
     PROMOCODE = State()
     PLAN = State()
     PLANS = State()
@@ -179,6 +184,7 @@ class RemnashopNotifications(StatesGroup):
 
 
 class RemnashopPlans(StatesGroup):
+    OPTIONS = State()
     MAIN = State()
     IMPORT = State()
     EXPORT = State()

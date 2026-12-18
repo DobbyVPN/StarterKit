@@ -19,6 +19,7 @@ from src.telegram.widgets.kbd import (
     Start,
     SwitchTo,
 )
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import (
     currency_getter,
@@ -55,6 +56,7 @@ gateways = Window(
                     on_click=on_gateway_test,
                 ),
                 Button(
+                    style=enabled_style(F["item"]["is_active"]),
                     text=I18nFormat("btn-gateway.active-toggle", is_active=F["item"]["is_active"]),
                     id="active_toggle",
                     on_click=on_active_toggle,
@@ -204,7 +206,7 @@ placement = Window(
                 id="gateway",
             ),
             Button(
-                text=Format("🔼"),
+                text=Format("↑"),
                 id="move",
                 on_click=on_gateway_move,
             ),

@@ -65,7 +65,7 @@ class YookassaGateway(BasePaymentGateway):
     async def handle_create_payment(self, amount: Decimal, details: str) -> PaymentResultDto:
         payload = await self._create_payment_payload(str(amount), details)
         headers = {"Idempotence-Key": str(uuid.uuid4())}
-        logger.debug(f"Creating payment payload: {payload}")
+        logger.debug("Creating payment")
 
         last_connect_error: ConnectError | None = None
 

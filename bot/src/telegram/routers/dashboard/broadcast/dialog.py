@@ -18,6 +18,7 @@ from src.telegram.widgets.kbd import (
     Start,
     SwitchTo,
 )
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import buttons_getter, list_getter, plans_getter, send_getter, view_getter
 from .handlers import (
@@ -180,6 +181,7 @@ plan = Window(
     I18nFormat("msg-broadcast-plan-select"),
     Column(
         Select(
+            style=enabled_style(F["item"]["is_active"]),
             text=I18nFormat(
                 "btn-broadcast.plan-title",
                 name=F["item"]["name"],

@@ -4,7 +4,25 @@ from fluent_compiler.bundle import FluentBundle
 from fluentogram.storage.base import BaseStorage
 from fluentogram.translator import FluentTranslator
 
-from src.core.branding import ROOT, personalize
+from src.core.branding import BUTTON_COPY, ROOT, personalize, style_template
+
+
+def _read_template(path: Path) -> str:
+    source = path.read_text("utf8")
+    if path.name == "buttons.ftl":
+        for original, replacement in BUTTON_COPY.items():
+            if original:
+                source = source.replace(original, replacement)
+        return source
+    if path.name == "utils.ftl":
+        # Inline query fields also support plain text, so keep their labels free of HTML.
+        return "\n\n".join(
+            block if block.startswith("inline-invite =") else style_template(block)
+            for block in source.split("\n\n")
+        )
+    if path.name in {"notifications.ftl", "events.ftl", "messages.ftl"}:
+        return style_template(source)
+    return source
 
 
 class LayeredFileStorage(BaseStorage):
@@ -23,9 +41,10 @@ class LayeredFileStorage(BaseStorage):
         self._load_translations()
         self._brand: dict[str, FluentTranslator] = {}
         for locale in self._default_translators.keys() | self._custom_translators.keys():
-            override = ROOT / locale / "custom.ftl"
-            if override.is_file():
-                self._brand[locale] = self._make_translator(locale, [override.read_text("utf8")])
+            files = (ROOT / locale / name for name in ("custom.ftl", "owner.ftl"))
+            sources = [path.read_text("utf8") for path in files if path.is_file()]
+            if sources:
+                self._brand[locale] = self._make_translator(locale, sources)
 
     def _make_translator(self, locale: str, texts: list[str]) -> FluentTranslator:
         return FluentTranslator(
@@ -50,7 +69,7 @@ class LayeredFileStorage(BaseStorage):
                         locale, [custom.read_text("utf8")]
                     )
                 texts = [
-                    f.read_text("utf8")
+                    _read_template(f)
                     for f in sorted(locale_dir.rglob("*.ftl"))
                     if f.name != "custom.ftl"
                 ]
@@ -66,7 +85,7 @@ class LayeredFileStorage(BaseStorage):
             locale = locale_dir.name
 
             # Load all default .ftl files
-            default_texts = [f.read_text("utf8") for f in sorted(locale_dir.rglob("*.ftl"))]
+            default_texts = [_read_template(f) for f in sorted(locale_dir.rglob("*.ftl"))]
             if default_texts:
                 translator = self._make_translator(locale, default_texts)
                 self._default_translators[locale] = translator

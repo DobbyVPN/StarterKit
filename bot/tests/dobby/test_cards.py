@@ -119,3 +119,10 @@ def test_generated_owner_and_invitation_cards() -> None:
     assert users and users.title == "Пользователи"
     assert invite and not invite.tag and "private" not in str(invite)
     assert cards.render(invite) != cards.render(users)
+
+
+@pytest.mark.parametrize("section", ["none", "storefront", "preview_order"])
+def test_storefront_does_not_advertise_trial_or_payment(section: str) -> None:
+    card = cards.card_for(section, {"storefront": True, "free_trial_days": 7})
+    assert card and "Оплата пока недоступна" in str(card)
+    assert "бесплатно" not in str(card)

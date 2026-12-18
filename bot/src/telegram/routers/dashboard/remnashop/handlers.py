@@ -1,7 +1,5 @@
-import shutil
-import tempfile
-import zipfile
-from pathlib import Path
+import asyncio
+import base64
 from uuid import UUID
 
 from aiogram.types import CallbackQuery
@@ -18,15 +16,15 @@ from src.application.use_cases.misc.queries.logs import GetLogs
 from src.application.use_cases.user.commands.roles import RevokeRole
 from src.core.constants import LOG_DIR, USER_KEY
 from src.core.enums import MediaType
+from src.core.exceptions import FileNotFoundError as MissingLog
 from src.core.exceptions import LogsToFileDisabledError
 from src.core.logger import LOG_FILENAME
+from src.core.safe_log import export
 from src.telegram.routers.dashboard.users.user.handlers import (
     start_user_transaction_window,
     start_user_window,
 )
 from src.telegram.utils import is_double_click
-
-_TELEGRAM_FILE_SIZE_LIMIT = 50 * 1024 * 1024  # 50 MB
 
 
 @inject
@@ -39,41 +37,37 @@ async def on_logs_request(
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
 
-    tmp_dir: Path | None = None
+    await send_log_report(user, widget.widget_id == "log_errors", notifier, get_logs)
+
+
+async def send_log_report(
+    user: TelegramUserDto,
+    errors: bool,
+    notifier: Notifier,
+    get_logs: GetLogs,
+) -> None:
     try:
         log_file = await get_logs(user)
-
-        send_path = log_file.path
-        send_name = log_file.display_name
-
-        if send_path.stat().st_size > _TELEGRAM_FILE_SIZE_LIMIT:
-            tmp_dir = Path(tempfile.mkdtemp())
-            zip_path = tmp_dir / f"{log_file.display_name}.zip"
-            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                zf.write(send_path, log_file.display_name)
-            send_path = zip_path
-            send_name = zip_path.name
-            logger.info(f"{user.log} Log file compressed to zip before sending")
-
+        content = await asyncio.to_thread(export, log_file.path, errors)
+        name = ("errors-" if errors else "journal-") + log_file.display_name
         await notifier.notify_user(
             user=user,
             payload=MessagePayloadDto(
                 i18n_key="",
-                media=MediaDescriptorDto(kind="fs", value=str(send_path), filename=send_name),
+                media=MediaDescriptorDto(
+                    kind="bytes", value=base64.b64encode(content).decode(), filename=name
+                ),
                 media_type=MediaType.DOCUMENT,
-                delete_after=None,
+                delete_after=300,
                 disable_default_markup=False,
             ),
         )
-    except FileNotFoundError:
+    except (FileNotFoundError, MissingLog):
         logger.error(f"{user.log} Log file not found at '{LOG_DIR}/{LOG_FILENAME}'")
         await notifier.notify_user(user, i18n_key="ntf-error.log-not-found")
     except LogsToFileDisabledError:
         logger.debug(f"Logs request denied for {user.log}: file logging is off")
         await notifier.notify_user(user, i18n_key="ntf-error.logs-disabled")
-    finally:
-        if tmp_dir is not None:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 @inject

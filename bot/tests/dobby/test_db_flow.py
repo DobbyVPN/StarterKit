@@ -68,6 +68,10 @@ async def container(
         context={AppConfig: AppConfig.get(), BgManagerFactory: object()},
         skip_validation=True,
     )
+    from src.application.use_cases.settings.commands.defaults import CreateDefaultSettings
+
+    async with container(scope=Scope.REQUEST) as request:
+        await (await request.get(CreateDefaultSettings)).system()
     yield container
     await container.close()
 

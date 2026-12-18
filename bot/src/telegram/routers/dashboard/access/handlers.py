@@ -7,6 +7,8 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 from loguru import logger
 
+from src.application.common.dao import SettingsDao
+from src.application.common.uow import UnitOfWork
 from src.application.dto import TelegramUserDto
 from src.application.use_cases.settings.commands.access import (
     ChangeAccessMode,
@@ -97,3 +99,32 @@ async def on_channel_input(
     dialog_manager.show_mode = ShowMode.EDIT
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
     await update_channel_requirement(user, message.text or "")
+
+
+@inject
+async def on_storefront_toggle(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    settings_dao: FromDishka[SettingsDao],
+    uow: FromDishka[UnitOfWork],
+) -> None:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    if not user.is_owner or user.telegram_id != callback.from_user.id:
+        await callback.answer("Только для владельца", show_alert=True)
+        return
+    async with uow:
+        settings = await settings_dao.get()
+        access = settings.access
+        access.storefront = not access.storefront
+        access.payments_allowed = False
+        if access.storefront:
+            access.registration_allowed = True
+            access.mode = AccessMode.PUBLIC
+        await settings_dao.update(settings)
+        await uow.commit()
+    await callback.answer(
+        "Витрина включена"
+        if access.storefront
+        else "Витрина выключена. Платежи остаются отключены."
+    )

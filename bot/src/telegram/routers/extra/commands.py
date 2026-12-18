@@ -10,6 +10,7 @@ from src.application.common.dao import SettingsDao
 from src.application.dto import MessagePayloadDto, TelegramUserDto
 from src.core.enums import Command
 from src.telegram.keyboards import get_contact_support_keyboard
+from src.telegram.service_info import TERMS
 
 router = Router(name=__name__)
 
@@ -24,6 +25,9 @@ async def on_rules_command(
 ) -> None:
     logger.info(f"{user.log} Called '/rules' command")
 
+    if TERMS:
+        await message.answer(TERMS, parse_mode="HTML", disable_web_page_preview=True)
+        return
     settings = await settings_dao.get()
     await notifier.notify_user(
         user=user,

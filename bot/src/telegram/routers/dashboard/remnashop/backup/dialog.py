@@ -2,11 +2,13 @@ from aiogram.enums import ButtonStyle
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.style import Style
+from magic_filter import F
 
 from src.core.enums import BannerName
 from src.telegram.states import DashboardRemnashop, RemnashopBackup
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, Row, Start, SwitchTo
+from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import backup_getter
 from .handlers import (
@@ -23,6 +25,7 @@ main = Window(
     I18nFormat("msg-backup-main"),
     Row(
         Button(
+            style=enabled_style(F["enabled"]),
             text=I18nFormat("btn-backup.active-toggle"),
             id="active_toggle",
             on_click=on_active_toggle,
@@ -30,6 +33,7 @@ main = Window(
     ),
     Row(
         Button(
+            style=enabled_style(F["send_to_chat"]),
             text=I18nFormat("btn-backup.send-toggle"),
             id="send_toggle",
             on_click=on_toggle_send_to_chat,

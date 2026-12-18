@@ -2,14 +2,16 @@ from aiogram.enums import ButtonStyle
 from aiogram_dialog import Dialog, StartMode
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.style import Style
-from aiogram_dialog.widgets.text import Format
+from aiogram_dialog.widgets.text import Const, Format
 from magic_filter import F
 
 from src.application.common.policy import Permission
+from src.core.branding import personalize
 from src.core.constants import INLINE_QUERY_INVITE
 from src.core.enums import BannerName
 from src.telegram.keyboards import build_buttons_row
 from src.telegram.routers.dashboard.handlers import on_smart_search, on_transactions_list
+from src.telegram.service_info import INFORMATION, TERMS
 from src.telegram.states import (
     Dashboard,
     DashboardBroadcast,
@@ -47,6 +49,7 @@ from .handlers import (
     on_text_button_click,
     on_withdraw_points,
 )
+from .storefront import catalogue_window, order_window
 
 custom_buttons = (
     build_buttons_row(1, text_on_click=on_text_button_click),
@@ -66,6 +69,10 @@ menu = Window(
     I18nFormat("msg-client-mode", when=F["client_mode"]),
     I18nFormat("msg-main-menu", when=~F["admin_view"]),
     I18nFormat("msg-admin-home", when=F["admin_view"]),
+    Const(
+        "\nПокупка подписки откроется чуть позже. Уже можно выбрать срок и посмотреть цены.",
+        when=F["storefront"] & ~F["admin_view"] & (F["sub_state"] == "NONE"),
+    ),
     # Client screen (also for an admin viewing as a client)
     Group(
         # No subscription
@@ -160,6 +167,19 @@ menu = Window(
             ),
             when=F["web_enabled"],
         ),
+        *(
+            [
+                Row(
+                    SwitchTo(
+                        text=Const(personalize("[[icon:info|ℹ️]] Информация")),
+                        id="service_info",
+                        state=MainMenu.INFORMATION,
+                    )
+                )
+            ]
+            if INFORMATION
+            else []
+        ),
         *custom_buttons,
         when=~F["admin_view"],
     ),
@@ -241,7 +261,18 @@ download_links = (
     ),
     Row(
         Url(text=I18nFormat("btn-connect.windows"), id="dl_windows", url=Format("{url_windows}")),
-        SwitchTo(text=I18nFormat("btn-connect.macos"), id="dl_mac", state=MainMenu.MAC),
+        Url(
+            text=I18nFormat("btn-connect.macos"),
+            id="dl_universal",
+            url=Format("{url_macos}"),
+            when=~F["split_mac"],
+        ),
+        SwitchTo(
+            text=I18nFormat("btn-connect.macos"),
+            id="dl_mac",
+            state=MainMenu.MAC,
+            when=F["split_mac"],
+        ),
     ),
 )
 
@@ -304,7 +335,7 @@ connect = Window(
 )
 
 how_it_works = Window(
-    Banner(BannerName.MENU, "guide"),
+    Banner(BannerName.MENU, "guide", screen="connect"),
     I18nFormat("msg-menu-how-it-works"),
     Row(
         Button(
@@ -429,7 +460,7 @@ admin_catalog = Window(
 
 # The admin's own subscription, as a client sees it, plus a free grant for themselves.
 my_vpn = Window(
-    Banner(BannerName.MENU, "my_vpn"),
+    Banner(BannerName.MENU, "my_vpn", screen="subscription"),
     I18nFormat("msg-admin-my-vpn"),
     Row(
         SwitchTo(
@@ -462,7 +493,7 @@ my_vpn = Window(
 )
 
 gift_self = Window(
-    Banner(BannerName.MENU, "gift_self"),
+    Banner(BannerName.MENU, "gift_self", screen="gift"),
     I18nFormat("msg-admin-gift-self"),
     Row(
         Button(text=I18nFormat("btn-admin.gift-month"), id="gift_30", on_click=on_gift_self),
@@ -476,8 +507,29 @@ gift_self = Window(
     state=MainMenu.GIFT_SELF,
 )
 
+information = Window(
+    Const(INFORMATION or "Информация"),
+    *(
+        [SwitchTo(text=Const("Условия и оферта"), id="terms", state=MainMenu.TERMS)]
+        if TERMS
+        else []
+    ),
+    SwitchTo(text=I18nFormat("btn-back.general"), id="info_back", state=MainMenu.MAIN),
+    state=MainMenu.INFORMATION,
+)
+
+terms = Window(
+    Const(TERMS or "Условия не опубликованы"),
+    SwitchTo(text=I18nFormat("btn-back.general"), id="terms_back", state=MainMenu.INFORMATION),
+    state=MainMenu.TERMS,
+)
+
 router = Dialog(
     menu,
+    catalogue_window,
+    order_window,
+    information,
+    terms,
     connect,
     download,
     mac,
