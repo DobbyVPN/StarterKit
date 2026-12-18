@@ -11,6 +11,7 @@ from dishka.integrations.taskiq import FromDishka, inject
 from loguru import logger
 from redis.asyncio import Redis
 
+from src.core.branding import personalize
 from src.core.config import AppConfig
 from src.infrastructure.taskiq.broker import broker
 from src.infrastructure.taskiq.schedules import MONITOR_LABELS
@@ -37,6 +38,7 @@ class Topic:
             raise ValueError
         if not matches_target(plan, target):
             raise ValueError
+        body = personalize(body)
         if mid is not None:
             try:
                 await bot.edit_message_text(
