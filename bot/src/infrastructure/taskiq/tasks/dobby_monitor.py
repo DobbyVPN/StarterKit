@@ -1,0 +1,82 @@
+"""Optional monitor. Only the worker gets the read-only, sanitized inbox."""
+
+import os
+import time
+from dataclasses import dataclass
+from typing import TypedDict
+
+from aiogram import Bot
+from aiogram.exceptions import TelegramBadRequest
+from dishka.integrations.taskiq import FromDishka, inject
+from loguru import logger
+from redis.asyncio import Redis
+
+from src.core.config import AppConfig
+from src.infrastructure.taskiq.broker import broker
+from src.monitoring.observer import Plan, tick
+from src.monitoring.route import ROOT, approval_key, authorized, configured, matches_target
+
+
+class _ThreadOptions(TypedDict, total=False):
+    message_thread_id: int
+
+
+@dataclass
+class Topic:
+    bot: Bot
+    redis: Redis
+    plan: Plan
+
+    async def publish(self, chat: int, topic: int | None, body: str, mid: int | None) -> int:
+        if [chat, topic] != self.plan.route[-2:]:
+            raise ValueError
+        bot, plan = self.bot, self.plan
+        target = await bot.get_chat(chat_id=chat)
+        if not authorized(plan, await self.redis.get(approval_key(bot.id))):
+            raise ValueError
+        if not matches_target(plan, target):
+            raise ValueError
+        if mid is not None:
+            try:
+                await bot.edit_message_text(
+                    chat_id=chat, message_id=mid, text=body, parse_mode=None
+                )
+            except TelegramBadRequest as exc:
+                if "message is not modified" not in exc.message:
+                    raise
+            return mid
+        thread: _ThreadOptions = {}
+        if topic is not None:
+            thread["message_thread_id"] = topic
+        msg = await bot.send_message(
+            chat_id=chat,
+            **thread,
+            text=body,
+            parse_mode=None,
+            protect_content=True,
+        )
+        if msg.chat.id != chat or msg.message_thread_id != topic:
+            raise ValueError
+        return msg.message_id
+
+
+@broker.task(schedule=[{"cron": "* * * * *"}], retry_on_error=False)
+@inject(patch_module=True)
+async def monitor_task(
+    bot: FromDishka[Bot], config: FromDishka[AppConfig], redis: FromDishka[Redis]
+) -> None:
+    if os.getenv("DOBBY_MONITOR_ENABLED") != "1":
+        return
+    try:
+        key = approval_key(bot.id)
+        plan = configured(config.bot.owner_id, bot.id)
+        if not authorized(plan, await redis.get(key)):
+            return
+
+        failures = await tick(
+            plan, ROOT / "inbox", ROOT / "state", int(time.time()), Topic(bot, redis, plan).publish
+        )
+        if failures:
+            logger.error("Monitor delivery failed. No alternative destination used")
+    except Exception:
+        logger.error("Monitor unavailable. Check owner route, inbox and persistent state")

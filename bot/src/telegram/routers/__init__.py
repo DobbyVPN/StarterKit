@@ -3,6 +3,7 @@ from aiogram import Router
 from src.telegram.purchase_widget import router as purchase_widget_router
 
 from . import dashboard, extra, menu, subscription
+from .extra import monitor
 
 
 def setup_routers(router: Router) -> None:
@@ -11,6 +12,7 @@ def setup_routers(router: Router) -> None:
         extra.payment.router,
         extra.notification.router,
         extra.test.router,
+        monitor.router,
         extra.commands.router,
         extra.member.router,
         extra.channel_member.router,
