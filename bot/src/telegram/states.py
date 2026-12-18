@@ -3,6 +3,11 @@ from typing import Optional
 from aiogram.fsm.state import State, StatesGroup
 
 
+class Receipts(StatesGroup):
+    ADMIN = State()
+    MINE = State()
+
+
 class MainMenu(StatesGroup):
     MAIN = State()
     STOREFRONT = State()

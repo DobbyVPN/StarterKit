@@ -1,0 +1,342 @@
+"""Private, opt-in NPD screens. Fiscal retries are deliberately unavailable here."""
+
+import re
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
+from uuid import UUID
+
+from aiogram.types import InlineKeyboardButton
+from aiogram_dialog import Dialog
+from aiogram_dialog.api.entities.events import EVENT_CONTEXT_KEY
+from aiogram_dialog.widgets.kbd import Keyboard
+from aiogram_dialog.widgets.text import Const, Format
+from cryptography.fernet import InvalidToken
+
+from src.core.branding import ICONS, personalize
+from src.core.constants import CONFIG_KEY, USER_KEY
+from src.core.enums import BannerName, Role
+from src.npd import ledger
+from src.npd.cards import currency, personal, previous
+from src.npd.delivery import WARNINGS
+from src.telegram.states import Receipts
+from src.telegram.widgets import Banner, IgnoreUpdate
+from src.telegram.widgets.kbd import Cancel, Start
+from src.telegram.window import Window
+
+MSK = timezone(timedelta(hours=3))
+MONTHS = "Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь".split()
+LABELS = {
+    "pending": "В очереди",
+    "issuing": "Формируется",
+    "ready": "К отправке",
+    "sending": "Отправляется",
+    "sent": "Доставлен",
+    "delivery": "Не доставлен",
+    "refund": "Возврат",
+    "unknown": "Сверить с ФНС",
+    "resolved": "Проверен вручную",
+    "auth": "Нет доступа",
+    "invalid": "Ошибка проверки",
+    "check": "Проверить оплату",
+    "stale": "Время истекло",
+}
+
+
+def allowed(manager, owner):
+    if not ledger.enabled():
+        return False
+    data = manager.middleware_data
+    user = data[USER_KEY]
+    event = data.get(EVENT_CONTEXT_KEY)
+    if (
+        not event
+        or not event.chat
+        or not personal(event.chat)
+        or event.chat.id != user.telegram_id
+    ):
+        return False
+    if getattr(event, "user", None) and event.user.id != user.telegram_id:
+        return False
+    return not owner or (
+        user.role == Role.OWNER and data[CONFIG_KEY].bot.owner_id == user.telegram_id
+    )
+
+
+def icon(name, fallback):
+    return personalize(f"[[icon:{name}|{fallback}]]")
+
+
+def entry(owner):
+    return Start(
+        text=Const(icon("store", "🧾") + (" Чеки и налоги" if owner else " Мои чеки")),
+        id="tax" if owner else "my_receipts",
+        state=Receipts.ADMIN if owner else Receipts.MINE,
+        when=lambda data, widget, manager: allowed(manager, owner),
+    )
+
+
+def button(title, role, action=None, link=None, style=None):
+    return InlineKeyboardButton(
+        text=title,
+        icon_custom_emoji_id=ICONS.get(role),
+        url=link,
+        callback_data="rc:" + action if action else None,
+        style=style,
+    )
+
+
+def month(dt):
+    return dt.year * 12 + dt.month - 1
+
+
+def stamp(r):
+    if r["paid"]:
+        return datetime.fromisoformat(r["paid"]).astimezone(MSK)
+    return datetime.fromtimestamp(r["changed"], MSK)
+
+
+def problem(r):
+    return r["state"] in WARNINGS and (r["state"] != "pending" or r["notified"])
+
+
+def page_rows(rows, page):
+    page = min(max(0, page), max(0, (len(rows) - 1) // 6))
+    nav = []
+    if page:
+        nav.append(button("← Новее", "back", f"p{page - 1}"))
+    if (page + 1) * 6 < len(rows):
+        nav.append(button("Старее →", "clock", f"p{page + 1}"))
+    return rows[page * 6 : page * 6 + 6] + ([nav] if nav else [])
+
+
+def overview(rows, selected, now, first):
+    total = sum(
+        (
+            Decimal(r["amount"])
+            for r in rows
+            if r["paid"] and r["amount"] and r["state"] not in ("refund", "resolved")
+        ),
+        Decimal(0),
+    )
+    tax = (total * Decimal("0.04")).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+    sent = sum(r["state"] == "sent" for r in rows)
+    problems = sum(map(problem, rows))
+    pending = sum(
+        r["state"] in ("pending", "issuing", "ready", "sending") and not problem(r) for r in rows
+    )
+    text = (
+        f"<b>{MONTHS[selected % 12]} {selected // 12}</b>\n\n"
+        f"{icon('pay', '💳')} Оплачено в боте · <b>{currency(total)}</b>\n"
+        f"{icon('stats', '📊')} Налог ≈ <b>{currency(tax)}</b> · 4%\n\n"
+        f"{icon('status_check', '✅')} Доставлено {sent} из {len(rows)}"
+    )
+    if problems:
+        text += f"\n{icon('warn', '⚠️')} Требуют внимания · {problems}"
+    if pending:
+        text += f"\nВ обработке · {pending}"
+    if any(r["state"] in ("refund", "resolved", "invalid", "check") for r in rows):
+        text += "\nСуммы после возвратов и ручных сверок проверьте отдельно."
+    nav = [button(MONTHS[(selected - 1) % 12], "back", "prev")] if selected > first else []
+    if selected < now:
+        nav.append(button(MONTHS[(selected + 1) % 12] + " →", "clock", "next"))
+    else:
+        nav.append(button(MONTHS[selected % 12], "clock", "refresh", style="success"))
+    keys = [nav, [button("История чеков", "store", "history")]]
+    if problems:
+        keys.append([button(f"Требует внимания · {problems}", "warn", "issues", style="primary")])
+    keys.append([button("Как рассчитан налог", "info", "tax")])
+    return text, keys
+
+
+def admin_view(db, state):
+    now = month(datetime.now(MSK))
+    first = min(
+        now,
+        month(
+            datetime.fromisoformat(db.execute("SELECT since FROM config").fetchone()[0]).astimezone(
+                MSK
+            )
+        ),
+    )
+    selected = max(first, min(now, state.get("month", now)))
+    rows = [
+        r
+        for r in db.execute("SELECT * FROM jobs WHERE state!='sandbox'")
+        if month(stamp(r)) == selected
+    ]
+    rows.sort(key=stamp, reverse=True)
+    view = state.get("view", "main")
+    if view == "main":
+        state["month"] = selected
+        return overview(rows, selected, now, first)
+    back = [[button("Назад", "back", "main")]]
+    if view == "tax":
+        return (
+            "<b>Предварительный расчёт</b>\n\nСумма подтверждённых оплат физлиц "
+            "через ЮKassa в боте до вычета комиссии × 4%. "
+            "Период определяется по времени Москвы. Возвраты и ручные сверки исключены. "
+            "Бонус и другие доходы здесь не учтены.\n\nИтоговую сумму проверьте в «Моём налоге».",
+            back,
+        )
+    if view == "detail":
+        r = next((x for x in rows if x["payment"] == state.get("order")), None)
+        if not r:
+            return "Платёж не найден.", back
+        status = r["state"]
+        text = f"<b>{LABELS[status]}</b>\n\n{stamp(r):%d.%m.%Y · %H:%M}\n"
+        if r["amount"]:
+            text += f"Подписка на {r['days']} дн. · <b>{currency(r['amount'])}</b>\n"
+        text += f"Заказ · {UUID(r['payment']).hex[:8].upper()}"
+        keys = []
+        if status == "delivery":
+            text += "\n\nДоход зарегистрирован. Повторится только отправка чека покупателю."
+            keys.append(
+                [
+                    button(
+                        "Отправить чек ещё раз",
+                        "store",
+                        "retry" + UUID(r["payment"]).hex,
+                        style="primary",
+                    )
+                ]
+            )
+        elif problem(r):
+            text += "\n\n" + WARNINGS[status]
+        return text, keys + [[button("Назад", "back", "list")]]
+    issues = view == "issues"
+    title = "Требуют внимания" if issues else "История чеков"
+    items = [
+        [
+            button(
+                f"{stamp(r):%d.%m} · "
+                + (currency(r["amount"]) + " · " if r["amount"] else "")
+                + LABELS[r["state"]],
+                "warn" if problem(r) else "store",
+                "d" + UUID(r["payment"]).hex,
+            )
+        ]
+        for r in rows
+        if not issues or problem(r)
+    ]
+    text = f"<b>{title}</b> · {MONTHS[selected % 12]} {selected // 12}"
+    if not items:
+        text += "\n\nНет записей за этот месяц."
+    return text, page_rows(items, state.get("page", 0)) + back
+
+
+def buyer_view(db, chat, page):
+    items = []
+    rows = db.execute(
+        """SELECT jobs.* FROM jobs JOIN archive USING(payment)
+                       WHERE state IN ('sent','delivery') AND archive.chat=? ORDER BY paid DESC""",
+        (chat,),
+    )
+    for r in rows:
+        link = previous(db, r["payment"], chat)
+        if link:
+            items.append(
+                [
+                    button(
+                        f"{stamp(r):%d.%m.%Y} · {r['days']} дн. · {currency(r['amount'])}",
+                        "store",
+                        link=link,
+                    )
+                ]
+            )
+    return "<b>Мои чеки</b>\n\n" + (
+        "Выберите оплату." if items else "Здесь появятся чеки за ваши оплаты."
+    ), page_rows(items, page)
+
+
+async def receipt_data(dialog_manager, **kwargs):
+    owner = dialog_manager.current_context().state == Receipts.ADMIN
+    if not allowed(dialog_manager, owner):
+        return {"body": "Раздел недоступен.", "rows": [], "exit": True}
+    state = dialog_manager.dialog_data
+    try:
+        with closing(ledger.connect()) as db:
+            if owner:
+                body, rows = admin_view(db, state)
+                body = "<b>Чеки и налоги</b>\n\n" + body
+            else:
+                body, rows = buyer_view(
+                    db, dialog_manager.middleware_data[USER_KEY].telegram_id, state.get("page", 0)
+                )
+    except (sqlite3.Error, InvalidToken, ValueError):
+        return {"body": "История временно недоступна. Попробуйте позже.", "rows": [], "exit": True}
+    return {"body": body, "rows": rows, "exit": not owner or state.get("view", "main") == "main"}
+
+
+class Actions(Keyboard):
+    async def _render_keyboard(self, data, manager):
+        return data["rows"]
+
+    async def _process_item_callback(self, callback, data, dialog, manager):
+        owner = manager.current_context().state == Receipts.ADMIN
+        if not allowed(manager, owner):
+            return True
+        state = manager.dialog_data
+        if data.startswith("p") and data[1:].isdigit():
+            state["page"] = int(data[1:])
+        elif not owner:
+            return True
+        elif data in ("main", "history", "issues", "tax"):
+            state.update(view=data, page=0)
+        elif data in ("prev", "next"):
+            now = month(datetime.now(MSK))
+            state.update(
+                month=min(now, state.get("month", now) + (1 if data == "next" else -1)), page=0
+            )
+        elif data == "list":
+            state["view"] = state.get("parent", "history")
+        elif re.fullmatch(r"d[a-f0-9]{32}", data):
+            state.update(parent=state.get("view"), view="detail", order=str(UUID(data[1:])))
+        elif (
+            re.fullmatch(r"retry[a-f0-9]{32}", data)
+            and state.get("view") == "detail"
+            and data[5:] == state.get("order", "").replace("-", "")
+        ):
+            try:
+                with closing(ledger.connect()) as db:
+                    ok = ledger.change(db, state["order"], "delivery", "ready", attempts=0, due=0)
+            except sqlite3.Error:
+                await callback.answer("Очередь временно недоступна")
+                return True
+            await callback.answer("Чек поставлен в очередь" if ok else "Статус уже изменился")
+        return True
+
+
+def window(state, screen):
+    return Window(
+        Banner(BannerName.MENU, screen=screen),
+        Format("{body}"),
+        Actions("rc"),
+        Cancel(Const(icon("back", "⬅️") + " Назад"), id="leave", when="exit"),
+        IgnoreUpdate(),
+        state=state,
+        getter=receipt_data,
+    )
+
+
+router = Dialog(window(Receipts.ADMIN, "receipts"), window(Receipts.MINE, "subscription"))
+
+
+class Waiting(Keyboard):
+    async def _render_keyboard(self, data, manager):
+        if not data.get("receipt_id") or not allowed(manager, False):
+            return []
+        return [
+            [
+                InlineKeyboardButton(
+                    text="Чек формируется",
+                    icon_custom_emoji_id=ICONS.get("clock"),
+                    callback_data=self._item_callback_data(UUID(data["receipt_id"]).hex),
+                )
+            ]
+        ]
+
+    async def _process_item_callback(self, callback, data, dialog, manager):
+        await callback.answer("После оформления здесь появится ссылка на чек.")
+        return True

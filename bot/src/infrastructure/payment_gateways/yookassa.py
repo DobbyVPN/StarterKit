@@ -17,6 +17,7 @@ from src.application.dto import (
 from src.application.dto.payment_gateway import YooKassaGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.enums import Deeplink, TransactionStatus
+from src.npd.ledger import enabled as npd_enabled
 
 from .base import BasePaymentGateway
 
@@ -136,6 +137,9 @@ class YookassaGateway(BasePaymentGateway):
             raise PermissionError(f"YooKassa returned a different payment for '{payment_id}'")
         return data
 
+    async def receipt_payment(self, payment_id: UUID) -> dict[str, Any]:
+        return await self._get_payment(payment_id)
+
     async def fetch_pending_payment_url(self, payment_id: UUID) -> Optional[str]:
         data = await self._get_payment(payment_id)
         if data.get("status") != "pending":
@@ -157,7 +161,7 @@ class YookassaGateway(BasePaymentGateway):
 
     async def _create_payment_payload(self, amount: str, details: str) -> dict[str, Any]:
         return_url = f"{await self._get_bot_redirect_url()}?start={Deeplink.PAYMENT_RETURN}"
-        return {
+        payload: dict[str, Any] = {
             "amount": {"value": amount, "currency": self.data.currency},
             "confirmation": {
                 "type": "redirect",
@@ -180,6 +184,10 @@ class YookassaGateway(BasePaymentGateway):
                 ],
             },
         }
+
+        if npd_enabled():
+            payload.pop("receipt")
+        return payload
 
     def _get_payment_data(self, data: dict[str, Any]) -> PaymentResultDto:
         payment_id_str = data.get("id")

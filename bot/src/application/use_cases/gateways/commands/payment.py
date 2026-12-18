@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -72,6 +73,7 @@ from src.core.utils.i18n_helpers import (
     i18n_format_device_limit,
     i18n_format_traffic_limit,
 )
+from src.npd.ledger import enabled as npd_enabled
 
 
 class CreateDefaultPaymentGateway(Interactor[None, None]):
@@ -344,6 +346,23 @@ class ProcessPaymentDto:
     gateway_type: PaymentGatewayType
 
 
+async def _schedule_receipt(transaction: TransactionDto) -> None:
+    if (
+        npd_enabled()
+        and not transaction.is_test
+        and transaction.gateway_type == PaymentGatewayType.YOOKASSA
+        and transaction.pricing.final_amount > 0
+    ):
+        try:
+            from src.infrastructure.taskiq.tasks.npd import sync_receipts  # noqa: PLC0415
+
+            await asyncio.wait_for(
+                sync_receipts.kiq(payment=str(transaction.payment_id)), timeout=1
+            )
+        except Exception:
+            logger.warning("NPD immediate check unavailable; scheduled reconciliation remains")
+
+
 class ProcessPayment(Interactor[ProcessPaymentDto, None]):
     required_permission = None
 
@@ -476,6 +495,8 @@ class ProcessPayment(Interactor[ProcessPaymentDto, None]):
                 )
                 return
 
+        await _schedule_receipt(transaction)
+
         # UoW closed cleanly; purchase_subscription will open its own UoW
         await self._handle_success(user, transaction)
         logger.info(f"Payment succeeded '{payment_id}' for user {user.log}")
@@ -595,4 +616,17 @@ class ProcessPayment(Interactor[ProcessPaymentDto, None]):
                 )
 
         if user.telegram_id is not None:
-            await self.redirect.to_success_payment(user.telegram_id, transaction.purchase_type)
+            if (
+                npd_enabled()
+                and not transaction.is_test
+                and transaction.gateway_type == PaymentGatewayType.YOOKASSA
+                and transaction.currency == Currency.RUB
+                and transaction.pricing.final_amount > 0
+            ):
+                await self.redirect.to_success_payment(
+                    user.telegram_id,
+                    transaction.purchase_type,
+                    receipt_id=str(transaction.payment_id),
+                )
+            else:
+                await self.redirect.to_success_payment(user.telegram_id, transaction.purchase_type)

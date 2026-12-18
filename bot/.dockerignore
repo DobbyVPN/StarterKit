@@ -30,3 +30,8 @@ Makefile
 htmlcov/
 
 .history
+
+**/npd-session.key
+**/session.json
+**/npd-private/
+**/receipts.sqlite*

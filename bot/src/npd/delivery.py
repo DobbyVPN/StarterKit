@@ -1,0 +1,130 @@
+import time
+from decimal import Decimal
+from uuid import UUID
+
+from aiogram.types import InlineKeyboardMarkup
+
+from src.core.enums import Currency, PaymentGatewayType, TransactionStatus
+
+from .cards import archive, deliver_card, receipt_button
+from .ledger import change, enabled, record, refund, verify
+
+WARNINGS = {
+    "invalid": "Данные платежа не совпали. Проверьте сумму, магазин и время.",
+    "auth": "Нет доступа к налоговому кабинету. Чек не отправлялся в ФНС.",
+    "unknown": "Ответ ФНС не подтверждён. Сначала сверьте чек в «Моём налоге».",
+    "stale": "Превышено время ожидания. Проверьте чек вручную.",
+    "refund": "Возврат. Сверьте сумму и скорректируйте чек вручную.",
+    "delivery": "Чек сформирован. Не удалось передать его покупателю.",
+    "check": "Не удалось сверить платёж с ЮKassa. Проверьте вручную.",
+    "pending": "Нет ответа от сервиса выдачи чеков.",
+}
+
+
+def eligible(tx):
+    return (
+        tx
+        and tx.gateway_type == PaymentGatewayType.YOOKASSA
+        and tx.currency == Currency.RUB
+        and not tx.is_test
+        and tx.pricing.final_amount > 0
+        and tx.status
+        in (TransactionStatus.COMPLETED, TransactionStatus.FAILED, TransactionStatus.REFUNDED)
+    )
+
+
+async def collect(db, tx, fetch):
+    if not eligible(tx):
+        return
+    key = str(tx.payment_id)
+    if tx.status == TransactionStatus.REFUNDED:
+        refund(db, key)
+        return
+    if db.execute("SELECT 1 FROM jobs WHERE payment=?", (key,)).fetchone():
+        return
+    try:
+        data = await fetch(tx.payment_id)
+    except Exception:
+        record(db, key, "check")
+        return
+    verify(db, tx, data)
+
+
+async def deliver(db, row, transactions, users, bot):
+    key = row["payment"]
+    if not change(db, key, "ready", "sending"):
+        return
+    try:
+        tx = await transactions.get_by_payment_id(UUID(key))
+        if tx and tx.status == TransactionStatus.REFUNDED:
+            refund(db, key)
+            return
+        if not eligible(tx) or tx.pricing.final_amount != Decimal(row["amount"]):
+            raise ValueError
+        user = await users.get_by_id(tx.user_id)
+        if not user or user.id != tx.user_id or not user.telegram_id or user.telegram_id <= 0:
+            raise ValueError
+        link = row["receipt"]
+        button = receipt_button(row["amount"], link)
+        if enabled():
+            archive(db, key, user.telegram_id, link)
+        if not enabled() or not await deliver_card(db, bot, user.telegram_id, key, button):
+            await bot.send_message(
+                chat_id=user.telegram_id,
+                text=f"Чек за подписку · {row['amount']} ₽",
+                parse_mode=None,
+                protect_content=True,
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button]]),
+            )
+    except Exception:
+        attempts = row["attempts"] + 1
+        change(
+            db,
+            key,
+            "sending",
+            "ready" if attempts < 3 else "delivery",
+            attempts=attempts,
+            due=time.time() + 60,
+        )
+    else:
+        change(db, key, "sending", "sent", receipt=None, checked=time.time())
+        with db:
+            db.execute("DELETE FROM cards WHERE payment=?", (key,))
+
+
+async def flush(db, transactions, users, bot, owner):
+    now = time.time()
+    with db:
+        db.execute("DELETE FROM cards WHERE expiry<=?", (now,))
+        db.execute(
+            """UPDATE jobs SET state=CASE state WHEN 'issuing' THEN 'unknown'
+                    ELSE 'delivery' END,notified=0
+                    WHERE state IN ('issuing','sending') AND changed<?""",
+            (now - 120,),
+        )
+    for row in db.execute("SELECT * FROM jobs WHERE state='ready' AND due<=?", (now,)).fetchall():
+        await deliver(db, row, transactions, users, bot)
+    if not owner or owner <= 0:
+        return
+    for row in db.execute(
+        "SELECT * FROM jobs WHERE notified=0 AND state NOT IN ('sent','sandbox','resolved')"
+    ).fetchall():
+        state, key = row["state"], row["payment"]
+        if state not in WARNINGS or (state == "pending" and row["changed"] > now - 60):
+            continue
+        with db:
+            if not db.execute(
+                "UPDATE jobs SET notified=1 WHERE payment=? AND state=? AND notified=0",
+                (key, state),
+            ).rowcount:
+                continue
+        try:
+            await bot.send_message(
+                chat_id=owner,
+                parse_mode=None,
+                protect_content=True,
+                text=f"Админка · Чеки НПД\n{WARNINGS[state]}\nПлатёж {key}",
+            )
+        except Exception:
+            with db:
+                db.execute("UPDATE jobs SET notified=0 WHERE payment=? AND state=?", (key, state))
