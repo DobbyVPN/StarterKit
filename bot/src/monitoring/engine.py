@@ -281,8 +281,8 @@ def text(node: str, kind: str, detail: str, at: int, streams: State) -> str:
             else:
                 title = "🟠 Статус VPN пока неизвестен"
                 detail = "После сбоя нет свежего результата проверки."
-    lines = [f"<b>{escape(title)}</b>", escape(node)]
+    lines = [f"<b>{escape(title)}</b>", f"[[icon:net|🌐]] {escape(node)}"]
     if detail:
         lines.extend(["", escape(detail)])
-    lines.extend(["", f"<i>{stamp}</i>"])
+    lines.extend(["", f"[[icon:clock|🕓]] <i>{stamp}</i>"])
     return "\n".join(lines)

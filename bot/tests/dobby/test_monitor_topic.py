@@ -7,10 +7,12 @@ import pytest
 from aiogram import Bot
 from redis.asyncio import Redis
 
+from src.core import branding
 from src.core.config import AppConfig
 from src.core.enums import Role
 from src.infrastructure.taskiq.tasks import dobby_monitor
 from src.infrastructure.taskiq.tasks.dobby_monitor import Topic
+from src.monitoring.engine import text
 from src.monitoring.observer import Plan
 from src.monitoring.route import fingerprint
 from src.telegram.routers.extra import monitor
@@ -202,3 +204,26 @@ async def test_forum_approval_cannot_authorize_group():
         with pytest.raises(ValueError):
             await t.publish(chat, thread, "down", None)
     t.bot.send_message.assert_not_awaited()
+
+
+@pytest.mark.parametrize("themed", [True, False])
+async def test_monitor_icons(monkeypatch: pytest.MonkeyPatch, themed: bool) -> None:
+    topic = setup_topic(None)
+    icons = {"net": "123", "clock": "456"} if themed else {}
+    monkeypatch.setattr(branding, "ICONS", icons)
+    for detail, mid, status in (
+        ("Недоступен профиль · XRAY", None, "🔴"),
+        ("Ожидаем повторную проверку · XRAY", 125, "🟠"),
+        ("", None, "🟢"),
+    ):
+        body = text("edge", "vpn", detail, 1700000000, {"XRAY": {}})
+        await topic.publish(topic.plan.chat, None, body, mid)
+        method = topic.bot.edit_message_text if mid else topic.bot.send_message
+        rendered = method.await_args.kwargs["text"]
+        assert rendered.startswith(f"<b>{status}") and "[[" not in rendered
+        assert rendered.count("<tg-emoji") == (2 if themed else 0)
+        if themed:
+            assert '<tg-emoji emoji-id="123">🌐</tg-emoji> edge · Xray' in rendered
+            assert '<tg-emoji emoji-id="456">🕓</tg-emoji> <i>' in rendered
+        else:
+            assert "🌐 edge · Xray" in rendered and "🕓 <i>" in rendered
