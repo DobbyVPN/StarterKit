@@ -1,0 +1,35 @@
+{
+  "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "profiles": [
+    {
+      "stream": "OUTLINE.a",
+      "description": "lab-0",
+      "exit": "192.0.2.10"
+    },
+    {
+      "stream": "OUTLINE.b",
+      "description": "lab-1",
+      "exit": "192.0.2.11"
+    },
+    {
+      "stream": "OUTLINE.c",
+      "description": "lab-2",
+      "exit": "192.0.2.12"
+    },
+    {
+      "stream": "OUTLINE.d",
+      "description": "lab-3",
+      "exit": "192.0.2.13"
+    },
+    {
+      "stream": "XRAY.a",
+      "description": "lab-4",
+      "exit": "192.0.2.14"
+    },
+    {
+      "stream": "XRAY.b",
+      "description": "lab-5",
+      "exit": "192.0.2.15"
+    }
+  ]
+}

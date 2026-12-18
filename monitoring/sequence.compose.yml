@@ -1,0 +1,27 @@
+# Independent machine. One instance per stream or sequential group. No published ports.
+services:
+  probe:
+    image: starterkit-probe:local
+    build:
+      context: .
+      args:
+        PROBE_BASE: ${PROBE_BASE:?local image required}
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    ulimits:
+      core: 0
+    cap_add: [NET_ADMIN]
+    devices: [/dev/net/tun:/dev/net/tun]
+    tmpfs: [/run, /tmp, /var/lib/dobbyvpn, /root]
+    environment:
+      UPLINK_DNS: ${UPLINK_DNS:?}
+      CONTROL_URL: ${CONTROL_URL:?}
+      SEQUENCE_FILE: /run/secrets/sequence.json
+      CHECK_SECONDS: ${CHECK_SECONDS:-120}
+    volumes:
+      - ${SEQUENCE_CONFIG:?}:/run/secrets/sequence.json:ro
+      - ${SERVICE_PROFILE:?}:/run/secrets/service.toml:ro
+      - ${REPORT_DIR:?}:/out
+    logging: {driver: none}

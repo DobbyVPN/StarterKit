@@ -1,4 +1,4 @@
-"""One disposable network namespace per service profile. No Telegram credentials."""
+"""Isolated single-profile or sequential VPN checks. No Telegram credentials."""
 
 import http.client
 import json

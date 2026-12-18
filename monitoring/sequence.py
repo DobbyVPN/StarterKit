@@ -1,0 +1,102 @@
+"""One subscription, one network namespace, one active profile at a time."""
+
+import json
+import os
+import re
+import time
+from ipaddress import ip_address
+from pathlib import Path
+
+import probe
+
+
+def load(path):
+    data = json.loads(path.read_text())
+    rows = data["profiles"]
+    digest = data["digest"]
+    if (
+        not isinstance(rows, list)
+        or not 1 <= len(rows) <= 32
+        or not re.fullmatch("[a-f0-9]{64}", digest)
+    ):
+        raise ValueError
+    jobs = {}
+    labels = set()
+    for index, row in enumerate(rows):
+        stream = row["stream"]
+        protocol = stream.partition(".")[0]
+        description = row["description"]
+        if (
+            protocol not in probe.PROTOCOLS
+            or not re.fullmatch(r"[A-Z_]+\.[a-z][a-z0-9-]{0,15}", stream)
+            or stream in jobs
+            or not isinstance(description, str)
+            or not description
+            or description.strip() != description
+            or (protocol, description) in labels
+        ):
+            raise ValueError
+        labels.add((protocol, description))
+        jobs[stream] = (
+            protocol,
+            str(ip_address(row["exit"])),
+            (str(index), digest, description),
+        )
+    return jobs
+
+
+def cycle(jobs, folder, read, call=probe.cli, clock=time.time):
+    def guarded(action, *args):
+        nonlocal attempted
+        if action == "start":
+            attempted = True
+        reply = call(action, *args)
+        if action == "configure":
+            if len(reply.get("profiles", [])) != len(jobs):
+                raise probe.SelectionError
+            for protocol, _, pin in jobs.values():
+                probe.choose(reply, protocol, pin)
+        return reply
+
+    # Resume at the next stream after an interrupted or unsafe check.
+    cursor = folder / ".cursor"
+    names = list(jobs)
+    resume = cursor.read_text() if cursor.exists() else None
+    start = names.index(resume) if resume in names else 0
+    for i in range(len(names)):
+        stream = names[(start + i) % len(names)]
+        tmp = folder / ".next-stream"
+        tmp.write_text(names[(start + i + 1) % len(names)])
+        tmp.replace(cursor)
+        protocol, expected, pin = jobs[stream]
+        attempted = False
+        result = probe.check(protocol, expected, read, guarded, pin)
+        probe.emit(folder / stream, int(clock()), result)
+        if result == "checker" or (attempted and result == "control"):
+            return False
+    return True
+
+
+def run(path, folder, interval, url):
+    try:
+        jobs = load(Path(path))
+        for name in jobs:
+            target = folder / name
+            if target.is_symlink():
+                raise ValueError
+            target.mkdir(exist_ok=True)
+    except Exception:
+        raise probe.Fault("Invalid sequence or output directory") from None
+    while True:
+        started = time.monotonic()
+        if not cycle(jobs, folder, lambda: probe.observe(url)):
+            time.sleep(interval)
+            return
+        time.sleep(max(1, interval - (time.monotonic() - started)))
+
+
+if __name__ == "__main__":
+    seconds = int(os.environ.get("CHECK_SECONDS", "120"))
+    if not 30 <= seconds <= 600 or not Path("/.dockerenv").is_file():
+        raise probe.Fault
+    run(os.environ["SEQUENCE_FILE"], Path("/out"), seconds, os.environ["CONTROL_URL"])

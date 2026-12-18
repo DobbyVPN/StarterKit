@@ -27,4 +27,7 @@ printf 'nameserver 127.0.0.53\n' >/etc/resolv.conf
 /opt/dobbyvpn/bin/dobbyvpn-backend >/dev/null 2>&1 &
 backend=$!
 ready "$backend" dobby-cli snapshot
+if [ -n "${SEQUENCE_FILE:-}" ]; then
+    exec python3 -B /sequence.py
+fi
 exec python3 -B /probe.py
