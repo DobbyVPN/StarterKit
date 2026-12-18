@@ -179,9 +179,7 @@ async def deliver(
         if detail == old.get("detail", ""):
             node["pending"].pop(kind, None)
             continue
-        body = text(name, kind, detail, at)
-        if kind == "vpn" and "HTTPS" not in node["streams"]:
-            body += "\nОтдельной проверки узла нет."
+        body = text(name, kind, detail, at, node["streams"])
         try:
             mid = await publish(
                 plan.chat,
@@ -219,6 +217,5 @@ async def tick(plan: Plan, inbox: Path, store: Path, now: int, publish: Publish)
         save(path, state)
         errors = 0
         for name, node in state["nodes"].items():
-            display = name + " · " + "/".join(plan.nodes[name]["roles"])
-            errors += await deliver(node, display, plan, publish, now, lambda: save(path, state))
+            errors += await deliver(node, name, plan, publish, now, lambda: save(path, state))
         return errors

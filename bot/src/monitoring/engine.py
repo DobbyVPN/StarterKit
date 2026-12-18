@@ -2,6 +2,7 @@
 
 import re
 from datetime import datetime, timedelta, timezone
+from html import escape
 from typing import Any
 
 from .metrics import label, measure, symptom, valid_value
@@ -252,8 +253,36 @@ def problems(streams: State) -> dict[str, str]:
     return result
 
 
-def text(node: str, kind: str, detail: str, at: int) -> str:
-    stamp = datetime.fromtimestamp(at, MSK).strftime("%d.%m %H:%M:%S")
-    status = detail or "восстановлено"
+def text(node: str, kind: str, detail: str, at: int, streams: State) -> str:
+    """Render a Telegram card without exposing routing roles or changing incident identity."""
+    stamp = datetime.fromtimestamp(at, MSK).strftime("%d.%m · %H:%M МСК")
     heading = KINDS[kind] if kind in KINDS else label(kind)
-    return f"{node} · {heading} · {stamp} МСК\n{status}"
+    title = f"🟠 {heading}" if detail else f"🟢 {heading} · восстановлено"
+    profiles = [key for key in streams if profile(key)]
+    if kind == "vpn":
+        title = "🔴 Сбой подключения к VPN"
+        if len(profiles) == 1:
+            protocol = profiles[0].partition(".")[0]
+            names = {"XRAY": "Xray", "OUTLINE": "Outline", "TRUST_TUNNEL": "TrustTunnel"}
+            node += " · " + names[protocol]
+        if not detail:
+            title = "🟢 Подключение к VPN восстановлено"
+            detail = "Две проверки подряд прошли успешно."
+        elif detail.startswith("Ожидаем повторную проверку ·") and "\n" not in detail:
+            title = "🟠 Проверяем восстановление VPN"
+            if len(profiles) == 1:
+                detail = "Первая проверка прошла. Ждём вторую."
+        elif len(profiles) == 1:
+            if detail.startswith("Недоступен профиль ·"):
+                detail = "Дважды подряд не удалось подключиться."
+            elif detail.startswith("Выход не подтверждён ·"):
+                title = "🟠 Выход через VPN не подтверждён"
+                detail = "Проверьте IP-адрес выхода и настройки профиля."
+            else:
+                title = "🟠 Статус VPN пока неизвестен"
+                detail = "После сбоя нет свежего результата проверки."
+    lines = [f"<b>{escape(title)}</b>", escape(node)]
+    if detail:
+        lines.extend(["", escape(detail)])
+    lines.extend(["", f"<i>{stamp}</i>"])
+    return "\n".join(lines)

@@ -40,7 +40,7 @@ class Topic:
         if mid is not None:
             try:
                 await bot.edit_message_text(
-                    chat_id=chat, message_id=mid, text=body, parse_mode=None
+                    chat_id=chat, message_id=mid, text=body, parse_mode="HTML"
                 )
             except TelegramBadRequest as exc:
                 if "message is not modified" not in exc.message:
@@ -53,7 +53,7 @@ class Topic:
             chat_id=chat,
             **thread,
             text=body,
-            parse_mode=None,
+            parse_mode="HTML",
             protect_content=True,
         )
         if msg.chat.id != chat or msg.message_thread_id != topic:

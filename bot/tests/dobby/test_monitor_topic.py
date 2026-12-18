@@ -51,11 +51,11 @@ async def test_exact_delivery_and_edit() -> None:
     chat = topic.plan.chat
     assert await topic.publish(chat, 42, "down", None) == 125
     topic.bot.send_message.assert_awaited_once_with(
-        chat_id=chat, message_thread_id=42, text="down", parse_mode=None, protect_content=True
+        chat_id=chat, message_thread_id=42, text="down", parse_mode="HTML", protect_content=True
     )
     assert await topic.publish(chat, 42, "updated", 125) == 125
     topic.bot.edit_message_text.assert_awaited_once_with(
-        chat_id=chat, message_id=125, text="updated", parse_mode=None
+        chat_id=chat, message_id=125, text="updated", parse_mode="HTML"
     )
     topic.bot.send_message.assert_awaited_once()
 
@@ -166,10 +166,10 @@ async def test_closed_room(kind, room, monkeypatch):
     await t.publish(room, None, "updated", mid)
     await t.publish(room, None, "recovered", None)
     t.bot.edit_message_text.assert_awaited_once_with(
-        chat_id=room, message_id=125, text="updated", parse_mode=None
+        chat_id=room, message_id=125, text="updated", parse_mode="HTML"
     )
     assert [c.kwargs for c in t.bot.send_message.await_args_list] == [
-        {"chat_id": room, "text": body, "parse_mode": None, "protect_content": True}
+        {"chat_id": room, "text": body, "parse_mode": "HTML", "protect_content": True}
         for body in ("down", "recovered")
     ]
 
