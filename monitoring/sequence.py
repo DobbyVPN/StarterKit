@@ -70,8 +70,9 @@ def cycle(jobs, folder, read, call=probe.cli, clock=time.time):
         tmp.replace(cursor)
         protocol, expected, pin = jobs[stream]
         attempted = False
-        result = probe.check(protocol, expected, read, guarded, pin)
-        probe.emit(folder / stream, int(clock()), result)
+        result = probe.checked_result(protocol, expected, read, guarded, pin)
+        # A failed start with confirmed cleanup and restored direct IP is safe to reuse.
+        probe.emit(folder / stream, int(clock()), "checker" if result == "runtime" else result)
         if result == "checker" or (attempted and result == "control"):
             return False
     return True

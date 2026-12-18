@@ -22,6 +22,10 @@ class SelectionError(Exception):
     pass
 
 
+class RuntimeFailed(Fault):
+    pass
+
+
 class TunnelFailed(Exception):
     pass
 
@@ -32,6 +36,8 @@ def cli(*args):
     if not reply.get("ok") or result.returncode:
         if args[0] == "start" and reply.get("error", {}).get("code") == "PROBE_FAILED":
             raise TunnelFailed
+        if args[0] == "start" and reply.get("error", {}).get("code") == "RUNTIME_FAILED":
+            raise RuntimeFailed
         raise Fault
     return reply["result"]
 
@@ -161,6 +167,9 @@ def connect(call, read, protocol, expected, selector):
         return "ok" if seen == expected else "exit" if seen else "down"
     except TunnelFailed:
         return "down"
+    except RuntimeFailed:
+        # Only reaches the caller after the finally block verifies cleanup.
+        return "runtime"
     finally:
         current = call("snapshot")
         if current["session_id"] != session:
@@ -170,11 +179,22 @@ def connect(call, read, protocol, expected, selector):
             if started and generation != started["generation"]:
                 raise Fault
             call("stop", "--session-id", session, "--generation", str(generation))
-        if not idle(call("snapshot")):
+        final = call("snapshot")
+        if (
+            not idle(final)
+            or final["session_id"] != session
+            or final.get("recovering")
+            or final.get("pending_target") is not None
+        ):
             raise Fault
 
 
 def check(protocol, expected, read, call=cli, selector=None):
+    result = checked_result(protocol, expected, read, call, selector)
+    return "checker" if result == "runtime" else result
+
+
+def checked_result(protocol, expected, read, call, selector):
     try:
         if protocol not in PROTOCOLS or not idle(call("snapshot")):
             return "checker"

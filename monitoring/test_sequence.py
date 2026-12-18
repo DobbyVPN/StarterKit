@@ -6,6 +6,7 @@ import unittest
 from ipaddress import ip_address
 from pathlib import Path
 
+import probe
 import sequence
 from src.monitoring.observer import Plan, tick
 from test_monitor import HOST, NOW, ROUTE
@@ -65,6 +66,51 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
 
     def test_unconfirmed_direct_exit_stops_cycle(self):
         read = iter([HOST, self.exits[0], self.exits[0]]).__next__
+        self.assertFalse(sequence.cycle(self.jobs, self.out, read, self.backend))
+        self.assertEqual(len([c for c in self.backend.calls if c[0] == "start"]), 1)
+
+    def test_clean_runtime_failure_keeps_container(self):
+        def fail_first(action, *args):
+            result = self.backend(action, *args)
+            if action == "start" and self.backend.index == 0:
+                raise probe.RuntimeFailed
+            return result
+
+        self.assertTrue(sequence.cycle(self.jobs, self.out, self.read, fail_first))
+        first = next((self.out / "OUTLINE.a").glob("*.json"))
+        self.assertEqual(json.loads(first.read_text())["result"], "checker")
+        self.assertEqual(len([c for c in self.backend.calls if c[0] == "start"]), 6)
+        self.assertFalse(self.backend.live)
+
+    def test_six_runtime_failures_one_container(self):
+        self.backend.fail = probe.RuntimeFailed()
+        self.assertTrue(self.cycle())
+        self.assertEqual(len([c for c in self.backend.calls if c[0] == "start"]), 6)
+        files = list(self.out.glob("*/*.json"))
+        self.assertEqual(len(files), 6)
+        self.assertTrue(all(json.loads(p.read_text())["result"] == "checker" for p in files))
+
+    def test_recovering_backend_cannot_be_reused(self):
+        self.backend.fail = probe.RuntimeFailed()
+
+        def recovery(action, *args):
+            result = self.backend(action, *args)
+            if action == "snapshot" and not self.backend.live:
+                result["recovering"] = True
+            return result
+
+        self.assertFalse(sequence.cycle(self.jobs, self.out, self.read, recovery))
+        self.assertEqual(len([c for c in self.backend.calls if c[0] == "start"]), 1)
+
+    def test_unclean_runtime_failure_stops(self):
+        self.backend.fail = probe.RuntimeFailed()
+        self.backend.stuck = True
+        self.assertFalse(self.cycle())
+        self.assertEqual(len([c for c in self.backend.calls if c[0] == "start"]), 1)
+
+    def test_changed_exit_after_runtime_failure_stops(self):
+        self.backend.fail = probe.RuntimeFailed()
+        read = iter([HOST, self.exits[0]]).__next__
         self.assertFalse(sequence.cycle(self.jobs, self.out, read, self.backend))
         self.assertEqual(len([c for c in self.backend.calls if c[0] == "start"]), 1)
 

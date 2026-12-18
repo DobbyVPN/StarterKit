@@ -5,7 +5,8 @@ test -f /.dockerenv
 test -c /dev/net/tun
 test -r /run/secrets/service.toml
 test -d /out
-mkdir -p /run/dbus /run/dobbyvpn
+mkdir -p /run/dbus /run/dobbyvpn /run/systemd/resolve
+chown systemd-resolve:systemd-resolve /run/systemd/resolve
 dbus-daemon --system --fork
 /usr/lib/systemd/systemd-resolved >/dev/null 2>&1 &
 resolver=$!
