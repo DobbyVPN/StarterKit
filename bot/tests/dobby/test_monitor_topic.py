@@ -169,7 +169,7 @@ async def test_closed_room(kind, room, monkeypatch):
         chat_id=room, message_id=125, text="updated", parse_mode=None
     )
     assert [c.kwargs for c in t.bot.send_message.await_args_list] == [
-        dict(chat_id=room, text=body, parse_mode=None, protect_content=True)
+        {"chat_id": room, "text": body, "parse_mode": None, "protect_content": True}
         for body in ("down", "recovered")
     ]
 
