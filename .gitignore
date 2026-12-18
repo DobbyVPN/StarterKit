@@ -5,3 +5,9 @@ __pycache__/
 .venv/
 .pytest_cache/
 data/
+# Optional NPD runtime state
+session.json
+receipts.sqlite*
+npd-private/
+
+npd-session.key

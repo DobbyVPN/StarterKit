@@ -1,5 +1,8 @@
 # StarterKit
 
+> **Экспериментальная ветка НПД.** Модуль по умолчанию выключен. При проверке запроса СМС получен HTTP 422. Авторизация и выдача чеков в рабочем кабинете не подтверждены. Не включайте автоматическую регистрацию доходов в рабочем магазине.
+
+
 A Telegram bot and backend for selling VPN subscriptions on DobbyVPN.
 
 - `bot/` — the bot, based on remnashop (MIT, see `bot/UPSTREAM.md`), with the Remnawave panel
@@ -7,6 +10,8 @@ A Telegram bot and backend for selling VPN subscriptions on DobbyVPN.
 - `docs/architecture.md` — how it fits together and what is not decided yet.
 - `docs/remnawave-map.md` — every Remnawave call in remnashop and what replaced it.
 - `docs/development.md` — build, tests, local run.
+
+- [Optional NPD receipts](docs/npd.md) — experimental, off by default, for self-employed sellers serving individuals through YooKassa.
 
 ## Branding
 

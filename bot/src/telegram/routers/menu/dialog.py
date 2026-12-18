@@ -10,6 +10,7 @@ from src.core.branding import personalize
 from src.core.constants import INLINE_QUERY_INVITE
 from src.core.enums import BannerName
 from src.telegram.keyboards import build_buttons_row
+from src.telegram.receipts import entry
 from src.telegram.routers.dashboard.handlers import on_smart_search, on_transactions_list
 from src.telegram.service_info import INFORMATION, TERMS
 from src.telegram.states import (
@@ -158,6 +159,7 @@ menu = Window(
             ),
             when=F["sub_state"] == "EXPIRED",
         ),
+        Row(entry(False)),
         # Support for everyone except the "no subscription" state, which has it next to "How"
         Row(support_button, when=F["sub_state"] != "NONE"),
         Row(
@@ -217,6 +219,7 @@ menu = Window(
                 when=require_permission(Permission.VIEW_STATISTICS),
             ),
         ),
+        Row(entry(True)),
         Row(
             Start(
                 text=I18nFormat("btn-admin.broadcast"),

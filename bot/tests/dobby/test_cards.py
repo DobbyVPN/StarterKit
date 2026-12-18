@@ -126,3 +126,14 @@ def test_storefront_does_not_advertise_trial_or_payment(section: str) -> None:
     card = cards.card_for(section, {"storefront": True, "free_trial_days": 7})
     assert card and "Оплата пока недоступна" in str(card)
     assert "бесплатно" not in str(card)
+
+
+def test_receipt_cards_keep_payment_state_and_private_data_separate() -> None:
+    data = {"receipt_id": "private-order", "subscription_url": "private-key"}
+    admin = cards.card_for("receipts", data)
+    assert admin and admin.title == "Чеки и налоги"
+    pending = cards.card_for("success", data)
+    assert pending and pending.title == "Готовим ключ"
+    ready = cards.card_for("success", {**data, "key_issued": True})
+    assert ready and ready.title == "Ключ готов"
+    assert "private-" not in repr((admin, pending, ready))

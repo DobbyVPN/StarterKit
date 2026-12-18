@@ -352,6 +352,7 @@ async def success_payment_getter(
 
     return {
         "purchase_type": purchase_type,
+        "receipt_id": start_data.get("receipt_id"),
         "plan_name": i18n.get(subscription.plan_snapshot.name),
         "traffic_limit": i18n_format_traffic_limit(subscription.traffic_limit),
         "device_limit": i18n_format_device_limit(subscription.device_limit),

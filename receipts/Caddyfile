@@ -1,0 +1,53 @@
+{
+	admin off
+	auto_https off
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://lknpd.nalog.ru {
+	bind unix//mnt/gate.sock
+	tls /private/leaf.pem /private/key.pem
+	header Cache-Control no-store
+
+	@profile {
+		method GET
+		expression `{http.request.orig_uri} == "/api/v1/user"`
+	}
+	handle @profile {
+		header Content-Type application/json
+		respond "{}" 200
+	}
+
+	@page {
+		method GET
+		expression `{http.request.orig_uri}.matches('^/($|sales/create$|[a-zA-Z0-9_/-]+[.][a-zA-Z0-9_.-]+[.](js|css|woff2?|png|svg|ico|jpg|webp)$|[a-zA-Z0-9_/-]+[.](js|css|woff2?|png|svg|ico|jpg|webp)$)') && !{http.request.orig_uri}.startsWith('/api/') && !{http.request.orig_uri}.contains('..') && !{http.request.orig_uri}.contains('//')`
+	}
+	handle @page {
+		reverse_proxy https://lknpd.nalog.ru {
+			header_up -Cookie
+			header_up -Authorization
+			header_up -Referer
+			header_down -Set-Cookie
+		}
+	}
+
+	@write {
+		method POST
+		header Origin https://lknpd.nalog.ru
+		header Content-Type application/json*
+		expression `{http.request.orig_uri} == "/api/v1/auth/token" || {http.request.orig_uri} == "/api/v1/income"`
+	}
+	handle @write {
+		request_body {
+			max_size 32KB
+		}
+		reverse_proxy unix//guard/api.sock {
+			header_up -Cookie
+		}
+	}
+	handle {
+		respond 403
+	}
+}

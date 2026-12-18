@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import SecretStr
 
 from src.core.enums import Currency, PaymentGatewayType
+from src.npd.ledger import enabled as npd_enabled
 
 from .base import BaseDto, TrackableMixin
 
@@ -69,6 +70,19 @@ class YooKassaGatewaySettingsDto(GatewaySettingsDto):
     api_key: Optional[SecretStr] = None
     customer: Optional[str] = None
     vat_code: Optional[int] = None
+
+    @property
+    def is_configured(self) -> bool:
+        if npd_enabled():
+            return bool(self.shop_id and self.api_key and self.api_key.get_secret_value())
+        return super().is_configured
+
+    @property
+    def as_list(self) -> list[dict[str, Any]]:
+        items = super().as_list
+        if npd_enabled():
+            return [item for item in items if item["field"] not in {"customer", "vat_code"}]
+        return items
 
 
 @dataclass(kw_only=True)

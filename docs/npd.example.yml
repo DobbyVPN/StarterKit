@@ -1,0 +1,35 @@
+# Optional override for the root Compose file. Requires separate, protected directories.
+x-npd: &npd
+  STARTERKIT_RECEIPTS: self-employed-b2c-yookassa
+
+services:
+  remnashop:
+    environment: *npd
+    volumes:
+      - ${NPD_QUEUE_DIR:?private local directory required}:/npd
+  remnashop-taskiq-scheduler:
+    environment: *npd
+  remnashop-taskiq-worker:
+    environment: *npd
+    volumes:
+      - ${NPD_QUEUE_DIR:?private local directory required}:/npd
+  npd-issuer:
+    image: starterkit-bot:local
+    pull_policy: never
+    entrypoint: ["python", "-m", "src.npd.issuer"]
+    environment:
+      <<: *npd
+      NPD_ALLOW_SUBMISSION: ${NPD_ALLOW_SUBMISSION:-no}
+      PYTHONDONTWRITEBYTECODE: "1"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ${NPD_QUEUE_DIR:?private local directory required}:/npd
+      - ${NPD_PRIVATE_DIR:?separate private directory required}:/npd-private
+      - type: bind
+        source: ${NPD_SESSION_KEY_FILE:?separate key file required}
+        target: /run/secrets/npd-session.key
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,18 @@
+services:
+  npd-init:
+    platform: linux/amd64
+    image: starterkit-npd:pilot-amd64
+  npd-guard:
+    platform: linux/amd64
+    image: starterkit-npd:pilot-amd64
+  npd-firefox:
+    platform: linux/amd64
+    image: starterkit-npd:pilot-amd64
+    logging: {driver: local}
+    environment:
+      SIM_DEBUG: "yes"
+    mem_limit: 2048m
+    memswap_limit: 2048m
+    cpus: 2.0
+    healthcheck:
+      retries: 45
