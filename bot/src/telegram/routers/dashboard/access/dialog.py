@@ -4,13 +4,13 @@ from aiogram_dialog.widgets.text import Const, Format
 from magic_filter import F
 
 from src.application.common.policy import Permission
+from src.core.branding import personalize
 from src.core.enums import AccessMode, BannerName
 from src.telegram.keyboards import main_menu_button
 from src.telegram.states import Dashboard, DashboardAccess
 from src.telegram.utils import require_permission
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
-from src.telegram.widgets.kbd import Button, Column, Group, Row, Select, Start, SwitchTo
-from src.telegram.widgets.setting_style import enabled_style
+from src.telegram.widgets.kbd import Button, Column, Row, Select, Start, SwitchTo
 
 from .getters import access_getter, channel_getter, conditions_getter, rules_getter
 from .handlers import (
@@ -27,45 +27,53 @@ access = Window(
     Banner(BannerName.DASHBOARD, "access"),
     Format("{access_summary}"),
     Const(
-        "\nПосле отключения витрины платежи останутся выключены.",
-        when=F["owner"] & F["storefront"],
+        "\nКлиенты видят тарифы, но не могут купить подписку или взять пробный период."
+        " После выхода платежи нужно включить отдельно.",
+        when=F["storefront"],
     ),
     Const(
-        "\nВитрина откроет регистрацию всем и отключит платежи и пробный доступ.",
-        when=F["owner"] & ~F["storefront"],
+        "\nЗакрытие регистрации не затронет текущих клиентов.",
+        when=~F["storefront"] & ~F["maintenance"],
+    ),
+    Const(
+        "\nКлючи продолжают работать. Сохранены настройки платежей и регистрации.",
+        when=F["maintenance"],
     ),
     Button(
-        text=Const("Отключить витрину", when=F["storefront"])
-        + Const("Включить витрину", when=~F["storefront"]),
-        id="storefront",
+        text=I18nFormat("btn-access.payments-toggle", enabled=F["payments_allowed"]),
+        id="payments",
+        on_click=on_payments_toggle,
+        when=~F["storefront"] & ~F["maintenance"],
+    ),
+    Button(
+        text=I18nFormat("btn-access.registration-toggle", enabled=F["registration_allowed"]),
+        id="registration",
+        on_click=on_registration_toggle,
+        when=~F["storefront"] & ~F["maintenance"],
+    ),
+    SwitchTo(
+        text=I18nFormat("btn-access.conditions"),
+        id="conditions",
+        state=DashboardAccess.CONDITIONS,
+        when=require_permission(Permission.SETTINGS_REQUIREMENT),
+    ),
+    SwitchTo(
+        text=Const(personalize("[[icon:plans|📋]] Только просмотр тарифов")),
+        id="preview",
+        state=DashboardAccess.PREVIEW,
+        when=F["owner"] & ~F["storefront"] & ~F["maintenance"],
+    ),
+    Button(
+        text=Const("Выйти из режима просмотра"),
+        id="stop_preview",
         on_click=on_storefront_toggle,
-        when=F["owner"],
-    ),
-    Row(
-        SwitchTo(
-            text=I18nFormat("btn-access.conditions"),
-            id="conditions",
-            state=DashboardAccess.CONDITIONS,
-        ),
-    ),
-    Row(
-        Button(
-            style=enabled_style(F["payments_allowed"]),
-            text=I18nFormat("btn-access.payments-toggle", enabled=F["payments_allowed"]),
-            id="payments",
-            on_click=on_payments_toggle,
-        ),
-        Button(
-            style=enabled_style(F["registration_allowed"]),
-            text=I18nFormat("btn-access.registration-toggle", enabled=F["registration_allowed"]),
-            id="registration",
-            on_click=on_registration_toggle,
-        ),
-        when=~F["storefront"],
+        when=F["owner"] & F["storefront"],
     ),
     Column(
         Select(
-            text=I18nFormat("btn-access.mode", access_mode=F["item"]),
+            text=I18nFormat(
+                "btn-access.mode", access_mode=F["item"], maintenance=F["data"]["maintenance"]
+            ),
             id="mode",
             item_id_getter=lambda item: item.value,
             items="modes",
@@ -88,37 +96,46 @@ access = Window(
     getter=access_getter,
 )
 
+preview = Window(
+    Banner(BannerName.DASHBOARD, "access"),
+    Const(
+        "<b>Включить только просмотр тарифов?</b>\n\n"
+        "Регистрация откроется всем. Покупки и пробный доступ отключатся. "
+        "Действующие ключи продолжат работать.\n\n"
+        "После выхода регистрация останется открытой, а платежи нужно будет включить отдельно."
+    ),
+    Button(
+        Const("Включить только просмотр"),
+        id="start_preview",
+        on_click=on_storefront_toggle,
+        when=F["owner"],
+    ),
+    SwitchTo(Const("Отмена"), id="cancel_preview", state=DashboardAccess.MAIN),
+    IgnoreUpdate(),
+    state=DashboardAccess.PREVIEW,
+    getter=access_getter,
+)
+
 conditions = Window(
     Banner(BannerName.DASHBOARD, "access"),
     I18nFormat("msg-access-conditions"),
-    Group(
-        SwitchTo(
-            text=I18nFormat("btn-access.rules"),
-            id="rules_edit",
-            state=DashboardAccess.RULES,
-            when=require_permission(Permission.SETTINGS_REQUIREMENT),
-        ),
+    Column(
+        SwitchTo(text=I18nFormat("btn-access.rules"), id="rules_edit", state=DashboardAccess.RULES),
         Button(
-            style=enabled_style(F["rules"]),
-            text=I18nFormat("btn-access.condition-toggle", enabled=F["rules"]),
+            text=I18nFormat("btn-access.rules-toggle", enabled=F["rules"]),
             id="rules",
             on_click=on_condition_toggle,
-            when=require_permission(Permission.SETTINGS_REQUIREMENT),
         ),
         SwitchTo(
-            text=I18nFormat("btn-access.channel"),
-            id="channel_edit",
-            state=DashboardAccess.CHANNEL,
-            when=require_permission(Permission.SETTINGS_REQUIREMENT),
+            text=I18nFormat("btn-access.channel"), id="channel_edit", state=DashboardAccess.CHANNEL
         ),
         Button(
-            style=enabled_style(F["channel"]),
-            text=I18nFormat("btn-access.condition-toggle", enabled=F["channel"]),
+            text=I18nFormat("btn-access.channel-toggle", enabled=F["channel"]),
             id="channel",
             on_click=on_condition_toggle,
-            when=require_permission(Permission.SETTINGS_REQUIREMENT),
+            when=F["configured"] | F["channel"],
         ),
-        width=2,
+        when=require_permission(Permission.SETTINGS_REQUIREMENT),
     ),
     Row(
         SwitchTo(
@@ -166,6 +183,7 @@ channel = Window(
 
 router = Dialog(
     access,
+    preview,
     conditions,
     rules,
     channel,

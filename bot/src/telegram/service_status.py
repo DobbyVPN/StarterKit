@@ -14,13 +14,11 @@ from src.monitoring.status import status_key
 
 def access_summary(access: AccessSettingsDto) -> str:
     maintenance = access.mode == AccessMode.RESTRICTED
-    mode = "Обычный режим"
+    mode = "Меню бота доступно клиентам"
     if maintenance:
-        mode = "Техработы"
+        mode = "Техработы — клиентам закрыт вход в бот"
     elif access.storefront:
-        mode = "Витрина — просмотр тарифов без покупки"
-    elif access.mode == AccessMode.INVITED:
-        mode = "По приглашению"
+        mode = "Только просмотр тарифов"
     registration = "закрыта"
     if access.can_register():
         registration = (

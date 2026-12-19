@@ -21,6 +21,7 @@ class MainMenu(StatesGroup):
     CONNECT = State()
     DOWNLOAD = State()
     MAC = State()
+    OVERVIEW = State()
     ADMIN_PAYMENTS = State()
     ADMIN_CATALOG = State()
     MY_VPN = State()
@@ -87,6 +88,7 @@ class DashboardPromocodes(StatesGroup):
 
 
 class DashboardAccess(StatesGroup):
+    PREVIEW = State()
     MAIN = State()
     CONDITIONS = State()
     RULES = State()

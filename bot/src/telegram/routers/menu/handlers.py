@@ -1,18 +1,15 @@
 import json
+from typing import Any
 
 from adaptix import Retort
 from aiogram import F, Router
-from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import CommandStart
 from aiogram.types import (
-    BufferedInputFile,
     CallbackQuery,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    InputMediaPhoto,
     Message,
 )
 from aiogram_dialog import DialogManager, ShowMode, StartMode
+from aiogram_dialog.api.entities.events import EVENT_CONTEXT_KEY
 from aiogram_dialog.widgets.kbd import Button
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
@@ -49,11 +46,10 @@ from src.core.utils.time import datetime_now
 from src.infrastructure.dobby.admin import AdminSummaryService, ClientViewStore, gift_action
 from src.infrastructure.dobby.config import DobbyConfig
 from src.infrastructure.dobby.overview import snapshot
-from src.telegram.cards import overview_card, photo
 from src.telegram.keyboards import CALLBACK_CHANNEL_CONFIRM, CALLBACK_RULES_ACCEPT
 from src.telegram.purchase_widget import PurchaseWidget
 from src.telegram.routers.subscription.handlers import PURCHASE_TYPE_KEY
-from src.telegram.states import DashboardStatistics, MainMenu, Subscription
+from src.telegram.states import MainMenu, Subscription
 
 router = Router(name=__name__)
 
@@ -324,7 +320,7 @@ async def on_gift_self(
 PERIODS = ("Сегодня", "7 дней", "30 дней")
 
 
-def overview_content(raw: str, index: int) -> tuple[str, InlineKeyboardMarkup]:
+def overview_content(raw: str, index: int) -> str:
     details = json.loads(raw)
     new, paid, amount, refunds, failed, pending = details["rows"][index]
 
@@ -333,34 +329,24 @@ def overview_content(raw: str, index: int) -> tuple[str, InlineKeyboardMarkup]:
         suffix = f",{part:02d}" if part else ""
         return f"{whole:,}".replace(",", " ") + suffix + " ₽"
 
-    text = personalize("<b>◆ АДМИНКА — [[service]]</b>\n\n")
-    text += (
-        f"Пользователи — <b>{details['total']}</b>\n"
-        f"Активные подписки — <b>{details['active']}</b> "
-        f"(пробных {details['trial']})\n\n"
-        f"<b>{PERIODS[index]}</b> — {details['timezone']}\n"
-        f"Новых пользователей — {new}\n"
-        f"Успешные оплаты — {paid}\n"
-        f"Выручка — <b>{money(amount)}</b>\n"
-        f"Возвраты — {money(refunds)}\n"
-        f"В ожидании — {pending}\n"
-        f"Неуспешные — {failed}\n\n"
-        "<i>Только рублёвые операции по дате изменения статуса. "
-        "Тестовые платежи исключены. Возвраты показаны отдельно.</i>"
+    zone = details["timezone"]
+    if zone == "Europe/Moscow":
+        zone = "МСК"
+    return personalize(
+        "<b>Статистика</b>\n\n"
+        f"[[icon:users|👥]] Всего пользователей — <b>{details['total']}</b>\n"
+        f"[[icon:key|🔑]] Активных подписок — <b>{details['active']}</b> "
+        f"(пробных — {details['trial']})\n\n"
+        f"[[icon:renew|📅]] <b>{PERIODS[index]}</b> ({zone})\n"
+        f"[[icon:invite|👤]] Новых пользователей — {new}\n"
+        f"[[icon:pay|💳]] Успешных оплат — {paid}\n"
+        f"[[icon:revenue|📈]] Выручка — <b>{money(amount)}</b>\n"
+        f"[[icon:back|↩️]] Возвраты — {money(refunds)}\n"
+        f"[[icon:clock|🕓]] Ожидают оплаты — {pending}\n"
+        f"[[icon:warn|⚠️]] Неуспешных платежей — {failed}\n\n"
+        "<i>Только реальные платежи в рублях по дате смены статуса. "
+        "Возвраты из выручки не вычтены.</i>"
     )
-    keys = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=name,
-                    callback_data=f"overview:{i}",
-                    style="primary" if i == index else None,
-                )
-                for i, name in enumerate(PERIODS)
-            ]
-        ]
-    )
-    return text, keys
 
 
 def owner_chat(callback: CallbackQuery, user: TelegramUserDto) -> bool:
@@ -374,85 +360,67 @@ def owner_chat(callback: CallbackQuery, user: TelegramUserDto) -> bool:
 
 
 @inject
-async def on_overview(
-    callback: CallbackQuery,
-    widget: Button,
+async def overview_getter(
     dialog_manager: DialogManager,
     summary: FromDishka[AdminSummaryService],
     client_view: FromDishka[ClientViewStore],
-) -> None:
-    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    if not owner_chat(callback, user) or user.is_blocked or await client_view.is_on(user.id):
-        await callback.answer()
-        return
+    **kwargs: Any,
+) -> dict[str, Any]:
+    data = dialog_manager.middleware_data
+    user: TelegramUserDto = data[USER_KEY]
+    event = data.get(EVENT_CONTEXT_KEY)
+    if (
+        not user.is_owner
+        or user.is_blocked
+        or not event
+        or not event.chat
+        or event.chat.type != "private"
+        or event.chat.id != user.telegram_id
+        or not event.user
+        or event.user.id != user.telegram_id
+        or await client_view.is_on(user.id)
+    ):
+        return {"body": "Статистика доступна только владельцу.", "period": -1}
+    start = dialog_manager.start_data
+    default = start.get("period", 0) if isinstance(start, dict) else 0
+    period = dialog_manager.dialog_data.get("period", default)
+    index = period if isinstance(period, int) and 0 <= period < len(PERIODS) else 0
     try:
-        raw = await snapshot(summary, datetime_now())
-        text, keys = overview_content(raw, 0)
-        assert callback.bot is not None
-        image = await photo(overview_card(raw, 0))
-        if image:
-            try:
-                await callback.bot.send_photo(
-                    chat_id=user.telegram_id,
-                    photo=BufferedInputFile(image, filename="stats.png"),
-                    caption=text,
-                    parse_mode="HTML",
-                    reply_markup=keys,
-                    protect_content=True,
-                )
-                return
-            except TelegramBadRequest:
-                logger.warning("Telegram rejected the overview photo, retrying as text")
-        await callback.bot.send_message(
-            chat_id=user.telegram_id,
-            text=text,
-            parse_mode="HTML",
-            reply_markup=keys,
-            protect_content=True,
-        )
+        body = overview_content(await snapshot(summary, datetime_now()), index)
     except Exception:
-        logger.exception("Could not send owner overview")
-        await dialog_manager.start(DashboardStatistics.MAIN)
+        logger.exception("Could not load overview")
+        body = "Статистика временно недоступна. Выберите период ещё раз."
+    return {"body": body, "period": index}
+
+
+async def on_overview(
+    callback: CallbackQuery, widget: Button, dialog_manager: DialogManager
+) -> None:
+    dialog_manager.dialog_data["period"] = 0
+    await dialog_manager.switch_to(MainMenu.OVERVIEW)
+
+
+async def select_period(
+    callback: CallbackQuery, widget: Button, dialog_manager: DialogManager
+) -> None:
+    if widget.widget_id in {"period0", "period1", "period2"}:
+        dialog_manager.dialog_data["period"] = int(widget.widget_id[-1])
 
 
 @router.callback_query(F.data.in_({"overview:0", "overview:1", "overview:2"}))
 async def change_period(
     callback: CallbackQuery,
     user: TelegramUserDto,
-    summary: FromDishka[AdminSummaryService],
+    dialog_manager: DialogManager,
     client_view: FromDishka[ClientViewStore],
 ) -> None:
-    if (
-        not owner_chat(callback, user)
-        or user.is_blocked
-        or not isinstance(callback.message, Message)
-        or not callback.data
-        or await client_view.is_on(user.id)
-    ):
-        await callback.answer()
-        return
+    """Open legacy standalone report buttons in the navigable menu."""
     await callback.answer()
-    index = int(callback.data[-1])
-    raw = await snapshot(summary, datetime_now())
-    text, keys = overview_content(raw, index)
-    try:
-        if callback.message.photo:
-            image = await photo(overview_card(raw, index))
-            if image:
-                await callback.message.edit_media(
-                    media=InputMediaPhoto(
-                        media=BufferedInputFile(image, filename="stats.png"),
-                        caption=text,
-                        parse_mode="HTML",
-                    ),
-                    reply_markup=keys,
-                )
-            else:
-                await callback.message.answer(
-                    text, parse_mode="HTML", reply_markup=keys, protect_content=True
-                )
-        else:
-            await callback.message.edit_text(text, parse_mode="HTML", reply_markup=keys)
-    except TelegramBadRequest as exc:
-        if "message is not modified" not in exc.message:
-            raise
+    if not owner_chat(callback, user) or user.is_blocked or await client_view.is_on(user.id):
+        return
+    await dialog_manager.start(
+        MainMenu.OVERVIEW,
+        data={"period": int((callback.data or "0")[-1])},
+        mode=StartMode.RESET_STACK,
+        show_mode=ShowMode.SEND,
+    )

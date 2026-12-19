@@ -39,6 +39,7 @@ from src.telegram.window import Window
 
 from .getters import connect_getter, invite_getter, menu_getter
 from .handlers import (
+    PERIODS,
     on_buy,
     on_client_view_off,
     on_client_view_on,
@@ -49,6 +50,8 @@ from .handlers import (
     on_reset_referral_code,
     on_text_button_click,
     on_withdraw_points,
+    overview_getter,
+    select_period,
 )
 from .storefront import catalogue_window, order_window
 
@@ -415,6 +418,27 @@ admin_back = Row(
     SwitchTo(text=I18nFormat("btn-admin.back-summary"), id="back_summary", state=MainMenu.MAIN),
 )
 
+overview = Window(
+    Banner(BannerName.DASHBOARD, "statistics", screen="stats"),
+    Format("{body}"),
+    Row(
+        *[
+            Button(
+                Const(name),
+                id=f"period{i}",
+                on_click=select_period,
+                style=Style(ButtonStyle.PRIMARY, when=F["period"] == i),
+            )
+            for i, name in enumerate(PERIODS)
+        ],
+        when=F["period"] >= 0,
+    ),
+    admin_back,
+    IgnoreUpdate(),
+    state=MainMenu.OVERVIEW,
+    getter=overview_getter,
+)
+
 admin_payments = Window(
     Banner(BannerName.MENU, "payments"),
     I18nFormat("msg-admin-payments"),
@@ -534,6 +558,7 @@ router = Dialog(
     mac,
     how_it_works,
     invite,
+    overview,
     admin_payments,
     admin_catalog,
     my_vpn,
