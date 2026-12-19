@@ -47,7 +47,7 @@ class _EmojiRenderMixin:
             for btn in row:
                 if isinstance(btn, InlineKeyboardButton):
                     clean_text, emoji_id = extract_tg_emoji(btn.text)
-                    if not emoji_id and not btn.icon_custom_emoji_id:
+                    if not btn.copy_text and not emoji_id and not btn.icon_custom_emoji_id:
                         attr = "_text" if isinstance(self, CopyText) else "text"
                         label = getattr(self, attr, None)
                         key = getattr(label, "key", "")

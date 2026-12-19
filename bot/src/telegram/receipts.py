@@ -441,7 +441,7 @@ class Waiting(Keyboard):
         return [
             [
                 InlineKeyboardButton(
-                    text="Чек формируется",
+                    text="Статус чека",
                     icon_custom_emoji_id=ICONS.get("clock"),
                     callback_data=self._item_callback_data(UUID(data["receipt_id"]).hex),
                 )
@@ -451,5 +451,27 @@ class Waiting(Keyboard):
     async def _process_item_callback(
         self, callback: Any, data: str, dialog: Any, manager: Any
     ) -> bool:
-        await callback.answer("После оформления здесь появится ссылка на чек.")
+        notice = "Чек формируется. Когда он будет готов, здесь появится кнопка «Чек»."
+        try:
+            if (
+                not allowed(manager, False)
+                or callback.from_user.id != manager.middleware_data[USER_KEY].telegram_id
+            ):
+                await callback.answer()
+                return True
+            with closing(ledger.connect()) as db:
+                row = db.execute(
+                    "SELECT j.state FROM jobs j JOIN cards c ON c.payment=j.payment "
+                    "WHERE c.chat=? AND j.payment=?",
+                    (callback.from_user.id, str(UUID(data))),
+                ).fetchone()
+            if row and row[0] in WARNINGS and row[0] != "pending":
+                notice = "Чек задерживается. Обратитесь в поддержку. Повторно платить не нужно."
+            elif row and row[0] == "sent":
+                notice = "Чек доступен в разделе «Мои чеки»."
+            elif not row:
+                notice = "Проверьте раздел «Мои чеки». Если чека нет, обратитесь в поддержку."
+        except (sqlite3.Error, ValueError):
+            notice = "Не удалось проверить чек. Повторно платить не нужно."
+        await callback.answer(notice, show_alert=True)
         return True

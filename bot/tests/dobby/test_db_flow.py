@@ -337,3 +337,43 @@ async def test_trial_conversion(container: AsyncContainer, remaining_hours: int)
         assert expected <= paid.expire_at < expected + timedelta(seconds=5)
         fresh = await (await request.get(UserDao)).get_by_id(user.id)
         assert fresh and not fresh.is_trial_available
+
+
+async def test_one_time_promocode(container: AsyncContainer) -> None:
+    from src.application.common.dao import UserDao
+    from src.application.common.uow import UnitOfWork
+    from src.application.dto import UserDto
+    from src.application.use_cases.promocode.commands.activate import (
+        ActivatePromocode,
+        ActivatePromocodeDto,
+    )
+    from src.application.use_cases.promocode.commands.manage import (
+        CreatePromocode,
+        CreatePromocodeDto,
+    )
+    from src.core.enums import PromocodeRewardType
+    from src.core.exceptions import PromocodeAlreadyActivatedError
+
+    tid = random.randint(10**12, 10**13)
+    code = f"TEST{tid}"
+    async with container(scope=Scope.REQUEST) as req:
+        uow, users = await req.get(UnitOfWork), await req.get(UserDao)
+        async with uow:
+            user = await users.create(
+                UserDto(telegram_id=tid, name="Promo", referral_code=f"p{tid}")
+            )
+            await uow.commit()
+        await (await req.get(CreatePromocode)).system(
+            CreatePromocodeDto(
+                code=code, reward_type=PromocodeRewardType.PURCHASE_DISCOUNT, reward=10
+            )
+        )
+        activate = await req.get(ActivatePromocode)
+        await activate(user, ActivatePromocodeDto(code=code, user=user))
+    async with container(scope=Scope.REQUEST) as req:
+        fresh = await (await req.get(UserDao)).get_by_id(user.id)
+        assert fresh and fresh.purchase_discount == 10
+        with pytest.raises(PromocodeAlreadyActivatedError):
+            await (await req.get(ActivatePromocode))(
+                fresh, ActivatePromocodeDto(code=code, user=fresh)
+            )

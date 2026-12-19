@@ -31,11 +31,11 @@ def currency(value: Any) -> str:
     return f"{Decimal(value):,.2f}".replace(",", " ").replace(".", ",").removesuffix(",00") + " ₽"
 
 
-def receipt_button(amount: Any, link: str) -> InlineKeyboardButton:
+def receipt_button(link: str) -> InlineKeyboardButton:
     if not LINK.fullmatch(link):
         raise ValueError("Invalid receipt reference")
     return InlineKeyboardButton(
-        text="Посмотреть чек — " + currency(amount),
+        text="Чек",
         url=link,
         icon_custom_emoji_id=ICONS.get("store"),
     )
@@ -119,9 +119,9 @@ async def show(
             mark = marker(message.reply_markup)
             if mark:
                 key, row, i = mark
-                job = db.execute("SELECT state,amount FROM jobs WHERE payment=?", (key,)).fetchone()
+                job = db.execute("SELECT state FROM jobs WHERE payment=?", (key,)).fetchone()
                 if job and job["state"] == "sent" and (link := previous(db, key, chat)):
-                    row[i] = receipt_button(job["amount"], link)
+                    row[i] = receipt_button(link)
                     mark = None
         except Exception:
             return await send(bot, message, old)

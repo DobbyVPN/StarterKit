@@ -118,21 +118,12 @@ menu = Window(
             CopyText(text=I18nFormat("btn-connect.copy-key"), copy_text=Format("{sub_key}")),
             when=(F["sub_state"] == "ACTIVE") & F["key_issued"] & (F["sub_key"].len() <= 256),
         ),
-        # Active: connect once the key is issued; until then the app can already be downloaded.
         Row(
-            SwitchTo(
-                text=I18nFormat("btn-menu.connect"),
-                id="connect",
-                state=MainMenu.CONNECT,
-                style=Style(ButtonStyle.SUCCESS),
-                when=F["key_issued"],
-            ),
             SwitchTo(
                 text=I18nFormat("btn-menu.download"),
                 id="download",
                 state=MainMenu.DOWNLOAD,
                 style=Style(ButtonStyle.SUCCESS),
-                when=~F["key_issued"],
             ),
             when=F["sub_state"] == "ACTIVE",
         ),
@@ -475,18 +466,14 @@ my_vpn = Window(
     Banner(BannerName.MENU, "my_vpn", screen="subscription"),
     I18nFormat("msg-admin-my-vpn"),
     Row(
-        SwitchTo(
-            text=I18nFormat("btn-menu.connect"),
-            id="connect",
-            state=MainMenu.CONNECT,
-            style=Style(ButtonStyle.SUCCESS),
-            when=F["key_issued"],
-        ),
+        CopyText(text=I18nFormat("btn-connect.copy-key"), copy_text=Format("{sub_key}")),
+        when=(F["sub_state"] == "ACTIVE") & F["key_issued"] & (F["sub_key"].len() <= 256),
+    ),
+    Row(
         SwitchTo(
             text=I18nFormat("btn-menu.download"),
             id="download",
             state=MainMenu.DOWNLOAD,
-            when=~F["key_issued"],
         ),
         when=F["sub_state"] == "ACTIVE",
     ),
