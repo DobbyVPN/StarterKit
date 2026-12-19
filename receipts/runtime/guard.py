@@ -22,7 +22,6 @@ INN = "000000000000" if DEMO else Path("/run/secrets/inn").read_text().strip()
 MSK = timezone(timedelta(hours=3))
 lock = threading.Lock()
 current = None
-identity = None
 
 
 def require(ok):
@@ -63,18 +62,44 @@ def post(route,body,auth=None):
         conn.close()
 
 
+def profile_inn(auth):
+    if DEMO:
+        require(auth=="Bearer localonly")
+        return "000000000000"
+    require(MODE=="browser")
+    conn=http.client.HTTPSConnection(HOST,timeout=10)
+    try:
+        conn.request("GET","/api/v1/user",headers={"Authorization":auth,"Accept":"application/json"})
+        response=conn.getresponse()
+        require(response.status==200)
+        return decode(response.read(32769))["inn"]
+    finally:
+        conn.close()
+
+
+def verify_owner(ctx,auth,ids=()):
+    require(not ctx.get("owner_checked") and time.monotonic()<ctx["until"])
+    ctx["owner_checked"]=True
+    require(isinstance(auth,str) and re.fullmatch(r"Bearer [!-~]+",auth))
+    # Never substitute a second source for a conflicting or malformed identity.
+    if not ids:
+        ids=[profile_inn(auth)]
+    require(all(v==INN for v in ids) and time.monotonic()<ctx["until"])
+    ctx["identity"]=hashlib.sha256(auth.encode()).digest()
+
+
 def refresh(body):
-    global identity
-    identity=None
     require(set(body)=={"refreshToken","deviceInfo"} and isinstance(body["deviceInfo"],dict))
     if DEMO:
         require(body["refreshToken"]=="test")
-        data={"token":"localonly","inn":INN}
+        data={"token":"localonly"}
     else:
         data=post("auth/token",body)
-    ids=[v for v in (data.get("inn"),(data.get("profile") or {}).get("inn")) if v is not None]
-    require(ids and all(v==INN for v in ids) and isinstance(data["token"],str) and data["token"])
-    identity=hashlib.sha256(("Bearer "+data["token"]).encode()).digest()
+    require(isinstance(data.get("token"),str))
+    profile=data.get("profile")
+    require(profile is None or isinstance(profile,dict))
+    ids=[v for v in (data.get("inn"),(profile or {}).get("inn")) if v is not None]
+    verify_owner(current,"Bearer "+data["token"],ids)
     return data
 
 
@@ -86,7 +111,6 @@ def money(value):
 def submit(data,auth):
     ctx=current
     require(ctx and ctx.get("used") is False and time.monotonic()<ctx["until"])
-    require(identity and hashlib.sha256(auth.encode()).digest()==identity)
     job=ctx["job"]
     require(set(data)<={"services","totalAmount","client","paymentType","requestTime",
                         "operationTime","ignoreMaxTotalIncomeRestriction"})
@@ -96,6 +120,10 @@ def submit(data,auth):
     require(set(item)=={"quantity","name","amount"} and type(item["quantity"]) is int
             and item["quantity"]==1 and item["name"]==SERVICE)
     require(money(item["amount"])==money(data["totalAmount"])==money(job["amount"]))
+    if not ctx.get("renewed"):
+        # A restored browser may already be signed in. Verify once for this job.
+        verify_owner(ctx,auth)
+    require(ctx.get("identity")==hashlib.sha256(auth.encode()).digest())
     ctx["used"]=True
     paid=datetime.fromisoformat(job["paid"])
     require(0 <= (datetime.now(timezone.utc)-paid).total_seconds() <= 300)
@@ -144,7 +172,7 @@ class API(BaseHTTPRequestHandler):
             with lock:
                 require(current and time.monotonic()<current["until"])
                 if self.path=="/api/v1/auth/token":
-                    require(not current.get("renewed"))
+                    require(not current.get("renewed") and not current.get("owner_checked"))
                     current["renewed"]=True
                     result=refresh(body)
                 else:
@@ -199,6 +227,6 @@ if __name__=="__main__":
     os.umask(0o077)
     for path in ("/guard/api.sock","/jobs/issue.sock"):
         Path(path).unlink(missing_ok=True)
-    http=HTTP("/guard/api.sock",API)
-    threading.Thread(target=http.serve_forever,daemon=True).start()
+    api_server=HTTP("/guard/api.sock",API)
+    threading.Thread(target=api_server.serve_forever,daemon=True).start()
     Jobs("/jobs/issue.sock",Job).serve_forever()

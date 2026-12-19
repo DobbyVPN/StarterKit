@@ -83,6 +83,10 @@ jobs:
         working-directory: .
         run: PYTHONPATH=bot:monitoring python3 -B -m unittest discover -s monitoring
 
+      - name: Test receipt gateway and owner checks offline
+        working-directory: .
+        run: python3 -B receipts/test_guard.py
+
       - name: Validate receipt service configuration
         working-directory: .
         run: |

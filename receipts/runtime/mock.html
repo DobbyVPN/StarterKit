@@ -6,8 +6,14 @@
  const headers={'Content-Type':'application/json'};
  const post=(path,obj)=>fetch('/api/v1/'+path,{method:'POST',headers,body:JSON.stringify(obj)});
  if(await (await fetch('/api/v1/user')).text()!=='{}'||(await fetch('/api/v1/incomes')).status!==403)return;
- const login=await (await post('auth/token',{refreshToken:'test',deviceInfo:{}})).json();
- headers.Authorization='Bearer '+login.token;
+ let token=sessionStorage.getItem('mock-session');
+ if(!token){
+   const login=await (await post('auth/token',{refreshToken:'test',deviceInfo:{}})).json();
+   if('inn' in login||'profile' in login)return;
+   token=login.token;
+   sessionStorage.setItem('mock-session',token);
+ }
+ headers.Authorization='Bearer '+token;
  const [name,price]=document.querySelectorAll('input'), btn=document.querySelector('button');
  name.disabled=price.disabled=btn.disabled=false;
  btn.onclick=async()=>{
@@ -17,7 +23,7 @@
    const receipt=await (await post('income',data)).json();
    if((await post('income',data)).status!==403)return;
    if(price.value==='555')receipt.approvedReceiptUuid='demo_wrong_document';
-   document.querySelector('a').href='/api/v1/receipt/'+login.inn+'/'+receipt.approvedReceiptUuid+'/print';
+   document.querySelector('a').href='/api/v1/receipt/000000000000/'+receipt.approvedReceiptUuid+'/print';
    document.querySelector('div').hidden=false;
  };
 })();
