@@ -1,47 +1,47 @@
 # StarterKit
 
-Telegram-бот для продажи подписок DobbyVPN. Для каждого VPN-сета используйте отдельного бота.
+A Telegram bot for selling DobbyVPN subscriptions. Use a separate bot for each VPN server group.
 
-## Быстрый старт для продавца
+## Seller quick start
 
-| Что нужно | Как подготовить |
+| What you need | How to prepare |
 |---|---|
-| VPN-сервер | Получите у команды параметры SFTP, ключ хоста и шаблон ссылки на подписку. |
-| Сервер бота | Отдельный Linux VDS за пределами России с Docker и Compose. Бот, фоновые задачи и базы могут работать вместе. |
-| Telegram | Создайте бота в @BotFather. Подготовьте токен, свой Telegram ID, название сервиса и контакт поддержки. |
+| VPN server | Ask the VPN team for the SFTP connection details, SSH host key and subscription URL template. |
+| Bot server | Use a separate Linux VPS outside Russia with Docker and Docker Compose. The bot, background workers and databases can share this server. |
+| Telegram bot | Create a bot with [@BotFather](https://t.me/BotFather). Have your bot token, Telegram user ID, service name and support contact ready. |
 
-На сервере бота выполните
+Run this command on the bot server.
 
 ```sh
 git clone https://github.com/DobbyVPN/StarterKit.git && cd StarterKit && sh install.sh
 ```
 
-1. Ответьте на вопросы установщика. SFTP и ЮKassa можно настроить позже.
-2. Передайте команде VPN **только публичный SSH-ключ**, который выведет установщик. Если пропустили SFTP, повторите `sh install.sh` после получения доступа. Ключи и пароли сохранятся.
-3. Откройте `/start`, проверьте поддержку, тарифы, тестовую оплату и подключение по выданному ключу до запуска продаж.
+1. Follow the installer prompts. You can configure SFTP and YooKassa later.
+2. Send the VPN team **only the public SSH key** printed by the installer. If you skipped SFTP, run `sh install.sh` again once you have access. The installer keeps your existing keys and passwords.
+3. Send `/start` to the bot. Before opening sales, check the support link and prices, make a test payment and connect using the issued key.
 
-Не публикуйте `bot/.env`, закрытые ключи и подписки. [Настройка оформления](docs/branding.md) доступна без Telegram Premium.
+Keep `bot/.env`, private keys and subscription links private. You can [customize the bot](docs/branding.md) without Telegram Premium.
 
-## Мониторинг по желанию
+## Monitoring
 
-По умолчанию выключен. Профили одной подписки можно [проверять по очереди](monitoring/README.md#последовательная-проверка) в одном контейнере с TUN на Linux вне проверяемого VPN. Можно использовать VDS бота, если хватает ресурсов. Отдельный сервер позволит проверять VPN независимо от нагрузки на бота.
+Monitoring is off by default. A single Linux container with TUN access can [check all profiles in a subscription one at a time](monitoring/README.md#последовательная-проверка). Run it outside the VPN you are checking. Use the bot server if it has enough resources, or a separate server to keep checks independent of the bot's workload.
 
-1. Подготовьте служебную подписку, ожидаемый IP выхода и независимую HTTPS-страницу, возвращающую IP клиента.
-2. Добавьте бота в закрытую группу. [Настройте контейнер, маршрут и обработку отчётов](monitoring/README.md).
-3. В личном чате с ботом отправьте `/monitor_on <chat_id>`. Для группы с темами добавьте ID темы вторым аргументом. Проверьте уведомления о сбое и восстановлении. Отключить отправку можно командой `/monitor_off`.
+1. Prepare a dedicated subscription, the expected exit IP for each profile and an independent HTTPS endpoint that returns the caller's IP address.
+2. Add the bot to a private Telegram group. [Configure the container, alert destination and report processing](monitoring/README.md).
+3. Send `/monitor_on <chat_id>` in a private chat with the bot. For a group with topics, add the topic ID as the second argument. Verify that both failure and recovery alerts arrive. Use `/monitor_off` to stop notifications.
 
-## Чеки для самозанятых
+## Receipts for self-employed sellers
 
-[Модуль НПД](docs/npd.md) экспериментальный и по умолчанию выключен. При проверке СМС получен HTTP 422. Рабочая выдача чеков не подтверждена. Не включайте автоматическую регистрацию доходов в рабочем магазине.
+The [NPD receipt module](docs/npd.md) is experimental and disabled by default. The SMS sign-in test returned HTTP 422. Live receipt issuance has not been verified. Keep automatic income registration disabled in production.
 
-## Для разработчиков
+## Development
 
-Бот основан на remnashop. Вместо панели Remnawave используется `bot/src/infrastructure/dobby/`.
+StarterKit is based on remnashop. The DobbyVPN integration in `bot/src/infrastructure/dobby/` replaces the Remnawave panel.
 
-[Архитектура](docs/architecture.md) · [Замена Remnawave](docs/remnawave-map.md) · [Сборка и тесты](docs/development.md)
+- [Architecture](docs/architecture.md)
+- [Remnawave migration map](docs/remnawave-map.md)
+- [Build and test instructions](docs/development.md)
 
 ## License
 
-The repository is licensed under Apache-2.0 (`LICENSE`). The code in `bot/` is a copy of
-remnashop and stays under its MIT license (`bot/LICENSE`, source and commit in
-`bot/UPSTREAM.md`).
+StarterKit is licensed under [Apache-2.0](LICENSE). The remnashop code in `bot/` retains its [MIT license](bot/LICENSE). See [UPSTREAM.md](bot/UPSTREAM.md) for the source and commit.
