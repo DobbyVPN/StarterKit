@@ -79,8 +79,7 @@ async def choose(
 
 async def unavailable(callback: CallbackQuery, widget: BaseButton, manager: DialogManager) -> None:
     await callback.answer(
-        "Скоро открытие! Мы завершаем подключение платёжной системы. "
-        "Оформить подписку можно будет чуть позже.",
+        "Продажи пока закрыты. Выбор тарифа не создаёт заказ и не списывает деньги.",
         show_alert=True,
     )
 
@@ -106,13 +105,13 @@ catalogue_window = Window(
 
 order_window = Window(
     Banner(BannerName.SUBSCRIPTION, "preview_order", screen="purchase"),
-    Format("<b>Ваш заказ</b>\n\n{summary}"),
-    Const("\nОплата откроется чуть позже. Деньги не спишутся.", when=F["valid"]),
+    Format("<b>Предпросмотр тарифа</b>\n\n{summary}"),
+    Const("\nОплата пока недоступна.", when=F["valid"]),
     Button(
-        text=Format("Оплатить — {total}"),
+        text=Const("Почему нельзя оплатить?"),
         id="view_pay",
         on_click=unavailable,
-        style=Style(ButtonStyle.SUCCESS),
+        style=Style(ButtonStyle.PRIMARY),
         when=F["valid"],
     ),
     SwitchTo(text=I18nFormat("btn-back.general"), id="view_back", state=MainMenu.STOREFRONT),

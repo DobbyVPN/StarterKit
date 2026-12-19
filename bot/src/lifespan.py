@@ -35,6 +35,7 @@ from src.infrastructure.services import (
     WebhookService,
 )
 from src.infrastructure.startup import ensure_defaults
+from src.telegram.service_status import access_summary
 from src.web.endpoints import TelegramWebhookEndpoint
 
 
@@ -142,6 +143,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     bot_startup_event = BotStartupEvent(
         **config.build.data,
         access_mode=settings.access.mode,
+        access_summary=access_summary(settings.access),
         payments_allowed=settings.access.payments_allowed,
         registration_allowed=settings.access.registration_allowed,
     )

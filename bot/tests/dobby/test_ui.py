@@ -111,6 +111,7 @@ def test_trial_renew_buys_a_plan() -> None:
 def main_menu(i18n: Any, **kwargs: Any) -> str:
     base = {
         "sub_state": "NONE",
+        "storefront": 0,
         "free_trial_days": 0,
         "is_unlimited": 0,
         "expire_date": "01.12.2026",
@@ -122,6 +123,7 @@ def main_menu(i18n: Any, **kwargs: Any) -> str:
 
 
 def test_main_menu_without_subscription(i18n: Any) -> None:
+    assert "Оформите подписку" not in main_menu(i18n, storefront=1)
     with_trial = main_menu(i18n, free_trial_days=3)
     without_trial = main_menu(i18n)
     assert "Оформите подписку и получите ключ" in without_trial
@@ -159,6 +161,7 @@ def test_no_traffic_or_devices_on_the_main_screen(i18n: Any, state: str) -> None
 
 def test_connect_and_download_screens(i18n: Any) -> None:
     connect = str(i18n.get("msg-menu-connect"))
+    assert "само выбирает подключение" in str(i18n.get("msg-menu-how-it-works"))
     assert "Скопировать ключ" in connect
     assert "Скачать" in connect and "Auto connect" in connect  # for those without the app
     assert "подписка нужна" in str(i18n.get("msg-menu-download"))
