@@ -19,6 +19,7 @@ from src.core.constants import CONFIG_KEY, CONTAINER_KEY, USER_KEY
 from src.core.enums import Currency, PaymentGatewayType, Role, TransactionStatus
 from src.npd import cards, ledger
 from src.npd.browser_worker import browser_step
+from src.npd.recovery import follow_up
 from src.npd.delivery import collect, flush
 from src.telegram.states import Receipts
 from tests.dobby.test_receipt_ui import bind
@@ -77,12 +78,16 @@ async def scenario(mode, amount, root):
             ledger.set_pause(db,True)
         await browser_step(db,transactions,gateway)
         assert not await browser_step(db,transactions,gateway)
+        if mode=="normal":
+            assert db.execute("SELECT state FROM jobs").fetchone()[0]=="document"
+            with closing(ledger.connect()) as fresh:
+                await follow_up(fresh,transactions,gateway,"simulation")
         for _ in range(2):
             await flush(db,transactions,users,bot,999)
         state=db.execute("SELECT state FROM jobs").fetchone()[0]
         print(mode,state,"payment checks",fetch.await_count)
         if mode=="normal":
-            assert state=="sent" and fetch.await_count==3
+            assert state=="sent" and fetch.await_count==4
             bot.edit_message_reply_markup.assert_awaited_once()
             edit=bot.edit_message_reply_markup.call_args.kwargs
             assert (edit["chat_id"],edit["message_id"])==(1001,77)

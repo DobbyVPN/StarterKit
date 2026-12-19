@@ -123,7 +123,7 @@ def recent_sales(paid, auth):
     def stamp(t):
         return t.astimezone(MSK).isoformat(timespec="milliseconds")
     query=urlencode({"from":stamp(paid-timedelta(minutes=1)),
-                     "to":stamp(datetime.now(timezone.utc)),
+                     "to":stamp(min(datetime.now(timezone.utc),paid+timedelta(minutes=5))),
                      "limit":5,"offset":0,"sortBy":"operation_time:desc"})
     conn=http.client.HTTPSConnection(HOST,timeout=8)
     try:
@@ -136,20 +136,57 @@ def recent_sales(paid, auth):
         conn.close()
 
 
+def reference(number):
+    require(type(number) is str and re.fullmatch(r"[a-zA-Z0-9_-]{6,64}",number))
+    return f"https://{HOST}/api/v1/receipt/{INN}/{number}/print"
+
+
+def existing(job,result):
+    rows=result["content"]
+    require(type(rows) is list and len(rows)<=5 and result["hasMore"] is False)
+    same=[r for r in rows if money(r["totalAmount"])==money(job["amount"])]
+    if not same:
+        return None
+    row,=same
+    require(row["cancellationInfo"] is None and row["incomeType"]=="FROM_INDIVIDUAL")
+    stamp=datetime.fromisoformat(row["operationTime"].replace("Z","+00:00"))
+    require(stamp.tzinfo and abs((stamp-datetime.fromisoformat(job["paid"])).total_seconds())<1)
+    item,=row["services"]
+    require(item["name"]==SERVICE and money(item["amount"])==money(job["amount"]) and money(item["quantity"])==1)
+    return reference(row["approvedReceiptUuid"])
+
+
 def preflight(path,auth):
     ctx=current
     require(ctx and ctx.get("used") is False and time.monotonic()<ctx["until"])
-    require(not ctx.get("lookup_started"))
     route,_,query=path.partition("?")
     require(route=="/api/v1/incomes" and len(query)<=512)
     params=parse_qs(query,strict_parsing=True,keep_blank_values=True,max_num_fields=5)
     require(set(params)=={"from","to","limit","offset","sortBy"})
     require(params["limit"]==["5"] and params["offset"]==["0"]
             and params["sortBy"]==["operation_time:desc"])
-    ctx["lookup_started"]=True
     check_identity(ctx,auth)
+    if ctx.get("lookup_started"):
+        require(ctx.get("checked") and not ctx.get("repeated") and time.monotonic()-ctx["cached"]<20)
+        ctx["repeated"]=True
+        return ctx["summary"]
+    ctx["lookup_started"]=True
     job=ctx["job"]
     paid=datetime.fromisoformat(job["paid"])
+    if job.get("lookup"):
+        require(0 <= (datetime.now(timezone.utc)-paid).total_seconds() <= 86400)
+        ctx["used"]=True
+        history=recent_sales(paid,auth)
+        require(time.monotonic()<ctx["until"])
+        try:
+            link=existing(job,history)
+        except (ValueError,TypeError,KeyError,AttributeError):
+            send(ctx["out"],dict(review=job["payment"]))
+            raise
+        if link:
+            send(ctx["out"],dict(payment=job["payment"],amount=job["amount"],href=link))
+        # Never let the form advance to the sale confirmation during recovery.
+        raise ValueError
     require(0 <= (datetime.now(timezone.utc)-paid).total_seconds() <= 300)
     result=recent_sales(paid,auth)
     rows=result["content"]
@@ -159,13 +196,16 @@ def preflight(path,auth):
     require(time.monotonic()<ctx["until"])
     ctx["checked"]=True
     # The UI only needs to know whether to display the first-sale notice.
-    return dict(content=[{}] if rows else [],currentOffset=0,currentLimit=5,hasMore=False)
+    ctx["cached"]=time.monotonic()
+    ctx["summary"]=dict(content=[{}] if rows else [],currentOffset=0,currentLimit=5,hasMore=False)
+    return ctx["summary"]
 
 
 def submit(data,auth):
     ctx=current
     require(ctx and ctx.get("used") is False and time.monotonic()<ctx["until"])
     job=ctx["job"]
+    require(not job.get("lookup"))
     require(set(data)<={"services","totalAmount","client","paymentType","requestTime",
                         "operationTime","ignoreMaxTotalIncomeRestriction"})
     client=data["client"]
@@ -195,9 +235,9 @@ def submit(data,auth):
     else:
         require(os.getenv("NPD_BROWSER_RELEASE")=="confirmed")
         result=post("income",payload,auth)
-    number=result["approvedReceiptUuid"]
-    require(re.fullmatch(r"[a-zA-Z0-9_-]{6,64}",number))
-    ctx["href"]=f"https://{HOST}/api/v1/receipt/{INN}/{number}/print"
+    # Persist the authoritative response without waiting for the browser to render.
+    link=reference(result["approvedReceiptUuid"])
+    send(ctx["out"],dict(payment=job["payment"],amount=job["amount"],href=link))
     return result
 
 
@@ -269,11 +309,12 @@ class Job(socketserver.StreamRequestHandler):
         self.connection.settimeout(8)
         require(DEMO or os.getenv("NPD_BROWSER_RELEASE")=="confirmed")
         job=decode(self.rfile.readline(2049))
-        require(set(job)=={"payment","amount","service","shop","mode","paid"})
+        fields={"payment","amount","service","shop","mode","paid"}
+        require(set(job)==fields or (set(job)==fields|{"lookup"} and job["lookup"] is True))
         require(job["mode"]==MODE and job["shop"]==os.environ["NPD_SHOP"])
         require(job["service"]==SERVICE and str(UUID(job["payment"]))==job["payment"])
         require(0<money(job["amount"])<=int(os.getenv("MAX_RUB","1799")))
-        require(0 <= (datetime.now(timezone.utc)-datetime.fromisoformat(job["paid"])).total_seconds() <= 300)
+        require(0 <= (datetime.now(timezone.utc)-datetime.fromisoformat(job["paid"])).total_seconds() <= (86400 if job.get("lookup") else 300))
         with lock:
             current={"job":job,"used":False,"until":time.monotonic()+45,
                      "in":self.rfile,"out":self.wfile}
@@ -282,10 +323,7 @@ class Job(socketserver.StreamRequestHandler):
                 browser.settimeout(55)
                 browser.connect("/driver/control.sock")
                 browser.sendall((job["amount"]+"\n").encode())
-                reply=decode(browser.makefile("rb").readline(2049))
-            with lock:
-                require(current["used"] and reply=={"href":current["href"]})
-                send(self.wfile,dict(payment=job["payment"],amount=job["amount"],href=current["href"]))
+                browser.makefile("rb").readline(2049)  # Drain only. DOM links are not trusted.
         finally:
             with lock: current=None
 

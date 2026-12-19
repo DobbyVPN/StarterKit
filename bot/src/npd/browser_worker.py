@@ -2,17 +2,13 @@
 
 import os
 import sqlite3
-from datetime import datetime
 from typing import Any
-from uuid import UUID
-
-from src.core.enums import TransactionStatus
 
 from . import ledger
 from .bridge import Bridge
 from .browser_preview import PreviewCabinet
-from .delivery import eligible
 from .issuer import issue_one
+from .recovery import _recheck
 
 
 async def browser_step(
@@ -44,24 +40,3 @@ async def browser_step(
     else:
         cabinet = Bridge(db, recheck, mode)
     return await issue_one(db, cabinet, recheck=recheck)
-
-
-async def _recheck(
-    db: sqlite3.Connection, transactions: Any, gateway: Any, shop: str, job: sqlite3.Row
-) -> str:
-    pid = UUID(job["payment"])
-    tx = await transactions.get_by_payment_id(pid)
-    if not eligible(tx) or UUID(str(tx.payment_id)) != pid:
-        return "invalid"
-    if tx.status == TransactionStatus.REFUNDED:
-        ledger.refund(db, str(pid))
-        return "refund"
-    if tx.status != TransactionStatus.COMPLETED or str(gateway.data.settings.shop_id) != shop:
-        return "invalid"
-    data = await gateway.receipt_payment(pid)
-    state, details = ledger.inspect_payment(db, tx, data)
-    if state == "refund":
-        ledger.refund(db, str(pid))
-        return "refund"
-    expected = (ledger.money(job["amount"]), job["days"], datetime.fromisoformat(job["paid"]))
-    return "pending" if state == "pending" and details == expected else "invalid"
