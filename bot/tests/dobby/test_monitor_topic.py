@@ -14,7 +14,7 @@ from src.infrastructure.taskiq.tasks import dobby_monitor
 from src.infrastructure.taskiq.tasks.dobby_monitor import Topic
 from src.monitoring.engine import text
 from src.monitoring.observer import Plan
-from src.monitoring.route import fingerprint
+from src.monitoring.route import activation, fingerprint, new_approval
 from src.telegram.routers.extra import monitor
 
 
@@ -110,7 +110,9 @@ async def test_private_owner_only(monkeypatch: pytest.MonkeyPatch) -> None:
     t.redis.set.assert_not_awaited()
     cmd.args = f"{t.plan.chat} 42"
     await monitor.monitor_route(*args)
-    t.redis.set.assert_awaited_once_with("monitor:approved:20", fingerprint(t.plan))
+    t.redis.set.assert_awaited_once()
+    key, value = t.redis.set.await_args.args
+    assert key == "monitor:approved:20" and activation(t.plan, value)
     cmd.command = "monitor_off"
     await monitor.monitor_route(*args)
     t.redis.delete.assert_awaited_once_with("monitor:approved:20")
@@ -136,6 +138,11 @@ async def test_worker_does_not_use_default_route(monkeypatch: pytest.MonkeyPatch
     t.redis.get.return_value = fingerprint(t.plan)
     await task(dishka_container=container)
     run.assert_awaited_once()
+    assert run.await_args.kwargs["session"] == ""
+    value = new_approval(t.plan)
+    t.redis.get.return_value = value
+    await task(dishka_container=container)
+    assert run.await_args.kwargs["session"] == activation(t.plan, value)
 
 
 @pytest.mark.parametrize("kind,room", [("group", -32145), ("supergroup", -1001234567890)])
@@ -163,7 +170,9 @@ async def test_closed_room(kind, room, monkeypatch):
     t.redis.set.assert_not_awaited()
     cmd.args = str(room)
     await monitor.monitor_route(*args)
-    t.redis.set.assert_awaited_once_with("monitor:approved:20", fingerprint(t.plan))
+    t.redis.set.assert_awaited_once()
+    key, value = t.redis.set.await_args.args
+    assert key == "monitor:approved:20" and activation(t.plan, value)
     mid = await t.publish(room, None, "down", None)
     await t.publish(room, None, "updated", mid)
     await t.publish(room, None, "recovered", None)
@@ -231,3 +240,27 @@ async def test_monitor_icons(monkeypatch: pytest.MonkeyPatch, themed: bool) -> N
             assert '<tg-emoji emoji-id="456">🕓</tg-emoji> <i>' in rendered
         else:
             assert "🌐 edge (Xray)" in rendered and "🕓 <i>" in rendered
+
+
+@pytest.mark.parametrize("thread", [None, 42])
+async def test_connected_uses_current_approval_only(thread: int | None, tmp_path) -> None:
+    t = setup_topic(thread)
+    value = new_approval(t.plan)
+    t.redis.get.return_value = value
+    session = activation(t.plan, value)
+    assert session
+    t.session = session
+    for _ in range(2):
+        await dobby_monitor.tick(
+            t.plan, tmp_path / "in", tmp_path, 1700000000, t.publish, session=session
+        )
+    t.bot.send_message.assert_awaited_once()
+    sent = t.bot.send_message.await_args.kwargs
+    assert sent["chat_id"] == t.plan.chat and sent.get("message_thread_id") == thread
+    assert "Мониторинг подключён" in sent["text"] and "Ждём результаты" in sent["text"]
+    assert "·" not in sent["text"] and "[[" not in sent["text"]
+    for changed in (None, new_approval(t.plan), value + b"bad"):
+        t.redis.get.return_value = changed
+        with pytest.raises(ValueError):
+            await t.publish(t.plan.chat, thread, "stale", None)
+    t.bot.send_message.assert_awaited_once()

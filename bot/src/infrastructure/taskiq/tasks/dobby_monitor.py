@@ -16,7 +16,7 @@ from src.core.config import AppConfig
 from src.infrastructure.taskiq.broker import broker
 from src.infrastructure.taskiq.schedules import MONITOR_LABELS
 from src.monitoring.observer import Plan, tick
-from src.monitoring.route import ROOT, approval_key, authorized, configured, matches_target
+from src.monitoring.route import ROOT, activation, approval_key, configured, matches_target
 
 
 class _ThreadOptions(TypedDict, total=False):
@@ -28,13 +28,14 @@ class Topic:
     bot: Bot
     redis: Redis
     plan: Plan
+    session: str = ""
 
     async def publish(self, chat: int, topic: int | None, body: str, mid: int | None) -> int:
         if [chat, topic] != self.plan.route[-2:]:
             raise ValueError
         bot, plan = self.bot, self.plan
         target = await bot.get_chat(chat_id=chat)
-        if not authorized(plan, await self.redis.get(approval_key(bot.id))):
+        if activation(plan, await self.redis.get(approval_key(bot.id))) != self.session:
             raise ValueError
         if not matches_target(plan, target):
             raise ValueError
@@ -73,11 +74,17 @@ async def monitor_task(
     try:
         key = approval_key(bot.id)
         plan = configured(config.bot.owner_id, bot.id)
-        if not authorized(plan, await redis.get(key)):
+        session = activation(plan, await redis.get(key))
+        if session is None:
             return
 
         failures = await tick(
-            plan, ROOT / "inbox", ROOT / "state", int(time.time()), Topic(bot, redis, plan).publish
+            plan,
+            ROOT / "inbox",
+            ROOT / "state",
+            int(time.time()),
+            Topic(bot, redis, plan, session).publish,
+            session=session,
         )
         if failures:
             logger.error("Monitor delivery failed. No alternative destination used")

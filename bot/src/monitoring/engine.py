@@ -253,9 +253,32 @@ def problems(streams: State) -> dict[str, str]:
     return result
 
 
+def timestamp(at: int) -> str:
+    stamp = datetime.fromtimestamp(at, MSK)
+    date = f"[[icon:renew|📅]] <i>{stamp:%d.%m}</i>"
+    clock = f"[[icon:clock|🕓]] <i>{stamp:%H:%M} МСК</i>"
+    return f"{date}   {clock}"
+
+
+def connected(nodes: State, at: int) -> str:
+    lines = ["<b>🟢 Мониторинг подключён</b>"]
+    target = escape(next(iter(nodes))) if len(nodes) == 1 else f"Узлов: {len(nodes)}"
+    lines.append(f"[[icon:net|🌐]] {target}")
+    profiles = [
+        stream for node in nodes.values() for key, stream in node["streams"].items() if profile(key)
+    ]
+    if profiles:
+        ok = sum(s.get("result") == "ok" for s in profiles)
+        if all(s.get("result") in (None, "missing") for s in profiles):
+            lines.append(f"Подключений: {len(profiles)}. Ждём результаты проверок.")
+        else:
+            lines.append(f"Успешных проверок VPN: {ok} из {len(profiles)}")
+    lines.extend(["", "Сюда придут сообщения о сбоях и восстановлении.", "", timestamp(at)])
+    return "\n".join(lines)
+
+
 def text(node: str, kind: str, detail: str, at: int, streams: State) -> str:
     """Render a Telegram card without exposing routing roles or changing incident identity."""
-    stamp = datetime.fromtimestamp(at, MSK)
     heading = KINDS[kind] if kind in KINDS else label(kind)
     title = f"🟠 {heading}" if detail else f"🟢 {heading} — восстановлено"
     profiles = [key for key in streams if profile(key)]
@@ -284,7 +307,5 @@ def text(node: str, kind: str, detail: str, at: int, streams: State) -> str:
     lines = [f"<b>{escape(title)}</b>", f"[[icon:net|🌐]] {escape(node)}"]
     if detail:
         lines.extend(["", escape(detail)])
-    date = f"[[icon:renew|📅]] <i>{stamp:%d.%m}</i>"
-    time = f"[[icon:clock|🕓]] <i>{stamp:%H:%M} МСК</i>"
-    lines.extend(["", f"{date}   {time}"])
+    lines.extend(["", timestamp(at)])
     return "\n".join(lines)

@@ -12,8 +12,8 @@ from src.core.enums import Role
 from src.monitoring.route import (
     approval_key,
     configured,
-    fingerprint,
     matches_target,
+    new_approval,
     owner_request,
 )
 
@@ -58,5 +58,7 @@ async def monitor_route(
     except Exception:
         await message.answer("Проверьте локальный маршрут, ID группы и настройки тем.")
         return
-    await redis.set(key, fingerprint(plan))
-    await message.answer("Маршрут мониторинга подтверждён. Доставка ещё не проверена.")
+    await redis.set(key, new_approval(plan))
+    await message.answer(
+        "Маршрут подтверждён. При следующей проверке бот отправит сообщение в группу."
+    )
