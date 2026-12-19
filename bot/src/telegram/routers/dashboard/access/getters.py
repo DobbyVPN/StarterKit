@@ -7,6 +7,7 @@ from dishka.integrations.aiogram_dialog import inject
 from src.application.common.dao import SettingsDao
 from src.core.constants import USER_KEY
 from src.core.enums import AccessMode
+from src.telegram.service_status import access_summary
 
 
 @inject
@@ -20,6 +21,7 @@ async def access_getter(
     available_modes = [mode for mode in AccessMode if mode != current_access_mode]
 
     return {
+        "access_summary": access_summary(settings.access),
         "storefront": settings.access.storefront,
         "owner": dialog_manager.middleware_data[USER_KEY].is_owner,
         "payments_allowed": settings.access.payments_allowed,

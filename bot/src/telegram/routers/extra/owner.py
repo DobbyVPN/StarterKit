@@ -4,7 +4,6 @@ import asyncio
 import os
 import sqlite3
 from contextlib import closing
-from html import escape
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramBadRequest
@@ -21,10 +20,10 @@ from src.core.config import AppConfig
 from src.core.enums import Role
 from src.core.utils.time import datetime_now
 from src.infrastructure.dobby.admin import AdminSummaryService, format_amounts
-from src.monitoring.route import activation, approval_key, configured, owner_request
-from src.monitoring.status import status_key
+from src.monitoring.route import owner_request
 from src.npd import ledger
 from src.telegram.receipts import icon, problem
+from src.telegram.service_status import access_summary, monitor_status
 from src.telegram.states import DashboardAccess, Receipts
 
 router = Router(name=__name__)
@@ -46,6 +45,14 @@ def button(action: str, title: str, role: str) -> InlineKeyboardButton:
     )
 
 
+def monitor_actions(status: str) -> list[str]:
+    if os.getenv("DOBBY_MONITOR_ENABLED") != "1":
+        return []
+    if status == "Уведомления отключены":
+        return ["Для подключения отправьте /monitor_on с ID группы."]
+    return ["Отключить уведомления — /monitor_off"]
+
+
 def receipt_status() -> str:
     try:
         with closing(ledger.connect()) as db:
@@ -61,22 +68,6 @@ def receipt_status() -> str:
         return f"{mode}, требуют проверки — {issues}"
     except (sqlite3.Error, ValueError):
         return "нет данных о чеках"
-
-
-async def monitor_status(redis: Redis, bot_id: int, owner: int) -> str:
-    if os.getenv("DOBBY_MONITOR_ENABLED") != "1":
-        return "Модуль отключён"
-    try:
-        plan = configured(owner, bot_id)
-        session = activation(plan, await redis.get(approval_key(bot_id)))
-        if session is None:
-            return "Уведомления отключены. Для подключения используйте /monitor_on с ID группы."
-        data = await redis.get(status_key(plan, session))
-        if not data:
-            return "Маршрут подтверждён. Свежей сводки пока нет."
-        return escape(data.decode() if isinstance(data, bytes) else data)
-    except Exception:
-        return "Не удалось получить состояние мониторинга"
 
 
 async def show(
@@ -111,13 +102,7 @@ async def show(
             f"{format_amounts(report.revenue_today)}",
             f"{icon('users', '👥')} Активных подписок — {report.active}",
             "",
-            f"{icon('settings', '⚙️')} Витрина {'включена' if access.storefront else 'выключена'}",
-            "Платежи разрешены"
-            if access.payments_allowed and not access.storefront
-            else "Платежи закрыты",
-            "Регистрация открыта"
-            if access.registration_allowed and not access.storefront
-            else "Регистрация закрыта",
+            access_summary(access),
         ]
     if page == "monitor" or os.getenv("DOBBY_MONITOR_ENABLED") == "1":
         status = await monitor_status(redis, bot.id, config.bot.owner_id)
@@ -125,7 +110,7 @@ async def show(
         if page == "status":
             links.append(button("monitor", "Мониторинг", "net"))
         else:
-            lines.append("Отключить уведомления — /monitor_off")
+            lines.extend(monitor_actions(status))
     if page == "status" and ledger.enabled():
         state = await asyncio.to_thread(receipt_status)
         lines.append(f"{icon('store', '🧾')} Чеки — {state}")

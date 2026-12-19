@@ -1,6 +1,6 @@
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
-from aiogram_dialog.widgets.text import Const
+from aiogram_dialog.widgets.text import Const, Format
 from magic_filter import F
 
 from src.application.common.policy import Permission
@@ -25,16 +25,18 @@ from .handlers import (
 
 access = Window(
     Banner(BannerName.DASHBOARD, "access"),
-    I18nFormat("msg-access-main"),
-    Const("Витрина открыта для всех. Оплата и пробный доступ отключены.", when=F["storefront"]),
+    Format("{access_summary}"),
     Const(
-        "Витрина откроет регистрацию для всех и отключит оплату и пробный доступ.",
+        "\nПосле отключения витрины платежи останутся выключены.",
+        when=F["owner"] & F["storefront"],
+    ),
+    Const(
+        "\nВитрина откроет регистрацию всем и отключит платежи и пробный доступ.",
         when=F["owner"] & ~F["storefront"],
     ),
     Button(
-        text=Const("Витрина включена", when=F["storefront"])
-        + Const("Витрина выключена", when=~F["storefront"]),
-        style=enabled_style(F["storefront"]),
+        text=Const("Отключить витрину", when=F["storefront"])
+        + Const("Включить витрину", when=~F["storefront"]),
         id="storefront",
         on_click=on_storefront_toggle,
         when=F["owner"],

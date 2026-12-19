@@ -70,9 +70,10 @@ menu = Window(
     I18nFormat("msg-client-mode", when=F["client_mode"]),
     I18nFormat("msg-main-menu", when=~F["admin_view"]),
     I18nFormat("msg-admin-home", when=F["admin_view"]),
+    Format("{monitor_line}", when=F["admin_view"] & F["monitor_line"]),
     Const(
-        "\nПокупка подписки откроется чуть позже. Уже можно выбрать срок и посмотреть цены.",
-        when=F["storefront"] & ~F["admin_view"] & (F["sub_state"] == "NONE"),
+        "\nМожно посмотреть тарифы. Оплата и пробный доступ пока недоступны.",
+        when=F["storefront"] & ~F["admin_view"],
     ),
     # Client screen (also for an admin viewing as a client)
     Group(
@@ -96,7 +97,8 @@ menu = Window(
         ),
         Row(
             Button(
-                text=I18nFormat("btn-menu.buy"),
+                text=I18nFormat("btn-menu.buy", when=~F["storefront"])
+                + Const("Посмотреть тарифы", when=F["storefront"]),
                 id="buy",
                 style=Style(ButtonStyle.PRIMARY),
                 on_click=on_buy,
@@ -136,7 +138,8 @@ menu = Window(
         ),
         Row(
             Button(
-                text=I18nFormat("btn-menu.renew"),
+                text=I18nFormat("btn-menu.renew", when=~F["storefront"])
+                + Const("Посмотреть тарифы", when=F["storefront"]),
                 id="renew",
                 on_click=on_buy,
                 when=~F["is_unlimited"],
@@ -152,7 +155,8 @@ menu = Window(
         # Expired
         Row(
             Button(
-                text=I18nFormat("btn-menu.renew"),
+                text=I18nFormat("btn-menu.renew", when=~F["storefront"])
+                + Const("Посмотреть тарифы", when=F["storefront"]),
                 id="renew_expired",
                 on_click=on_buy,
                 style=Style(ButtonStyle.SUCCESS),
@@ -350,7 +354,12 @@ how_it_works = Window(
         ),
     ),
     Row(
-        Button(text=I18nFormat("btn-menu.buy"), id="buy", on_click=on_buy),
+        Button(
+            text=I18nFormat("btn-menu.buy", when=~F["storefront"])
+            + Const("Посмотреть тарифы", when=F["storefront"]),
+            id="buy",
+            on_click=on_buy,
+        ),
     ),
     Row(
         SwitchTo(text=I18nFormat("btn-menu.download"), id="download", state=MainMenu.DOWNLOAD),

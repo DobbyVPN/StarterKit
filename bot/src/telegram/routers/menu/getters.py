@@ -1,11 +1,14 @@
 import math
+import os
 from enum import StrEnum
 from typing import Any
 
+from aiogram import Bot
 from aiogram_dialog import DialogManager
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 from loguru import logger
+from redis.asyncio import Redis
 
 from src.application.common import BotService, Remnawave, TranslatorRunner
 from src.application.common.dao import ReferralDao, SettingsDao, SubscriptionDao
@@ -13,6 +16,7 @@ from src.application.common.policy import Permission, PermissionPolicy
 from src.application.dto import SubscriptionDto, TelegramUserDto
 from src.application.dto.settings import ReferralSettingsDto
 from src.application.use_cases.misc.queries.menu import GetMenuData
+from src.core.branding import personalize
 from src.core.config import AppConfig
 from src.core.enums import (
     PurchaseType,
@@ -28,6 +32,7 @@ from src.infrastructure.dobby.config import DobbyConfig
 from src.infrastructure.dobby.downloads import AndroidDownloadLink
 from src.infrastructure.dobby.links import is_key_issued
 from src.infrastructure.dobby.live_links import LiveLinkStore, key_ready
+from src.telegram.service_status import monitor_status
 
 
 @inject
@@ -41,6 +46,8 @@ async def menu_getter(
     settings_dao: FromDishka[SettingsDao],
     client_view: FromDishka[ClientViewStore],
     admin_summary: FromDishka[AdminSummaryService],
+    bot: FromDishka[Bot],
+    redis: FromDishka[Redis],
     live_links: FromDishka[LiveLinkStore],
     **kwargs: Any,
 ) -> dict[str, Any]:
@@ -98,6 +105,13 @@ async def menu_getter(
             "row_3_buttons": [b for b in menu_data.custom_buttons if b.index in (5, 6)],
         }
         data.update(await admin_screen_data(user, client_view, admin_summary, dialog_manager))
+
+        data["monitor_line"] = ""
+        if data["admin_view"] and os.getenv("DOBBY_MONITOR_ENABLED") == "1":
+            report = await monitor_status(redis, bot.id, config.bot.owner_id)
+            data["monitor_line"] = (
+                personalize("[[icon:net|🌐]] Мониторинг — ") + report.partition("\n")[0]
+            )
 
         if not menu_data.current_subscription:
             logger.debug(f"{user.log} has no active subscription")

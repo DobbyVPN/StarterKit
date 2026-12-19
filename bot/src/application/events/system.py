@@ -207,6 +207,7 @@ class BotStartupEvent(BotLifecycleEvent):
     access_mode: AccessMode
     payments_allowed: bool
     registration_allowed: bool
+    access_summary: str = ""
 
     @property
     def event_key(self) -> str:

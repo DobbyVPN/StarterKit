@@ -275,9 +275,9 @@ btn-promocodes =
 
 btn-access =
     .mode = { access-mode }
-    .conditions = ⚙️ Условия доступа
-    .rules = ✳️ Принятие правил
-    .channel = ❇️ Подписка на канал
+    .conditions = ⚙️ Требования к клиентам
+    .rules = ✳️ Ссылка на правила
+    .channel = ❇️ Ссылка на канал
 
     .payments-toggle = { $enabled ->
     [1] 🔘
