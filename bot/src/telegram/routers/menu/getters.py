@@ -46,7 +46,7 @@ async def menu_getter(
     settings_dao: FromDishka[SettingsDao],
     client_view: FromDishka[ClientViewStore],
     admin_summary: FromDishka[AdminSummaryService],
-    bot: FromDishka[Bot],
+    bot: Bot,
     redis: FromDishka[Redis],
     live_links: FromDishka[LiveLinkStore],
     **kwargs: Any,
