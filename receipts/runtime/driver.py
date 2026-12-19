@@ -18,6 +18,20 @@ targets[0].click();return true;
 """
 
 
+FIRST_SALE = """
+if (location.origin!==arguments[0] || location.pathname!=='/sales/create' || window.top!==window) return false;
+const visible=e=>e.getClientRects().length && getComputedStyle(e).visibility==='visible';
+const norm=e=>e.innerText.trim().toLowerCase();
+const dialogs=[...document.querySelectorAll('dialog[open],[role=dialog],.modal,[aria-modal=true]')].filter(visible);
+const matches=dialogs.filter(d=>norm(d).startsWith('первая продажа') &&
+    norm(d).includes('на основании предоставляемых сведений о полученных вами доходах') );
+const buttons=new Set(matches.flatMap(d=>[...d.querySelectorAll('button')].filter(e=>
+    visible(e) && !e.disabled && e.getAttribute('aria-disabled')!=='true' && norm(e)==='выдать чек')));
+if(buttons.size!==1)return false;
+[...buttons][0].click();return true;
+"""
+
+
 def execute(ff,js):
     return ff.call("ExecuteScript",dict(script=js,args=[ORIGIN],newSandbox=True,sandbox=None))["value"]
 
@@ -37,8 +51,12 @@ def sale(amount):
         time.sleep(.5)
         if ff.step("verify",ORIGIN)!="filled" or execute(ff,BUTTON) is not True:
             raise ValueError
+        confirmed=False
         for _ in range(70):
             time.sleep(.25)
+            if not confirmed and execute(ff,FIRST_SALE) is True:
+                confirmed=True
+                continue
             value=execute(ff,READ)
             if isinstance(value,dict):
                 value=copied(ff,value["element-6066-11e4-a52e-4f735466cecf"])
