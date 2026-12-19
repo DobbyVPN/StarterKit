@@ -241,13 +241,37 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             (folder / f"{NOW + t}.json").write_text(json.dumps(data))
         return await tick(self.plan, self.inbox, self.store, NOW + t, self.publish)
 
+    async def test_connection_notice_before_incident_and_after_reactivation(self):
+        await self.step(0, XRAY="down")
+        (self.inbox / "vpn-a" / "XRAY" / f"{NOW+30}.json").write_text(
+            json.dumps({"at": NOW+30, "result": "down"})
+        )
+        for session in ("one", "one", "two"):
+            await tick(self.plan, self.inbox, self.store, NOW+30, self.publish, session=session)
+        self.assertEqual(len(self.events), 3)
+        self.assertIn("Мониторинг подключён", self.events[0][0])
+        self.assertIn("0 из 1", self.events[0][0])
+        self.assertIn("Сбой подключения", self.events[1][0])
+        self.assertEqual(self.events[2], self.events[0])
+
+    async def test_connection_retry_and_six_profiles(self):
+        sources = {f"XRAY.{key}": 30 for key in "abcdef"}
+        self.setup_plan(sources)
+        await self.step(0, **dict.fromkeys(sources, "ok"))
+        for fail in (True, False, False):
+            self.fail = fail
+            errors = await tick(self.plan, self.inbox, self.store, NOW, self.publish, session="one")
+            self.assertEqual(errors, int(fail))
+        self.assertEqual(len(self.events), 1)
+        self.assertIn("6 из 6", self.events[0][0])
+
     async def test_single_profile_cards(self):
         self.setup_plan({"XRAY.a": 30})
         for i, status in enumerate(["down", "down", "ok", "ok"]):
             await self.step(30 * i, **{"XRAY.a": status})
         self.assertEqual([mid for _, mid in self.events], [None, 1, None])
-        for (body, _), color in zip(self.events, "🔴🟠🟢"):
-            self.assertTrue(body.startswith("<b>" + color))
+        for (body, _), role in zip(self.events, ("status_warn", "search", "shield")):
+            self.assertTrue(body.startswith("<b>[[icon:" + role))
             self.assertIn("vpn-a (Xray)", body)
             self.assertNotIn("edge", body)
             self.assertNotIn("XRAY.a", body)
@@ -399,7 +423,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             probe.emit(folder, NOW + t, result)
         await self.step(100)
         self.assertEqual(len(self.events), 1)
-        self.assertIn("🔴 Сбой подключения к VPN", self.events[0][0])
+        self.assertIn("Сбой подключения к VPN", self.events[0][0])
         await self.step(120)
         self.assertIn("восстановлено", self.events[1][0])
 

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .engine import CT, State, accept, external, problems, text, valid, watchdog
+from .engine import CT, State, accept, connected, external, problems, text, valid, watchdog
 from .metrics import validate_rule
 
 Publish = Callable[[int, int | None, str, int | None], Awaitable[int]]
@@ -199,7 +199,9 @@ async def deliver(
     return errors
 
 
-async def tick(plan: Plan, inbox: Path, store: Path, now: int, publish: Publish) -> int:
+async def tick(
+    plan: Plan, inbox: Path, store: Path, now: int, publish: Publish, *, session: str = ""
+) -> int:
     with (store / "monitor.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -216,6 +218,14 @@ async def tick(plan: Plan, inbox: Path, store: Path, now: int, publish: Publish)
             await asyncio.to_thread(observe, node, spec["streams"], inbox / name, now)
         save(path, state)
         errors = 0
+        if session and state.get("announced") != session:
+            try:
+                await publish(plan.chat, plan.topic, connected(state["nodes"], now), None)
+            except Exception:
+                errors += 1  # Do not suppress incident delivery if the greeting fails.
+            else:
+                state["announced"] = session
+                save(path, state)
         for name, node in state["nodes"].items():
             errors += await deliver(node, name, plan, publish, now, lambda: save(path, state))
         return errors

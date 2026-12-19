@@ -152,4 +152,7 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([mid for _, mid in events], [None, 42, None])
         self.assertIn("OUTLINE.d", events[0][0])
         self.assertNotIn("XRAY", events[0][0])
-        self.assertIn("🟢", events[-1][0])
+        self.assertIn("Работают 5 из 6 подключений", events[0][0])
+        self.assertIn("<blockquote>", events[0][0])
+        self.assertIn("Первая проверка прошла", events[1][0])
+        self.assertIn("Все подключения работают — 6 из 6", events[-1][0])

@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import re
+import secrets
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +25,24 @@ def fingerprint(plan: Plan) -> bytes:
     return hashlib.sha256(raw).hexdigest().encode()
 
 
+def new_approval(plan: Plan) -> bytes:
+    return fingerprint(plan) + b":" + secrets.token_hex(16).encode()
+
+
+def activation(plan: Plan, value: bytes | str | None) -> str | None:
+    raw = value.encode() if isinstance(value, str) else value
+    if not raw:
+        return None
+    route, sep, nonce = raw.partition(b":")
+    if route != fingerprint(plan):
+        return None
+    if not sep:
+        return ""  # Existing approvals stay valid without sending an unsolicited greeting.
+    return nonce.decode() if re.fullmatch(rb"[0-9a-f]{32}", nonce) else None
+
+
 def authorized(plan: Plan, value: bytes | str | None) -> bool:
-    return (value.encode() if isinstance(value, str) else value) == fingerprint(plan)
+    return activation(plan, value) is not None
 
 
 def owner_request(owner: int, sender: int, chat: int, private: bool, is_owner: bool) -> bool:
