@@ -116,15 +116,20 @@ async def on_storefront_toggle(
     async with uow:
         settings = await settings_dao.get()
         access = settings.access
-        access.storefront = not access.storefront
+        enable = dialog_manager.current_context().state == DashboardAccess.PREVIEW
+        if access.storefront == enable or access.mode == AccessMode.RESTRICTED:
+            await callback.answer("Настройки изменились. Откройте раздел заново.")
+            return
+        access.storefront = enable
         access.payments_allowed = False
         if access.storefront:
             access.registration_allowed = True
             access.mode = AccessMode.PUBLIC
         await settings_dao.update(settings)
         await uow.commit()
+    await dialog_manager.switch_to(DashboardAccess.MAIN)
     await callback.answer(
-        "Витрина включена"
+        "Включён просмотр без покупки"
         if access.storefront
-        else "Витрина выключена. Платежи остаются отключены."
+        else "Просмотр отключён. Платежи пока выключены."
     )

@@ -275,23 +275,24 @@ btn-promocodes =
 
 btn-access =
     .mode = { access-mode }
-    .conditions = ⚙️ Требования к клиентам
-    .rules = ✳️ Ссылка на правила
-    .channel = ❇️ Ссылка на канал
-
-    .payments-toggle = { $enabled ->
-    [1] 🔘
-    *[0] ⚪
-    } Платежи
-
-    .registration-toggle = { $enabled ->
-    [1] 🔘
-    *[0] ⚪
-    } Регистрация
-
-    .condition-toggle = { $enabled ->
-    [1] 🔘 Включено
-    *[0] ⚪ Выключено
+    .conditions = [[icon:shield|🛡️]] Условия входа
+    .rules = [[icon:info|📄]] Изменить ссылку на правила
+    .channel = [[icon:chat|💬]] Настроить канал или группу
+    .payments-toggle = [[icon:pay|💳]] { $enabled ->
+        [1] Отключить платежи
+       *[0] Включить платежи
+    }
+    .registration-toggle = [[icon:invite|👤]] { $enabled ->
+        [1] Закрыть регистрацию
+       *[0] Открыть регистрацию
+    }
+    .rules-toggle = { $enabled ->
+        [1] Не требовать согласия
+       *[0] Требовать согласие с правилами
+    }
+    .channel-toggle = { $enabled ->
+        [1] Не требовать подписку
+       *[0] Требовать подписку на канал
     }
 
 btn-remnashop =

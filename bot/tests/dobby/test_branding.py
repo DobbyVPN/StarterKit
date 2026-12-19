@@ -50,9 +50,9 @@ def test_overview_period_money() -> None:
             "rows": [[0] * 6, [7, 3, 109912, 18050, 1, 2], [0] * 6],
         }
     )
-    text, keys = overview_content(raw, 1)
+    text = overview_content(raw, 1)
     assert "1 099,12 ₽" in text and "180,50 ₽" in text
-    assert keys.inline_keyboard[0][1].style == "primary"
+    assert "◆" not in text and "МСК" in text
     assert "7 дней" in text
 
 

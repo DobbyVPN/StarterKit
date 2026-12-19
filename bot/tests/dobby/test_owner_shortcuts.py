@@ -136,4 +136,4 @@ def test_access_icons(monkeypatch):
     text = service_status.access_summary(AccessSettingsDto(storefront=True))
     assert 'emoji-id="123"' in text and 'emoji-id="456"' in text
     assert "Пробный доступ — отключён" in text
-    assert "Витрина — просмотр тарифов без покупки" in text
+    assert "Только просмотр тарифов" in text

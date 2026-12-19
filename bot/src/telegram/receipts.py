@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from aiogram.types import InlineKeyboardButton, KeyboardButton
-from aiogram_dialog import Dialog
+from aiogram_dialog import Dialog, StartMode
 from aiogram_dialog.api.entities.events import EVENT_CONTEXT_KEY
 from aiogram_dialog.widgets.kbd import Keyboard
 from aiogram_dialog.widgets.text import Const, Format
@@ -21,7 +21,7 @@ from src.core.enums import BannerName, Role
 from src.npd import ledger
 from src.npd.cards import currency, personal, previous
 from src.npd.delivery import WARNINGS
-from src.telegram.states import Receipts
+from src.telegram.states import MainMenu, Receipts
 from src.telegram.widgets import Banner, IgnoreUpdate
 from src.telegram.widgets.kbd import Cancel, Start
 from src.telegram.window import Window
@@ -416,7 +416,15 @@ def window(state: Any, screen: str) -> Window:
         Banner(BannerName.MENU, screen),
         Format("{body}"),
         Actions("rc"),
-        Cancel(Const(icon("back", "⬅️") + " Назад"), id="leave", when="exit"),
+        Start(
+            Const(icon("back", "⬅️") + " В главное меню"),
+            id="leave",
+            when="exit",
+            state=MainMenu.MAIN,
+            mode=StartMode.RESET_STACK,
+        )
+        if state == Receipts.ADMIN
+        else Cancel(Const(icon("back", "⬅️") + " Назад"), id="leave", when="exit"),
         IgnoreUpdate(),
         state=state,
         getter=receipt_data,

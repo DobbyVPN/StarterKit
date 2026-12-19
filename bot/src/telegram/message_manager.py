@@ -1,8 +1,10 @@
+import asyncio
 import re
 from pathlib import Path
 
 from aiogram import Bot
-from aiogram.types import BufferedInputFile, InputFile, Message
+from aiogram.exceptions import TelegramNetworkError
+from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, InputFile, Message
 from aiogram_dialog.api.entities import MediaAttachment, NewMessage, OldMessage
 from aiogram_dialog.manager.message_manager import SEND_METHODS
 from aiogram_dialog.manager.message_manager import MessageManager as MessageManagerProtocol
@@ -48,6 +50,29 @@ class MessageManager(MessageManagerProtocol):
         if media and media.path and new_message.text:
             new_message.text = banner_caption(media.path, new_message.text) or None
         return await show_with_receipt(super().show_message, bot, new_message, old_message)
+
+    async def edit_message(
+        self, bot: Bot, new_message: NewMessage, old_message: OldMessage
+    ) -> Message:
+        # Retry only in-place presentation edits. Never replay a callback or a send.
+        edit = super().edit_message
+        if not isinstance(new_message.reply_markup, InlineKeyboardMarkup) or (
+            bool(old_message.has_protected_content) != bool(new_message.protect_content)
+        ):
+            return await edit(bot, new_message, old_message)
+        try:
+            result = await edit(bot, new_message, old_message)
+        except TelegramNetworkError:
+            await asyncio.sleep(0.35)
+            result = await edit(bot, new_message, old_message)
+        if not result.reply_markup and new_message.reply_markup.inline_keyboard:
+            await bot.edit_message_reply_markup(
+                chat_id=result.chat.id,
+                message_id=result.message_id,
+                business_connection_id=new_message.business_connection_id,
+                reply_markup=new_message.reply_markup,
+            )
+        return result
 
     async def get_media_source(self, media: MediaAttachment, bot: Bot) -> InputFile | str:
         if isinstance(media, CardMedia) and not media.file_id:

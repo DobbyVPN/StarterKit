@@ -359,9 +359,15 @@ gateway-type = { $gateway_type ->
 }
 
 access-mode = { $access_mode ->
-    [PUBLIC] 🟢 Разрешен для всех
-    [INVITED] 🟡 Разрешен для приглашенных
-    [RESTRICTED] 🔴 Запрещен для всех
+    [PUBLIC] { $maintenance ->
+        [1] Завершить техработы — общий вход
+       *[0] Разрешить регистрацию всем
+    }
+    [INVITED] { $maintenance ->
+        [1] Завершить техработы — по ссылке
+       *[0] Регистрация только по ссылке
+    }
+    [RESTRICTED] Закрыть бот на техработы
     *[OTHER] { $access_mode }
 }
 
