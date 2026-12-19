@@ -18,6 +18,7 @@ from src.core.enums import PromocodeRewardType
 from src.core.exceptions import PromocodeAlreadyActivatedError, PromocodeNotAvailableError
 from src.core.utils.time import datetime_now
 from src.infrastructure.database.models.promocode import Promocode, PromocodeActivation
+from src.infrastructure.database.models.user import User
 
 
 class PromocodeDaoImpl(PromocodeDao):
@@ -44,8 +45,10 @@ class PromocodeDaoImpl(PromocodeDao):
         self.session.add(db)
         try:
             await self.session.flush()
-        except IntegrityError:
-            raise ValueError(f"Promocode with code '{promocode.code}' already exists")
+        except IntegrityError as exc:
+            if getattr(exc.orig, "sqlstate", None) != "23505":
+                raise
+            raise ValueError("Duplicate code") from exc
         logger.debug(f"Promocode '{promocode.code}' created with id={db.id}")
         return self._to_dto(db)
 
@@ -55,11 +58,16 @@ class PromocodeDaoImpl(PromocodeDao):
             logger.warning(f"Promocode id={promocode.id} not found for update")
             return None
         for key, value in promocode.changed_data.items():
-            if hasattr(db, key):
+            if key not in {"id", "created_at", "updated_at"} and hasattr(db, key):
                 if key == "code":
                     value = value.upper()
                 setattr(db, key, value)
-        await self.session.flush()
+        try:
+            await self.session.flush()
+        except IntegrityError as exc:
+            if getattr(exc.orig, "sqlstate", None) != "23505":
+                raise
+            raise ValueError("Duplicate code") from exc
         # Reload eagerly: the server-side ``onupdate`` expires ``updated_at`` after the
         # UPDATE, and the sync DTO converter cannot lazy-load it inside the async session.
         await self.session.refresh(db)
@@ -227,6 +235,13 @@ class PromocodeDaoImpl(PromocodeDao):
         )
         db = await self.session.scalar(stmt)
         return self._act_to_dto(db) if db else None
+
+    async def lock_activation(self, code: str, user_id: int) -> None:
+        # Serialize rewards per account and changes to this code before validation.
+        await self.session.execute(select(User.id).where(User.id == user_id).with_for_update())
+        await self.session.execute(
+            select(Promocode.id).where(Promocode.code == code.strip().upper()).with_for_update()
+        )
 
     async def create_activation(
         self,

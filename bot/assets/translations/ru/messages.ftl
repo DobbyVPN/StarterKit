@@ -296,7 +296,7 @@ msg-statistics-promocode-detail =
         [1] 🟢 Включен
         *[0] 🔴 Выключен
         }
-    • <b>Повторная активация</b>: { $is_reusable ->
+    • <b>Повторная активация с одного аккаунта</b>: { $is_reusable ->
         [1] Разрешена
         *[0] Запрещена
         }
@@ -305,7 +305,7 @@ msg-statistics-promocode-detail =
     <blockquote>
     • <b>Создан</b>: { $created_at }
     • <b>Действует до</b>: { $expires_at }
-    • <b>Лимит активаций</b>: { $max_activations }
+    • <b>Общий лимит активаций</b>: { $max_activations }
     • <b>Осталось активаций</b>: { $remaining }
     </blockquote>
 
@@ -1276,7 +1276,7 @@ msg-promocode-configurator =
         [1] 🟢 Включен
         *[0] 🔴 Выключен
         }
-    • <b>Повторная активация</b>: { $is_reusable ->
+    • <b>Повторная активация с одного аккаунта</b>: { $is_reusable ->
         [1] Разрешена
         *[0] Запрещена
         }
@@ -1285,7 +1285,7 @@ msg-promocode-configurator =
     <blockquote>
     • <b>Награда</b>: { $reward }
     • <b>Действует до</b>: { $expires }
-    • <b>Лимит активаций</b>: { $max_activations }
+    • <b>Общий лимит активаций</b>: { $max_activations }
     </blockquote>
 
     Выберите пункт для изменения.

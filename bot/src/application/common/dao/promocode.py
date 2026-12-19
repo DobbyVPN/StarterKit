@@ -36,6 +36,8 @@ class PromocodeDao(Protocol):
         self, promocode_id: int, user_id: int
     ) -> Optional[PromocodeActivationDto]: ...
 
+    async def lock_activation(self, code: str, user_id: int) -> None: ...
+
     async def create_activation(
         self,
         activation: PromocodeActivationDto,

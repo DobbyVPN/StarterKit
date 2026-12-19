@@ -9,7 +9,6 @@ from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.kbd import Button
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
-from loguru import logger
 
 from src.application.common import Notifier
 from src.application.dto import PlanSnapshotDto, PromocodeDto
@@ -17,6 +16,7 @@ from src.application.use_cases.promocode.commands.manage import (
     CreatePromocode,
     CreatePromocodeDto,
     DeletePromocode,
+    InvalidPromocodeError,
     UpdatePromocode,
 )
 from src.application.use_cases.promocode.queries.generate import GeneratePromocodeCode
@@ -129,8 +129,12 @@ async def on_promo_confirm(
         await notifier.notify_user(user, i18n_key="ntf-common.double-click-confirm")
         return
 
-    if not is_edit:
-        try:
+    try:
+        if is_edit:
+            if await update_promocode(user, promo) is None:
+                await notifier.notify_user(user, i18n_key="ntf-promocode.not-found")
+                return
+        else:
             await create_promocode(
                 user,
                 CreatePromocodeDto(
@@ -141,18 +145,19 @@ async def on_promo_confirm(
                     availability=promo.availability,
                     expires_at=promo.expires_at,
                     max_activations=promo.max_activations,
+                    is_reusable=promo.is_reusable,
+                    is_active=promo.is_active,
                 ),
             )
-        except ValueError:
-            await notifier.notify_user(user, i18n_key="ntf-promocode.code-exists")
-            return
-        logger.info(f"{user.log} Created promocode '{promo.code}'")
-        await notifier.notify_user(user, i18n_key="ntf-promocode.created")
-    else:
-        await update_promocode(user, promo)
-        logger.info(f"{user.log} Updated promocode '{promo.code}'")
-        await notifier.notify_user(user, i18n_key="ntf-promocode.updated")
-
+    except InvalidPromocodeError:
+        await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
+        return
+    except ValueError:
+        await notifier.notify_user(user, i18n_key="ntf-promocode.code-exists")
+        return
+    await notifier.notify_user(
+        user, i18n_key="ntf-promocode.updated" if is_edit else "ntf-promocode.created"
+    )
     await dialog_manager.start(state=DashboardPromocodes.MAIN, mode=StartMode.RESET_STACK)
 
 
@@ -270,7 +275,7 @@ async def on_reward_input(
     dialog_manager.show_mode = ShowMode.EDIT
     user = dialog_manager.middleware_data[USER_KEY]
     reward_text = (message.text or "").strip()
-    if not reward_text.isdigit():
+    if not re.fullmatch(r"[0-9]{1,10}", reward_text) or int(reward_text) > 2**31 - 1:
         await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
         return
     promo = _load(dialog_manager, retort)
@@ -348,8 +353,11 @@ async def on_availability_select(
 
 
 def _parse_expires_at(text: str, created_at: Optional[datetime]) -> Optional[datetime]:
-    if text.isdigit():
-        return (created_at or datetime_now()) + timedelta(days=int(text))
+    if re.fullmatch(r"[0-9]{1,7}", text):
+        try:
+            return (created_at or datetime_now()) + timedelta(days=int(text))
+        except OverflowError:
+            return None
     for fmt in ("%d.%m.%Y %H:%M", "%d.%m.%Y"):
         try:
             moment = datetime.strptime(text, fmt)  # noqa: DTZ007 (tz applied below)
@@ -405,7 +413,7 @@ async def on_max_activations_input(
     dialog_manager.show_mode = ShowMode.EDIT
     user = dialog_manager.middleware_data[USER_KEY]
     text = (message.text or "").strip()
-    if not text.isdigit() or int(text) <= 0:
+    if not re.fullmatch(r"[0-9]{1,10}", text) or not 1 <= int(text) <= 2**31 - 1:
         await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
         return
     promo = _load(dialog_manager, retort)

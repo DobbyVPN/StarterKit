@@ -71,6 +71,10 @@ from .handlers import (
 plans = Window(
     Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plans-main"),
+    Const(
+        "Нажмите на название тарифа, чтобы изменить его. Стрелка ↑ меняет порядок.",
+        when=F["has_plans"],
+    ),
     Row(
         SwitchTo(
             I18nFormat("btn-plans.create"),
@@ -267,7 +271,7 @@ if RUB_EDITOR:
         I18nFormat("msg-plan-configurator"),
         Row(
             SwitchTo(
-                text=I18nFormat("btn-plans.durations-prices"),
+                text=Const("Изменить сроки и цены"),
                 id="durations_prices",
                 style=Style(ButtonStyle.PRIMARY),
                 state=RemnashopPlans.DURATIONS,
@@ -602,6 +606,7 @@ devices = Window(
 durations = Window(
     Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-durations"),
+    Const("\nИзменения ещё не сохранены.", when=F["unsaved"]),
     ListGroup(
         Row(
             Button(
@@ -630,7 +635,9 @@ durations = Window(
     ),
     Row(
         SwitchTo(
-            text=I18nFormat("btn-plans.duration-add"),
+            text=Const("＋ Добавить срок и цену")
+            if RUB_EDITOR
+            else I18nFormat("btn-plans.duration-add"),
             id="duration_add",
             style=Style(ButtonStyle.PRIMARY),
             when=F["show_add"],
@@ -711,6 +718,7 @@ prices = Window(
 price = Window(
     Banner(BannerName.DASHBOARD, "plan_settings", screen="plans"),
     I18nFormat("msg-plan-price", value=F["duration"], currency=F["currency"]),
+    Format("Сейчас — {current_price}", when=F["current_price"]),
     *(
         [
             Row(

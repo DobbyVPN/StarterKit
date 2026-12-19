@@ -225,6 +225,7 @@ async def durations_getter(
 
     return {
         "deletable": len(durations) > 1,
+        "unsaved": dialog_manager.dialog_data.get("terms_changed", False),
         "inline_controls": not RUB_EDITOR,
         "is_edit": dialog_manager.dialog_data.get("is_edit", False),
         "show_add": not (RUB_EDITOR and plan.is_trial and durations),
@@ -259,10 +260,16 @@ async def prices_getter(
     }
 
 
-async def price_getter(dialog_manager: DialogManager, **kwargs: Any) -> dict[str, Any]:
+@inject
+async def price_getter(
+    dialog_manager: DialogManager, retort: FromDishka[Retort], **kwargs: Any
+) -> dict[str, Any]:
     selected_duration = dialog_manager.dialog_data.get("selected_duration")
     selected_currency = dialog_manager.dialog_data.get("selected_currency")
+    plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
+    term = plan.get_duration(selected_duration) if isinstance(selected_duration, int) else None
     return {
+        "current_price": term_label(plan, term) if RUB_EDITOR and term else "",
         "duration": selected_duration,
         "currency": selected_currency,
         "deletable": len(dialog_manager.dialog_data[PlanDto.__name__]["durations"]) > 1,

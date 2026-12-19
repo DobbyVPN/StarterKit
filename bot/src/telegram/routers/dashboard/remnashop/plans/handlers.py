@@ -536,6 +536,7 @@ async def on_duration_move(
     )
 
     dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(plan)
+    dialog_manager.dialog_data["terms_changed"] = True
     if RUB_EDITOR:
         await dialog_manager.switch_to(state=RemnashopPlans.DURATIONS)
 
@@ -560,6 +561,7 @@ async def on_duration_remove(
             RemovePlanDurationDto(current_plan, duration_id),
         )
         dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(updated_plan)
+        dialog_manager.dialog_data["terms_changed"] = True
         if RUB_EDITOR:
             await dialog_manager.switch_to(state=RemnashopPlans.DURATIONS)
 
@@ -598,6 +600,7 @@ async def on_duration_input(
             for index, duration in enumerate(updated_plan.durations, 1):
                 duration.order_index = index
         dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(updated_plan)
+        dialog_manager.dialog_data["terms_changed"] = True
         await dialog_manager.switch_to(state=RemnashopPlans.DURATIONS)
 
     except ValueError:
@@ -659,6 +662,7 @@ async def on_price_input(
         )
 
         dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(updated_plan)
+        dialog_manager.dialog_data["terms_changed"] = True
         await dialog_manager.switch_to(
             state=RemnashopPlans.DURATIONS if RUB_EDITOR else RemnashopPlans.PRICES
         )

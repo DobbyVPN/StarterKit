@@ -13,6 +13,10 @@ from src.application.common.uow import UnitOfWork
 from src.application.dto import PlanSnapshotDto, PromocodeDto, SubscriptionDto, UserDto
 from src.application.dto.promocode import PromocodeActivationDto
 from src.application.events.system import PromocodeActivatedEvent
+from src.application.use_cases.promocode.commands.manage import (
+    InvalidPromocodeError,
+    validate_fields,
+)
 from src.application.use_cases.promocode.queries.validate import (
     ValidatePromocode,
     ValidatePromocodeDto,
@@ -27,6 +31,8 @@ from src.core.utils.time import datetime_now
 class ActivatePromocodeDto:
     code: str
     user: UserDto
+    expected_version: Optional[str] = None
+    allow_replace: bool = True
 
 
 @dataclass(frozen=True)
@@ -66,17 +72,24 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
             raise PromocodeNotAvailableError("Storefront is read-only")
         user = data.user
 
-        promo = await self.validate_promocode(
-            actor, ValidatePromocodeDto(code=data.code, user=user)
-        )
-
-        subscription = await self.subscription_dao.get_current(user.id)
-
-        # Remnawave calls happen OUTSIDE the transaction: if any raises, the
-        # exception propagates and nothing is persisted (promocode not consumed).
-        pending = await self._apply_reward_remote(actor, user, promo, subscription)
-
         async with self.uow:
+            await self.promocode_dao.lock_activation(data.code, user.id)
+            promo = await self.validate_promocode(
+                actor, ValidatePromocodeDto(code=data.code, user=user)
+            )
+            if data.expected_version is not None and promo.version != data.expected_version:
+                raise PromocodeNotAvailableError("Offer changed since preview")
+            try:
+                validate_fields(promo)
+            except InvalidPromocodeError as exc:
+                raise PromocodeNotAvailableError("Invalid reward") from exc
+            subscription = await self.subscription_dao.get_current(user.id)
+            if (
+                subscription
+                and promo.reward_type == PromocodeRewardType.SUBSCRIPTION
+                and not data.allow_replace
+            ):
+                raise PromocodeNotAvailableError("Replacement not confirmed")
             assert promo.id is not None
             activation = PromocodeActivationDto(
                 promocode_id=promo.id,
@@ -89,6 +102,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
                 is_reusable=promo.is_reusable,
             )
 
+            pending = await self._apply_reward_remote(actor, user, promo, subscription)
             await self._persist_reward(user, pending)
             await self.uow.commit()
 
@@ -106,7 +120,11 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
             if promo.plan_snapshot and promo.plan_snapshot.get("name")
             else "",
         )
-        await self.event_publisher.publish(event)
+        try:
+            await self.event_publisher.publish(event)
+        except Exception:
+            # The transaction is committed. Never prompt for another redemption.
+            logger.exception("Could not publish activation event for promo id={}", promo.id)
 
         return promo
 
@@ -159,7 +177,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         subscription: Optional[SubscriptionDto],
     ) -> _PendingReward:
         if not subscription or promo.reward is None:
-            return _PendingReward()
+            raise PromocodeNotAvailableError("Reward unavailable")
         if promo.reward == 0:
             # 0 days means a permanent (unlimited) subscription.
             subscription.expire_at = days_to_datetime(0)
@@ -183,7 +201,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         subscription: Optional[SubscriptionDto],
     ) -> _PendingReward:
         if not subscription or promo.reward is None:
-            return _PendingReward()
+            raise PromocodeNotAvailableError("Reward unavailable")
         if promo.reward == 0:
             # 0 GB means an unlimited traffic limit.
             subscription.traffic_limit = 0
@@ -207,7 +225,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         subscription: Optional[SubscriptionDto],
     ) -> _PendingReward:
         if not subscription or promo.reward is None:
-            return _PendingReward()
+            raise PromocodeNotAvailableError("Reward unavailable")
         if promo.reward == 0:
             # 0 devices means an unlimited device limit.
             subscription.device_limit = 0
@@ -231,7 +249,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         subscription: Optional[SubscriptionDto],
     ) -> _PendingReward:
         if not promo.plan_snapshot:
-            return _PendingReward()
+            raise PromocodeNotAvailableError("Reward unavailable")
         plan = self.retort.load(promo.plan_snapshot, PlanSnapshotDto)
         if subscription:
             updated = await self.remnawave.update_user(
@@ -244,6 +262,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
             # panel; otherwise the DB keeps stale limits/expiry and later updates
             # would overwrite the panel with outdated values.
             subscription.status = SubscriptionStatus(updated.status)
+            subscription.is_trial = plan.is_trial
             subscription.traffic_limit = plan.traffic_limit
             subscription.device_limit = plan.device_limit
             subscription.traffic_limit_strategy = plan.traffic_limit_strategy
@@ -259,6 +278,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         new_sub = SubscriptionDto(
             user_remna_id=created.uuid,
             status=SubscriptionStatus(created.status),
+            is_trial=plan.is_trial,
             traffic_limit=plan.traffic_limit,
             device_limit=plan.device_limit,
             traffic_limit_strategy=plan.traffic_limit_strategy,
@@ -279,7 +299,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         promo: PromocodeDto,
     ) -> _PendingReward:
         if not promo.reward:
-            return _PendingReward()
+            raise PromocodeNotAvailableError("Reward unavailable")
         user.personal_discount = promo.reward
         logger.info(f"{actor.log} PERSONAL_DISCOUNT reward: {promo.reward}% applied")
         return _PendingReward(user_update=user)
@@ -291,7 +311,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         promo: PromocodeDto,
     ) -> _PendingReward:
         if not promo.reward:
-            return _PendingReward()
+            raise PromocodeNotAvailableError("Reward unavailable")
         user.purchase_discount = promo.reward
         logger.info(f"{actor.log} PURCHASE_DISCOUNT reward: {promo.reward}% applied")
         return _PendingReward(user_update=user)

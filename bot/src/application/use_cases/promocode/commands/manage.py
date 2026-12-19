@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
@@ -22,6 +23,31 @@ class CreatePromocodeDto:
     expires_at: Optional[datetime] = None
     max_activations: Optional[int] = None
     is_reusable: bool = False
+    is_active: bool = True
+
+
+class InvalidPromocodeError(ValueError):
+    pass
+
+
+def validate_fields(data: CreatePromocodeDto | PromocodeDto) -> None:
+    # Existing programmatically generated codes can exceed the editor limit.
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", data.code):
+        raise InvalidPromocodeError("Invalid code")
+    if data.max_activations is not None and not 1 <= data.max_activations <= 2**31 - 1:
+        raise InvalidPromocodeError("Invalid activation limit")
+    if data.reward_type == PromocodeRewardType.SUBSCRIPTION:
+        if not data.plan_snapshot or data.plan_snapshot.get("duration") is None:
+            raise InvalidPromocodeError("Missing subscription plan")
+        return
+    if data.reward is None or not 0 <= data.reward <= 2**31 - 1:
+        raise InvalidPromocodeError("Invalid reward")
+    if (
+        data.reward_type
+        in (PromocodeRewardType.PERSONAL_DISCOUNT, PromocodeRewardType.PURCHASE_DISCOUNT)
+        and not 1 <= data.reward <= 100
+    ):
+        raise InvalidPromocodeError("Invalid discount")
 
 
 class CreatePromocode(Interactor[CreatePromocodeDto, PromocodeDto]):
@@ -31,47 +57,15 @@ class CreatePromocode(Interactor[CreatePromocodeDto, PromocodeDto]):
         self.uow = uow
         self.promocode_dao = promocode_dao
 
-    # Reward types that are meaningless without a positive reward amount. SUBSCRIPTION
-    # carries a plan_snapshot instead of a numeric reward, so it is excluded.
-    _REWARD_REQUIRED = {
-        PromocodeRewardType.DURATION,
-        PromocodeRewardType.TRAFFIC,
-        PromocodeRewardType.DEVICES,
-        PromocodeRewardType.PERSONAL_DISCOUNT,
-        PromocodeRewardType.PURCHASE_DISCOUNT,
-    }
-
-    # Discount rewards are percentages, so they are bounded to 1..100.
-    _DISCOUNT_TYPES = {
-        PromocodeRewardType.PERSONAL_DISCOUNT,
-        PromocodeRewardType.PURCHASE_DISCOUNT,
-    }
-
     async def _execute(self, actor: UserDto, data: CreatePromocodeDto) -> PromocodeDto:
-        if data.reward_type in self._REWARD_REQUIRED:
-            # DURATION/DEVICES accept 0 as "unlimited" (permanent subscription / unlimited
-            # devices); other reward types require a strictly positive amount.
-            unlimited_zero = {PromocodeRewardType.DURATION, PromocodeRewardType.DEVICES}
-            min_reward = 0 if data.reward_type in unlimited_zero else 1
-            if data.reward is None or data.reward < min_reward:
-                raise ValueError(
-                    f"Reward must be >= {min_reward} for reward type '{data.reward_type}'"
-                )
-
-        if data.reward_type in self._DISCOUNT_TYPES:
-            # Discount is a percentage; reject anything outside 1..100.
-            if data.reward is None or not 1 <= data.reward <= 100:
-                raise ValueError(
-                    f"Discount must be between 1 and 100 for reward type '{data.reward_type}'"
-                )
-
+        validate_fields(data)
         existing = await self.promocode_dao.get_by_code(data.code)
         if existing:
             raise ValueError(f"Promocode with code '{data.code}' already exists")
 
         promo = PromocodeDto(
             code=data.code,
-            is_active=True,
+            is_active=data.is_active,
             reward_type=data.reward_type,
             reward=data.reward,
             plan_snapshot=data.plan_snapshot,
@@ -97,6 +91,10 @@ class UpdatePromocode(Interactor[PromocodeDto, Optional[PromocodeDto]]):
         self.promocode_dao = promocode_dao
 
     async def _execute(self, actor: UserDto, data: PromocodeDto) -> Optional[PromocodeDto]:
+        validate_fields(data)
+        existing = await self.promocode_dao.get_by_code(data.code)
+        if existing and existing.id != data.id:
+            raise ValueError("Duplicate code")
         async with self.uow:
             updated = await self.promocode_dao.update(data.as_fully_changed())
             await self.uow.commit()
