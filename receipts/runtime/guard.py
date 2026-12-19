@@ -199,6 +199,6 @@ if __name__=="__main__":
     os.umask(0o077)
     for path in ("/guard/api.sock","/jobs/issue.sock"):
         Path(path).unlink(missing_ok=True)
-    http=HTTP("/guard/api.sock",API)
-    threading.Thread(target=http.serve_forever,daemon=True).start()
+    api_server=HTTP("/guard/api.sock",API)
+    threading.Thread(target=api_server.serve_forever,daemon=True).start()
     Jobs("/jobs/issue.sock",Job).serve_forever()
