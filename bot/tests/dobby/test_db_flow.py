@@ -282,3 +282,58 @@ async def test_owner_snapshot_database(container: AsyncContainer) -> None:
         assert result["total"] >= result["active"] >= result["trial"]
         assert len(result["rows"]) == 3
         assert all(len(row) == 6 for row in result["rows"])
+
+
+@pytest.mark.parametrize("remaining_hours", [37, -1])
+async def test_trial_conversion(container: AsyncContainer, remaining_hours: int) -> None:
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    from src.application.common.dao import SubscriptionDao, UserDao
+    from src.application.common.uow import UnitOfWork
+    from src.application.dto import TransactionDto, UserDto
+    from src.application.use_cases.subscription.commands.purchase import (
+        ActivateTrialSubscription,
+        ActivateTrialSubscriptionDto,
+        PurchaseSubscription,
+        PurchaseSubscriptionDto,
+    )
+    from src.core.enums import PurchaseType
+    from src.core.exceptions import TrialNotAvailableError
+    from src.core.utils.time import datetime_now
+
+    telegram_id = random.randint(10**12, 10**13)
+    async with container(scope=Scope.REQUEST) as request:
+        uow, users = await request.get(UnitOfWork), await request.get(UserDao)
+        async with uow:
+            user = await users.create(
+                UserDto(telegram_id=telegram_id, name="Trial", referral_code=f"t{telegram_id}")
+            )
+            await uow.commit()
+    await take_trial(container, user.id)
+    async with container(scope=Scope.REQUEST) as request:
+        sub = await (await request.get(SubscriptionDao)).get_current(user.id)
+        assert sub and sub.is_trial
+        stale = replace(user, is_trial_available=True)
+        with pytest.raises(TrialNotAvailableError):
+            await (await request.get(ActivateTrialSubscription)).system(
+                ActivateTrialSubscriptionDto(stale, sub.plan_snapshot)
+            )
+    async with container(scope=Scope.REQUEST) as request:
+        dao = await request.get(SubscriptionDao)
+        sub = await dao.get_current(user.id)
+        assert sub
+        now = datetime_now()
+        sub.expire_at = now + timedelta(hours=remaining_hours)
+        expected = max(now, sub.expire_at) + timedelta(days=30)
+        plan = replace(sub.plan_snapshot, is_trial=False, duration=30, device_limit=4)
+        txn = Mock(spec=TransactionDto, purchase_type=PurchaseType.NEW, plan_snapshot=plan, id=1)
+        await (await request.get(PurchaseSubscription)).system(
+            PurchaseSubscriptionDto(user, txn, sub)
+        )
+        paid = await dao.get_current(user.id)
+        assert paid and not paid.is_trial and paid.device_limit == 4
+        assert paid.url == sub.url and paid.user_remna_id == sub.user_remna_id
+        assert expected <= paid.expire_at < expected + timedelta(seconds=5)
+        fresh = await (await request.get(UserDao)).get_by_id(user.id)
+        assert fresh and not fresh.is_trial_available

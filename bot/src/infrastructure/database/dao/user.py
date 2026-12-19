@@ -191,6 +191,15 @@ class UserDaoImpl(UserDao):
         logger.debug(f"Filtered '{len(db_users)}' users with role '{role}'")
         return self._convert_to_dto_list(db_users)
 
+    async def claim_trial(self, user_id: int) -> bool:
+        stmt = (
+            update(User)
+            .where(User.id == user_id, User.is_trial_available.is_(True))
+            .values(is_trial_available=False)
+            .returning(User.id)
+        )
+        return await self.session.scalar(stmt) is not None
+
     async def set_trial_available(self, user_id: int, is_trial_available: bool) -> None:
         stmt = update(User).where(User.id == user_id).values(is_trial_available=is_trial_available)
         await self.session.execute(stmt)
