@@ -85,7 +85,11 @@ jobs:
 
       - name: Validate receipt service configuration
         working-directory: .
-        run: sh receipts/validate.sh
+        run: |
+          # Compose checks that the referenced env file exists even with --no-env-resolution.
+          (set -C; : > bot/.env)
+          trap 'rm -f bot/.env' EXIT
+          sh receipts/validate.sh
 
       - name: Lint
         run: |
