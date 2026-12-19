@@ -26,7 +26,7 @@ if(st=="choose"){if(s.tr)h+=b("o",s.tr,"q","trial");
 (s.o||[]).forEach(function(i){h+='<button class="c'+(i.k==sel?" on":"")+'" data-a="pick" data-v="'+x(i.k)+'"><span><b>'+x(i.t)+"</b>"+(i.m?"<small>"+x(i.m)+"</small>":"")+"</span><b>"+x(i.p)+"</b></button>"});
 var c=cur();if(c){h+=b("f",T.pay+" "+c.p,"q","buy:"+c.k)}else if(!s.tr){h+='<p class="m">'+x(T.none)+"</p>"}
 h+='<p class="m">'+x(T.once)+"<br>"+x(T.refund)+"</p>"}
-else if(st=="wait"){var w=s.w||{};h+='<p class="t">'+x(w.t)+" · "+x(w.p)+"</p>"+'<p class="m">'+x(T.wait)+"</p>"+'<p class="m">● '+x(T.waiting)+"</p>";
+else if(st=="wait"){var w=s.w||{};h+='<p class="t">'+x(w.t)+" — "+x(w.p)+"</p>"+'<p class="m">'+x(T.wait)+"</p>"+'<p class="m">● '+x(T.waiting)+"</p>";
 h+=b(opened?"o":"f",opened?T.again:T.open,"link",w.u)+b("u",T.other,"q","choose")}
 else if(st=="fail"){h+='<p class="t">'+x(T.failT)+"</p>"+'<p class="m">'+x(T.fail)+"</p>"+b("f",T.retry,"q","buy:"+(s.w&&s.w.k||""))+b("u",T.other,"q","choose")}
 else if(st=="paid"){var p=s.pd||{};h+='<p class="t">'+x(T.until)+" "+x(p.d)+"</p>"+'<p class="m">'+x(p.n)+"</p>"+b("f",T.connect,"q","connect")+b("u",T.renew,"q","choose")}

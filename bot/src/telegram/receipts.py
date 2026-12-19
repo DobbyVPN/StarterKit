@@ -135,14 +135,14 @@ def overview(
     )
     text = (
         f"<b>{MONTHS[selected % 12]} {selected // 12}</b>\n\n"
-        f"{icon('pay', '💳')} Оплачено в боте · <b>{currency(total)}</b>\n"
-        f"{icon('stats', '📊')} Налог ≈ <b>{currency(tax)}</b> · 4%\n\n"
+        f"{icon('pay', '💳')} Оплачено в боте — <b>{currency(total)}</b>\n"
+        f"{icon('stats', '📊')} Налог ≈ <b>{currency(tax)}</b> (4%)\n\n"
         f"{icon('status_check', '✅')} Доставлено {sent} из {len(rows)}"
     )
     if problems:
-        text += f"\n{icon('warn', '⚠️')} Требуют внимания · {problems}"
+        text += f"\n{icon('warn', '⚠️')} Требуют внимания — {problems}"
     if pending:
-        text += f"\nВ обработке · {pending}"
+        text += f"\nВ обработке — {pending}"
     if any(r["state"] in ("refund", "resolved", "invalid", "check") for r in rows):
         text += "\nСуммы после возвратов и ручных сверок проверьте отдельно."
     nav = [button(MONTHS[(selected - 1) % 12], "back", "prev")] if selected > first else []
@@ -152,7 +152,7 @@ def overview(
         nav.append(button(MONTHS[selected % 12], "clock", "refresh", style="success"))
     keys = [nav, [button("История чеков", "store", "history")]]
     if problems:
-        keys.append([button(f"Требует внимания · {problems}", "warn", "issues", style="primary")])
+        keys.append([button(f"Требует внимания — {problems}", "warn", "issues", style="primary")])
     keys.append([button("Как рассчитан налог", "info", "tax")])
     return text, keys
 
@@ -232,10 +232,15 @@ def admin_view(
         if not r:
             return "Платёж не найден.", back
         status = r["state"]
-        text = f"<b>{LABELS[status]}</b>\n\n{stamp(r):%d.%m.%Y · %H:%M}\n"
+        paid_at = stamp(r)
+        text = (
+            f"<b>{LABELS[status]}</b>\n\n"
+            f"{icon('renew', '📅')} {paid_at:%d.%m.%Y}   "
+            f"{icon('clock', '🕓')} {paid_at:%H:%M} МСК\n"
+        )
         if r["amount"]:
-            text += f"Подписка на {r['days']} дн. · <b>{currency(r['amount'])}</b>\n"
-        text += f"Заказ · {UUID(r['payment']).hex[-8:].upper()}"
+            text += f"Подписка на {r['days']} дн. — <b>{currency(r['amount'])}</b>\n"
+        text += f"Заказ — {UUID(r['payment']).hex[-8:].upper()}"
         keys = []
         if status == "delivery":
             text += "\n\nДоход зарегистрирован. Повторится только отправка чека покупателю."
@@ -257,8 +262,8 @@ def admin_view(
     items = [
         [
             button(
-                f"{stamp(r):%d.%m} · "
-                + (currency(r["amount"]) + " · " if r["amount"] else "")
+                f"{stamp(r):%d.%m} — "
+                + (currency(r["amount"]) + " — " if r["amount"] else "")
                 + LABELS[r["state"]],
                 "warn" if problem(r) else "store",
                 "d" + UUID(r["payment"]).hex,
@@ -267,7 +272,7 @@ def admin_view(
         for r in rows
         if not issues or problem(r)
     ]
-    text = f"<b>{title}</b> · {MONTHS[selected % 12]} {selected // 12}"
+    text = f"<b>{title}</b> — {MONTHS[selected % 12]} {selected // 12}"
     if not items:
         text += "\n\nНет записей за этот месяц."
     return text, page_rows(items, state.get("page", 0)) + back
@@ -288,7 +293,7 @@ def buyer_view(
             items.append(
                 [
                     button(
-                        f"{stamp(r):%d.%m.%Y} · {r['days']} дн. · {currency(r['amount'])}",
+                        f"{stamp(r):%d.%m.%Y} — {r['days']} дн. — {currency(r['amount'])}",
                         "store",
                         link=link,
                     )

@@ -35,7 +35,7 @@ def receipt_button(amount: Any, link: str) -> InlineKeyboardButton:
     if not LINK.fullmatch(link):
         raise ValueError("Invalid receipt reference")
     return InlineKeyboardButton(
-        text="Посмотреть чек · " + currency(amount),
+        text="Посмотреть чек — " + currency(amount),
         url=link,
         icon_custom_emoji_id=ICONS.get("store"),
     )

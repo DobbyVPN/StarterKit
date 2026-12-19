@@ -50,12 +50,12 @@ async def catalogue(
                 label = (
                     term_label(plan, term, amount)
                     if currency == Currency.RUB
-                    else f"{term.days} дн. · {amount} {currency.symbol}"
+                    else f"{term.days} дн. — {amount} {currency.symbol}"
                 )
                 offers.append(
                     {
                         "id": f"{plan.id}_{term.days}",
-                        "label": label if len(available) == 1 else f"{name} · {label}",
+                        "label": label if len(available) == 1 else f"{name} — {label}",
                         "summary": f"<b>{escape(name)}</b>\n{escape(label)}",
                         "total": f"{amount:.2f}".removesuffix(".00") + f" {currency.symbol}",
                     }
@@ -109,7 +109,7 @@ order_window = Window(
     Format("<b>Ваш заказ</b>\n\n{summary}"),
     Const("\nОплата откроется чуть позже. Деньги не спишутся.", when=F["valid"]),
     Button(
-        text=Format("Оплатить · {total}"),
+        text=Format("Оплатить — {total}"),
         id="view_pay",
         on_click=unavailable,
         style=Style(ButtonStyle.SUCCESS),

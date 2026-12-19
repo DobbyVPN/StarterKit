@@ -209,11 +209,11 @@ async def test_forum_approval_cannot_authorize_group():
 @pytest.mark.parametrize("themed", [True, False])
 async def test_monitor_icons(monkeypatch: pytest.MonkeyPatch, themed: bool) -> None:
     topic = setup_topic(None)
-    icons = {"net": "123", "clock": "456"} if themed else {}
+    icons = {"net": "123", "clock": "456", "renew": "789"} if themed else {}
     monkeypatch.setattr(branding, "ICONS", icons)
     for detail, mid, status in (
-        ("Недоступен профиль · XRAY", None, "🔴"),
-        ("Ожидаем повторную проверку · XRAY", 125, "🟠"),
+        ("Недоступен профиль — XRAY", None, "🔴"),
+        ("Ожидаем повторную проверку — XRAY", 125, "🟠"),
         ("", None, "🟢"),
     ):
         body = text("edge", "vpn", detail, 1700000000, {"XRAY": {}})
@@ -221,9 +221,13 @@ async def test_monitor_icons(monkeypatch: pytest.MonkeyPatch, themed: bool) -> N
         method = topic.bot.edit_message_text if mid else topic.bot.send_message
         rendered = method.await_args.kwargs["text"]
         assert rendered.startswith(f"<b>{status}") and "[[" not in rendered
-        assert rendered.count("<tg-emoji") == (2 if themed else 0)
+        assert rendered.count("<tg-emoji") == (3 if themed else 0)
+        assert "·" not in rendered
+        assert rendered.index("📅") < rendered.index("15.11") < rendered.index("🕓")
+        assert "01:13 МСК" in rendered
         if themed:
-            assert '<tg-emoji emoji-id="123">🌐</tg-emoji> edge · Xray' in rendered
+            assert '<tg-emoji emoji-id="789">📅</tg-emoji>' in rendered
+            assert '<tg-emoji emoji-id="123">🌐</tg-emoji> edge (Xray)' in rendered
             assert '<tg-emoji emoji-id="456">🕓</tg-emoji> <i>' in rendered
         else:
-            assert "🌐 edge · Xray" in rendered and "🕓 <i>" in rendered
+            assert "🌐 edge (Xray)" in rendered and "🕓 <i>" in rendered

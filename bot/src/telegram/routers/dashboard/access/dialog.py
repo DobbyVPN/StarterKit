@@ -32,8 +32,8 @@ access = Window(
         when=F["owner"] & ~F["storefront"],
     ),
     Button(
-        text=Const("Витрина · включена", when=F["storefront"])
-        + Const("Витрина · выключена", when=~F["storefront"]),
+        text=Const("Витрина включена", when=F["storefront"])
+        + Const("Витрина выключена", when=~F["storefront"]),
         style=enabled_style(F["storefront"]),
         id="storefront",
         on_click=on_storefront_toggle,

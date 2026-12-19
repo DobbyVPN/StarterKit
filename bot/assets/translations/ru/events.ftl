@@ -87,21 +87,21 @@ event-error =
 
 event-bot =
     .startup =
-    <b>◆ АДМИНКА   ·   [[service]]</b>
+    <b>◆ АДМИНКА — [[service]]</b>
 
     <b>Бот запущен</b>
-    Доступ · { access-mode }
-    Платежи · { $payments_allowed ->
+    Доступ — { access-mode }
+    Платежи — { $payments_allowed ->
     [0] запрещены
     *[1] разрешены
     }
-    Регистрация · { $registration_allowed ->
+    Регистрация — { $registration_allowed ->
     [0] запрещена
     *[1] разрешена
     }
 
     .inline-mode-disabled =
-    <b>◆ АДМИНКА   ·   [[service]]</b>
+    <b>◆ АДМИНКА — [[service]]</b>
 
     <b>Inline-режим выключен</b>
     Приглашения через имя бота в других чатах недоступны. Личный чат работает.
@@ -109,10 +109,10 @@ event-bot =
     <blockquote expandable>Для включения откройте @BotFather → /mybots → Bot Settings → Inline Mode → Enable.</blockquote>
 
     .shutdown =
-    <b>◆ АДМИНКА   ·   [[service]]</b>
+    <b>◆ АДМИНКА — [[service]]</b>
 
     <b>Бот остановлен</b>
-    Время работы · { $uptime }
+    Время работы — { $uptime }
 
     .update =
     #BotUpdateEvent

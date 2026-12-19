@@ -188,18 +188,18 @@ def vpn_detail(profiles: State) -> str:
     confirming = [p for p in affected if profiles[p].get("result") == "ok"]
     down = [p for p in affected if profiles[p].get("result") == "down"]
     if len(profiles) > 1 and len(down) == len(profiles):
-        return "Недоступны все проверенные подключения · " + ", ".join(sorted(down))
+        return "Недоступны все проверенные подключения — " + ", ".join(sorted(down))
     details = []
     if down:
         title = "Недоступен профиль" if len(down) == 1 else "Недоступны профили"
-        details.append(title + " · " + ", ".join(sorted(down)))
+        details.append(title + " — " + ", ".join(sorted(down)))
     if confirming:
-        details.append("Ожидаем повторную проверку · " + ", ".join(sorted(confirming)))
+        details.append("Ожидаем повторную проверку — " + ", ".join(sorted(confirming)))
     mismatch = [p for p in affected if profiles[p].get("result") == "exit"]
     if mismatch:
-        details.append("Выход не подтверждён · " + ", ".join(sorted(mismatch)))
+        details.append("Выход не подтверждён — " + ", ".join(sorted(mismatch)))
     if uncertain:
-        details.append("Нет подтверждения · " + ", ".join(sorted(uncertain)))
+        details.append("Нет подтверждения — " + ", ".join(sorted(uncertain)))
     return "\n".join(details)
 
 
@@ -211,7 +211,7 @@ def probe_problems(streams: State) -> dict[str, str]:
     probes = {key: s for key, s in streams.items() if external(key)}
     selection = sorted(p for p, s in probes.items() if s.get("selection"))
     if selection:
-        result["selection"] = "Проверьте выбор профиля · " + ", ".join(selection)
+        result["selection"] = "Проверьте выбор профиля — " + ", ".join(selection)
     for kind in ("checker", "control"):
         affected = [p for p, s in probes.items() if s.get(kind)]
         if affected:
@@ -255,27 +255,27 @@ def problems(streams: State) -> dict[str, str]:
 
 def text(node: str, kind: str, detail: str, at: int, streams: State) -> str:
     """Render a Telegram card without exposing routing roles or changing incident identity."""
-    stamp = datetime.fromtimestamp(at, MSK).strftime("%d.%m · %H:%M МСК")
+    stamp = datetime.fromtimestamp(at, MSK)
     heading = KINDS[kind] if kind in KINDS else label(kind)
-    title = f"🟠 {heading}" if detail else f"🟢 {heading} · восстановлено"
+    title = f"🟠 {heading}" if detail else f"🟢 {heading} — восстановлено"
     profiles = [key for key in streams if profile(key)]
     if kind == "vpn":
         title = "🔴 Сбой подключения к VPN"
         if len(profiles) == 1:
             protocol = profiles[0].partition(".")[0]
             names = {"XRAY": "Xray", "OUTLINE": "Outline", "TRUST_TUNNEL": "TrustTunnel"}
-            node += " · " + names[protocol]
+            node += f" ({names[protocol]})"
         if not detail:
             title = "🟢 Подключение к VPN восстановлено"
             detail = "Две проверки подряд прошли успешно."
-        elif detail.startswith("Ожидаем повторную проверку ·") and "\n" not in detail:
+        elif detail.startswith("Ожидаем повторную проверку —") and "\n" not in detail:
             title = "🟠 Проверяем восстановление VPN"
             if len(profiles) == 1:
                 detail = "Первая проверка прошла. Ждём вторую."
         elif len(profiles) == 1:
-            if detail.startswith("Недоступен профиль ·"):
+            if detail.startswith("Недоступен профиль —"):
                 detail = "Дважды подряд не удалось подключиться."
-            elif detail.startswith("Выход не подтверждён ·"):
+            elif detail.startswith("Выход не подтверждён —"):
                 title = "🟠 Выход через VPN не подтверждён"
                 detail = "Проверьте IP-адрес выхода и настройки профиля."
             else:
@@ -284,5 +284,7 @@ def text(node: str, kind: str, detail: str, at: int, streams: State) -> str:
     lines = [f"<b>{escape(title)}</b>", f"[[icon:net|🌐]] {escape(node)}"]
     if detail:
         lines.extend(["", escape(detail)])
-    lines.extend(["", f"[[icon:clock|🕓]] <i>{stamp}</i>"])
+    date = f"[[icon:renew|📅]] <i>{stamp:%d.%m}</i>"
+    time = f"[[icon:clock|🕓]] <i>{stamp:%H:%M} МСК</i>"
+    lines.extend(["", f"{date}   {time}"])
     return "\n".join(lines)

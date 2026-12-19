@@ -116,7 +116,7 @@ async def scenario(mode, amount, root):
             assert keyboard[0][0].copy_text.text == "https://example.invalid/secret"
             button = keyboard[-2][0]
             assert button.url == results[0]["href"] == cards.previous(db, key, 1001)
-            assert button.text == "Посмотреть чек · " + cards.currency(amount)
+            assert button.text == "Посмотреть чек — " + cards.currency(amount)
             assert cards.previous(db, key, 1002) is None
         assert len(results) == int(mode != "expired")
         print("OK", mode, amount, state, "forms", len(results), flush=True)  # noqa: T201

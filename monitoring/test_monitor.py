@@ -248,10 +248,11 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([mid for _, mid in self.events], [None, 1, None])
         for (body, _), color in zip(self.events, "🔴🟠🟢"):
             self.assertTrue(body.startswith("<b>" + color))
-            self.assertIn("vpn-a · Xray", body)
+            self.assertIn("vpn-a (Xray)", body)
             self.assertNotIn("edge", body)
             self.assertNotIn("XRAY.a", body)
-            self.assertIn("МСК</i>", body)
+            self.assertNotIn("·", body)
+            self.assertRegex(body, r"📅\]\] <i>\d\d\.\d\d</i> +\[\[icon:clock\|🕓\]\] <i>\d\d:\d\d МСК</i>$")
 
     async def test_selection_incident(self):
         self.assertFalse(valid("HTTPS", {"at": NOW, "result": "selection"}))
@@ -362,7 +363,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         await self.step(400)
         self.assertTrue(any("edge-a" in body for body, _ in self.events))
         self.assertTrue(any("node-b" in body for body, _ in self.events))
-        self.assertFalse(any(" · VPN · " in body for body, _ in self.events))
+        self.assertFalse(any(" — VPN — " in body for body, _ in self.events))
         for bad in ["../edge", "service.10.0.0.1", "unknown", "service.my secret"]:
             with self.assertRaises(ValueError):
                 self.setup_plan({bad: {"period": 10}})
@@ -418,7 +419,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.setup_plan({"XRAY.a": 30, "XRAY.b": 30})
         for i in [0, 30]:
             await self.step(i, **{"XRAY.a": "down", "XRAY.b": "ok"})
-        self.assertIn("Недоступен профиль · XRAY.a", self.events[0][0])
+        self.assertIn("Недоступен профиль — XRAY.a", self.events[0][0])
         self.assertNotIn("Отдельной проверки узла нет", self.events[0][0])
         for i in [60, 90, 120]:
             await self.step(i, **{"XRAY.a": "down", "XRAY.b": "down"})
@@ -427,7 +428,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.events[-1][1], 1)
         await self.step(150, **{"XRAY.a": "control", "XRAY.b": "down"})
         self.assertNotIn("все проверенные", self.events[-1][0])
-        self.assertIn("Нет подтверждения · XRAY.a", self.events[-1][0])
+        self.assertIn("Нет подтверждения — XRAY.a", self.events[-1][0])
 
     async def test_service_recovery_is_not_vpn_recovery(self):
         self.setup_plan({"HTTPS": 15, "OUTLINE": 30})
