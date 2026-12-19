@@ -32,7 +32,9 @@ Monitoring is off by default. A single Linux container with TUN access can [chec
 
 ## Receipts for self-employed sellers
 
-The [NPD receipt module](docs/npd.md) is experimental and disabled by default. The SMS sign-in test returned HTTP 422. Live receipt issuance has not been verified. Keep automatic income registration disabled in production.
+The optional [NPD receipt module](docs/npd.md) is off by default. It targets one YooKassa shop accepting RUB payments from individuals. Skip it if you do not use Russia’s self-employed tax regime.
+
+For the [browser pilot](receipts/README.md), the owner signs in manually to My Tax. The helper restores an encrypted browser profile and checks the owner’s tax ID. Sign-in and renewal have been tested separately from live issuance. Keep automatic submission disabled until you have verified your setup. A real purchase, receipt registration and delivery to Telegram have not been verified end to end.
 
 ## Development
 
