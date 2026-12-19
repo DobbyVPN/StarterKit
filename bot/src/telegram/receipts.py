@@ -184,12 +184,11 @@ def _mode_banner(
 ) -> tuple[str, list[list[InlineKeyboardButton]]]:
     paused, revision, _ = ledger.control(db)
     if paused:
-        status = "Автовыдача остановлена"
+        text = f"<b>Автовыдача остановлена</b>\n\n{text}"
         keys.append([button("Возобновить автовыдачу", "refresh", f"resume{revision}")])
     else:
-        status = "Аварийная пауза выключена"
         keys.append([button("Остановить автовыдачу", "warn", "pause", style="danger")])
-    return f"<b>{status}</b>\n\n{text}", keys
+    return text, keys
 
 
 def admin_view(
