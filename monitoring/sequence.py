@@ -88,11 +88,13 @@ def run(path, folder, interval, url):
             target.mkdir(exist_ok=True)
     except Exception:
         raise probe.Fault("Invalid sequence or output directory") from None
+    backend = probe.Backend()
     while True:
         started = time.monotonic()
         if not cycle(jobs, folder, lambda: probe.observe(url)):
             time.sleep(interval)
             return
+        backend.between_cycles()
         time.sleep(max(1, interval - (time.monotonic() - started)))
 
 

@@ -30,9 +30,7 @@ ready "$resolver" resolvectl status
 resolvectl dns eth0 "${UPLINK_DNS:?}"
 resolvectl default-route eth0 yes
 grep -Fxq 'nameserver 127.0.0.53' /etc/resolv.conf
-/opt/dobbyvpn/bin/dobbyvpn-backend >/dev/null 2>&1 &
-backend=$!
-ready "$backend" dobby-cli snapshot
+
 if [ -n "${SEQUENCE_FILE:-}" ]; then
     exec python3 -B /sequence.py
 fi

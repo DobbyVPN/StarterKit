@@ -74,6 +74,48 @@ def idle(snapshot):
     )
 
 
+class Backend:
+    """Own only the disposable probe process, never signal an external PID."""
+
+    def __init__(self, binary="/opt/dobbyvpn/bin/dobbyvpn-backend"):
+        self.binary = binary
+        self.start()
+
+    def start(self):
+        self.process = subprocess.Popen(
+            [self.binary], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        for _ in range(40):
+            if self.process.poll() is not None:
+                raise Fault
+            try:
+                state = cli("snapshot")
+            except (Fault, ValueError, OSError):
+                time.sleep(0.25)
+                continue
+            self.require_idle(state)
+            return
+        raise Fault
+
+    @staticmethod
+    def require_idle(state):
+        if not idle(state) or state.get("recovering") or state.get("pending_target") is not None:
+            raise Fault
+
+    def between_cycles(self):
+        if self.process.poll() is not None:
+            raise Fault
+        if len(os.listdir(f"/proc/{self.process.pid}/fd")) < 128:
+            return False
+        self.require_idle(cli("snapshot"))
+        self.process.terminate()
+        if self.process.wait(timeout=15) != 0:
+            raise Fault
+        self.start()
+        return True
+
+
 def choose(cfg, protocol, selector):
     profiles = cfg.get("profiles")
     if not isinstance(profiles, list) or not profiles:
@@ -274,6 +316,7 @@ def main():
         os.environ.get(key, "") for key in ("PROFILE_INDEX", "CONFIG_SHA256", "PROFILE_DESCRIPTION")
     )
     selector = pins if any(pins) else None
+    backend = Backend()
     while True:
         started = time.monotonic()
         result = check(
@@ -287,6 +330,7 @@ def main():
             # Never reuse a possibly dirty network namespace.
             time.sleep(interval)
             return
+        backend.between_cycles()
         time.sleep(max(1, interval - (time.monotonic() - started)))
 
 

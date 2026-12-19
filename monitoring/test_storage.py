@@ -47,3 +47,43 @@ class StorageTest(unittest.TestCase):
         self.assertEqual(
             {p.name for p in self.root.iterdir()}, {"config.json", "149.json", "3749.json"}
         )
+
+
+class BackendTest(unittest.TestCase):
+    def setUp(self):
+        self.state = {"state": "IDLE", "vpn_active": False, "cleanup_complete": True}
+        for target in ("subprocess.Popen", "cli", "os.listdir"):
+            patcher = patch("probe." + target)
+            setattr(self, target.split(".")[-1], patcher.start())
+            self.addCleanup(patcher.stop)
+        self.cli.return_value = self.state
+        self.process = self.Popen.return_value
+        self.process.poll.return_value = None
+        self.process.wait.return_value = 0
+        self.listdir.return_value = range(128)
+        self.backend = probe.Backend()
+
+    def test_only_at_threshold(self):
+        self.listdir.return_value = range(127)
+        self.assertFalse(self.backend.between_cycles())
+        self.process.terminate.assert_not_called()
+        self.listdir.return_value = range(128)
+        self.assertTrue(self.backend.between_cycles())
+        self.process.terminate.assert_called_once()
+        self.process.wait.assert_called_once_with(timeout=15)
+        self.assertEqual(self.Popen.call_count, 2)
+        self.assertEqual(self.cli.call_count, 3)
+
+    def test_no_restart_if_uncertain(self):
+        for key, value in (("vpn_active", True), ("cleanup_complete", False),
+                           ("recovering", True), ("pending_target", {})):
+            self.cli.return_value = {**self.state, key: value}
+            with self.assertRaises(probe.Fault):
+                self.backend.between_cycles()
+        self.process.terminate.assert_not_called()
+
+    def test_shutdown_error_stops_cycle(self):
+        self.process.wait.return_value = 1
+        with self.assertRaises(probe.Fault):
+            self.backend.between_cycles()
+        self.Popen.assert_called_once()
