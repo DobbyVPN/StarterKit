@@ -4,7 +4,7 @@ from src.telegram import receipts
 from src.telegram.purchase_widget import router as purchase_widget_router
 
 from . import dashboard, extra, menu, subscription
-from .extra import monitor
+from .extra import monitor, owner
 
 
 def setup_routers(router: Router) -> None:
@@ -14,6 +14,7 @@ def setup_routers(router: Router) -> None:
         extra.notification.router,
         extra.test.router,
         monitor.router,
+        owner.router,
         extra.commands.router,
         extra.member.router,
         extra.channel_member.router,

@@ -32,6 +32,7 @@ class AdminSummary:
     active: int = 0
     revenue_today: dict[Currency, Decimal] = field(default_factory=dict)
     revenue_month: dict[Currency, Decimal] = field(default_factory=dict)
+    sales_today: int = 0
 
 
 def build_summary(
@@ -63,6 +64,7 @@ def build_summary(
                 summary.revenue_month.get(pay.currency, Decimal(0)) + pay.final_amount
             )
         if pay.paid_at >= day_start:
+            summary.sales_today += 1
             summary.revenue_today[pay.currency] = (
                 summary.revenue_today.get(pay.currency, Decimal(0)) + pay.final_amount
             )
