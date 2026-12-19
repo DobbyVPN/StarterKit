@@ -24,7 +24,7 @@ def metric(key: str) -> str:
 
 def label(key: str) -> str:
     base, _, suffix = key.partition(".")
-    return REGISTRY[base][0] + (" · " + suffix if suffix else "")
+    return REGISTRY[base][0] + (" — " + suffix if suffix else "")
 
 
 def validate_rule(key: str, rule: Any) -> None:

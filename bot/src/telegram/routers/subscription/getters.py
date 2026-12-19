@@ -141,7 +141,7 @@ async def duration_getter(
                 "days": duration.days,
                 "term_label": term_label(plan, duration, price.final_amount)
                 if RUB_EDITOR and currency == Currency.RUB
-                else f"{i18n.get(key, **kw)} · {price.final_amount} {currency.symbol}",
+                else f"{i18n.get(key, **kw)} — {price.final_amount} {currency.symbol}",
                 "period": i18n.get(key, **kw),
                 "final_amount": price.final_amount,
                 "discount_percent": price.discount_percent,

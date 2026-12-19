@@ -184,7 +184,7 @@ btn-user =
     [REFUNDED] 💸
     [FAILED] ⚠️
     *[OTHER] { $status }
-    } { $created_at } · { gateway-type }
+    } { $created_at } — { gateway-type }
     
     .trial-toggle = { $is_trial_available ->
     [1] 🧪 Пробник: доступен
@@ -313,7 +313,7 @@ btn-remnashop-transaction = { $status ->
     [REFUNDED] 💸
     [FAILED] ⚠️
     *[OTHER] { $status }
-    } #{ $user_id } · { gateway-type } · { $created_at }
+    } #{ $user_id } — { gateway-type } — { $created_at }
 
 btn-remnashop-extra =
     .device-single = { $enabled -> 

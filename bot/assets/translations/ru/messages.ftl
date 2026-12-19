@@ -3,7 +3,7 @@ msg-main-menu =
     { $sub_state ->
     [ACTIVE] { $is_unlimited ->
         [1] <b>✅ Подписка активна бессрочно</b>
-        *[0] <b>✅ Активна до { $expire_date }</b> · осталось { $days_left } { $days_left ->
+        *[0] <b>✅ Активна до { $expire_date }</b>, осталось { $days_left } { $days_left ->
             [one] день
             [few] дня
             *[other] дней
@@ -1227,7 +1227,7 @@ msg-subscription-payment-method =
     }
 
 msg-subscription-confirm =
-    <b>{ $period } · { frg-payment-amount }</b>
+    <b>{ $period } — { frg-payment-amount }</b>
 
     { $client_view_blocked ->
     [1] <i>👁 В режиме клиента оплата отключена: подключён боевой магазин.</i>
@@ -1500,7 +1500,7 @@ msg-client-mode =
     <b>👁 Режим клиента</b> — так бот видят клиенты. Настоящая оплата отключена.
 
 msg-admin-home =
-    <b>◆ АДМИНКА   ·   [[service]]</b>
+    <b>◆ АДМИНКА — [[service]]</b>
 
     ✅ Активных подписок: <b>{ $active_subscriptions }</b>
     💰 Выручка сегодня: <b>{ $revenue_today }</b>
@@ -1519,7 +1519,7 @@ msg-admin-my-vpn =
     { $sub_state ->
     [ACTIVE] { $is_unlimited ->
         [1] ✅ Активна бессрочно
-        *[0] ✅ Активна до { $expire_date } · осталось { $days_left } { $days_left ->
+        *[0] ✅ Активна до { $expire_date }, осталось { $days_left } { $days_left ->
             [one] день
             [few] дня
             *[other] дней

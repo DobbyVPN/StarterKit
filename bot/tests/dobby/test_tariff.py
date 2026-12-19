@@ -16,9 +16,9 @@ def term(days, rub):
 def test_savings_are_display_only():
     plan = PlanDto(durations=[term(30, 199), term(90, 555), term(180, 999), term(365, 1799)])
     assert valid_terms(plan)
-    assert [saving(plan, t) for t in plan.durations] == ["", " · −7%", " · −16%", " · −24%"]
-    assert term_label(plan, plan.durations[1]) == "90 дней · 555 ₽ · −7%"
-    assert term_label(plan, plan.durations[1], Decimal("499.50")) == "90 дней · 499,50 ₽ · −7%"
+    assert [saving(plan, t) for t in plan.durations] == ["", "  −7%", "  −16%", "  −24%"]
+    assert term_label(plan, plan.durations[1]) == "90 дней — 555 ₽  −7%"
+    assert term_label(plan, plan.durations[1], Decimal("499.50")) == "90 дней — 499,50 ₽  −7%"
     assert plan.durations[1].get_price(Currency.RUB) == Decimal(555)
     assert saving(PlanDto(), term(90, 555)) == ""
     assert saving(plan, term(0, 10000)) == ""

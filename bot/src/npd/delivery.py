@@ -76,7 +76,7 @@ async def deliver(
         if not enabled() or not await deliver_card(db, bot, user.telegram_id, key, button):
             await bot.send_message(
                 chat_id=user.telegram_id,
-                text=f"Чек за подписку · {row['amount']} ₽",
+                text=f"Чек за подписку — {row['amount']} ₽",
                 parse_mode=None,
                 protect_content=True,
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button]]),
@@ -140,7 +140,7 @@ async def notify_owner(db: sqlite3.Connection, bot: Any, owner: int) -> None:
                 parse_mode=None,
                 protect_content=True,
                 text=(
-                    f"Чеки и налоги · Заказ {UUID(key).hex[-8:].upper()}\n"
+                    f"Чеки и налоги — Заказ {UUID(key).hex[-8:].upper()}\n"
                     f"{WARNINGS[state]}\nАдминка → Чеки и налоги → Требуют внимания"
                 ),
             )

@@ -151,7 +151,7 @@ if enabled():
                 try:
                     await bot.send_message(
                         chat_id=config.bot.owner_id,
-                        text="Админка · Чеки НПД\nСверка недоступна. Проверьте оплаты вручную.",
+                        text="Админка — Чеки НПД\nСверка недоступна. Проверьте оплаты вручную.",
                         parse_mode=None,
                         protect_content=True,
                     )

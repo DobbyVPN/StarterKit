@@ -135,7 +135,7 @@ async def configurator_getter(
             type_label=i18n.get("plan-type", plan_type=plan.type),
             audience=i18n.get("availability-type", availability_type=plan.availability),
             status_label="Включён" if plan.is_active else "Выключен",
-            trial_label=" · Пробный" if plan.is_trial else "",
+            trial_label=" (пробный)" if plan.is_trial else "",
             traffic_label="∞" if plan.is_unlimited_traffic else f"{plan.traffic_limit} ГБ",
             device_label="∞" if plan.is_unlimited_devices else str(plan.device_limit),
             details="\n".join(x for x in (plan.description, plan.tag) if x),

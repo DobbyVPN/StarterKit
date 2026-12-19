@@ -206,7 +206,7 @@ class PurchaseWidget:
                     continue
                 key, kw = i18n_format_days(duration.days)
                 term = i18n.get(key, **kw)
-                title = term if len(plans) == 1 else f"{i18n.get(plan.name)} · {term}"
+                title = term if len(plans) == 1 else f"{i18n.get(plan.name)} — {term}"
                 monthly = per_month(price.final_amount, duration.days)
                 offers.append(
                     Offer(

@@ -333,18 +333,18 @@ def overview_content(raw: str, index: int) -> tuple[str, InlineKeyboardMarkup]:
         suffix = f",{part:02d}" if part else ""
         return f"{whole:,}".replace(",", " ") + suffix + " ₽"
 
-    text = personalize("<b>◆ АДМИНКА · [[service]]</b>\n\n")
+    text = personalize("<b>◆ АДМИНКА — [[service]]</b>\n\n")
     text += (
-        f"Пользователи · <b>{details['total']}</b>\n"
-        f"Активные подписки · <b>{details['active']}</b> "
+        f"Пользователи — <b>{details['total']}</b>\n"
+        f"Активные подписки — <b>{details['active']}</b> "
         f"(пробных {details['trial']})\n\n"
-        f"<b>{PERIODS[index]}</b> · {details['timezone']}\n"
-        f"Новых пользователей · {new}\n"
-        f"Успешные оплаты · {paid}\n"
-        f"Выручка · <b>{money(amount)}</b>\n"
-        f"Возвраты · {money(refunds)}\n"
-        f"В ожидании · {pending}\n"
-        f"Неуспешные · {failed}\n\n"
+        f"<b>{PERIODS[index]}</b> — {details['timezone']}\n"
+        f"Новых пользователей — {new}\n"
+        f"Успешные оплаты — {paid}\n"
+        f"Выручка — <b>{money(amount)}</b>\n"
+        f"Возвраты — {money(refunds)}\n"
+        f"В ожидании — {pending}\n"
+        f"Неуспешные — {failed}\n\n"
         "<i>Только рублёвые операции по дате изменения статуса. "
         "Тестовые платежи исключены. Возвраты показаны отдельно.</i>"
     )

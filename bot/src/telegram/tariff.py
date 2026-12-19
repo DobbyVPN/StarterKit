@@ -51,7 +51,7 @@ def saving(plan: PlanDto, term: PlanDurationDto) -> str:
         return ""
     periods = Decimal(12) if term.days == 365 else Decimal(term.days) / 30
     percent = int((1 - price / (monthly * periods)) * 100)
-    return f" · −{percent}%" if percent > 0 else ""
+    return f"  −{percent}%" if percent > 0 else ""
 
 
 def term_label(plan: PlanDto, term: PlanDurationDto, amount: Decimal | None = None) -> str:
@@ -64,9 +64,9 @@ def term_label(plan: PlanDto, term: PlanDurationDto, amount: Decimal | None = No
     days = f"{n} {suffix}" if n else "Бессрочно"
     price = rubles(term) if amount is None else amount
     if price is None:
-        return days + " · нет цены"
+        return days + " — нет цены"
     value = format(price, ",.2f").replace(",", " ").removesuffix(".00").replace(".", ",")
-    return f"{days} · {value} ₽" + (saving(plan, term) if price else "")
+    return f"{days} — {value} ₽" + (saving(plan, term) if price else "")
 
 
 def current_offer(old: PlanDto, fresh: PlanDto | None, days: int) -> bool:
