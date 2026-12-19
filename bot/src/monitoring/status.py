@@ -1,0 +1,40 @@
+"""Small owner-only snapshot. No inbox or state mount in the bot container."""
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+from .engine import MSK, State, profile, summary
+from .observer import Plan
+from .route import fingerprint
+
+
+def status_key(plan: Plan, session: str) -> str:
+    return f"monitor:status:{fingerprint(plan).decode()}:{session}"
+
+
+def snapshot(plan: Plan, store: Path, now: int) -> str:
+    state = json.loads((store / "monitor.json").read_text())
+    if state["route"] != plan.route or state["nodes"].keys() != plan.nodes.keys():
+        raise ValueError
+    streams: list[State] = []
+    issues = 0
+    for name, node in state["nodes"].items():
+        if node["streams"].keys() != plan.nodes[name]["streams"].keys():
+            raise ValueError
+        issues += len(node["current"])
+        streams.extend(s for k, s in node["streams"].items() if profile(k))
+    lines = []
+    if streams:
+        lines.append(summary(streams))
+        missing = sum(s.get("result") in (None, "missing") for s in streams)
+        if missing:
+            lines.append(f"Без свежих данных — {missing}")
+        last = max(s.get("at", 0) for s in streams)
+        if last:
+            lines.append(
+                f"Последний отчёт VPN — {datetime.fromtimestamp(last, MSK):%d.%m %H:%M} МСК"
+            )
+    lines.append(f"Открытых инцидентов — {issues}")
+    lines.append(f"Обработано в {datetime.fromtimestamp(now, MSK):%H:%M} МСК")
+    return "\n".join(lines)

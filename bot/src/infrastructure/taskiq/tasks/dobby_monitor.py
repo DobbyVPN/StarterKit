@@ -1,5 +1,6 @@
 """Optional monitor. Only the worker gets the read-only, sanitized inbox."""
 
+import asyncio
 import os
 import time
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ from src.infrastructure.taskiq.broker import broker
 from src.infrastructure.taskiq.schedules import MONITOR_LABELS
 from src.monitoring.observer import Plan, tick
 from src.monitoring.route import ROOT, activation, approval_key, configured, matches_target
+from src.monitoring.status import snapshot, status_key
 
 
 class _ThreadOptions(TypedDict, total=False):
@@ -88,5 +90,9 @@ async def monitor_task(
         )
         if failures:
             logger.error("Monitor delivery failed. No alternative destination used")
+        report = await asyncio.to_thread(snapshot, plan, ROOT / "state", int(time.time()))
+        if failures:
+            report += "\nОшибка доставки уведомлений"
+        await redis.set(status_key(plan, session), report, ex=180)
     except Exception:
         logger.error("Monitor unavailable. Check owner route, inbox and persistent state")

@@ -1,12 +1,25 @@
+import os
 from typing import Optional
 
 from aiogram import Bot
-from aiogram.types import BotCommand, BotCommandScopeAllPrivateChats
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import BotCommand, BotCommandScopeAllPrivateChats, BotCommandScopeChat
 from loguru import logger
 
 from src.application.common import TranslatorHub
 from src.core.config import AppConfig
 from src.core.enums import Command, Locale
+from src.npd import ledger
+
+
+def owner_commands() -> list[BotCommand]:
+    items = [BotCommand(command="status", description="📊 Сводка за сегодня")]
+    if os.getenv("DOBBY_MONITOR_ENABLED") == "1":
+        items.append(BotCommand(command="monitor", description="📡 Состояние подключений"))
+    if ledger.enabled():
+        items.append(BotCommand(command="receipts", description="🧾 Чеки и налоги"))
+    items.append(BotCommand(command="access", description="⚙️ Витрина и продажи"))
+    return items
 
 
 class CommandService:
@@ -49,6 +62,15 @@ class CommandService:
                 language_code=lang,
             )
 
+            try:
+                await self.bot.set_my_commands(
+                    commands=[*owner_commands(), *commands],
+                    scope=BotCommandScopeChat(chat_id=self.config.bot.owner_id),
+                    language_code=lang,
+                )
+            except TelegramBadRequest:
+                logger.warning("Owner command menu unavailable in private chat")
+
             if success:
                 cmd_list = [c.command for c in commands]
                 logger.info(
@@ -68,6 +90,13 @@ class CommandService:
                 language_code=lang,
             )
 
+            try:
+                await self.bot.delete_my_commands(
+                    scope=BotCommandScopeChat(chat_id=self.config.bot.owner_id),
+                    language_code=lang,
+                )
+            except TelegramBadRequest:
+                logger.warning("Owner command menu was unavailable")
             if success:
                 logger.info(f"Commands deleted for language '{display_lang}'")
             else:

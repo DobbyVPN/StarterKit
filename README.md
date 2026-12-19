@@ -45,3 +45,7 @@ StarterKit is based on remnashop. The DobbyVPN integration in `bot/src/infrastru
 ## License
 
 StarterKit is licensed under [Apache-2.0](LICENSE). The remnashop code in `bot/` retains its [MIT license](bot/LICENSE). See [UPSTREAM.md](bot/UPSTREAM.md) for the source and commit.
+
+## Owner shortcuts
+
+In a private chat, use `/status` for daily sales and service status, `/access` for storefront and payment settings, and `/monitor` or `/receipts` for enabled modules. Monitoring snapshots expire after three minutes.
