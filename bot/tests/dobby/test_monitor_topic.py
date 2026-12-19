@@ -219,18 +219,20 @@ async def test_forum_approval_cannot_authorize_group():
 async def test_monitor_icons(monkeypatch: pytest.MonkeyPatch, themed: bool) -> None:
     topic = setup_topic(None)
     icons = {"net": "123", "clock": "456", "renew": "789"} if themed else {}
+    if themed:
+        icons.update(status_warn="111", search="222", shield="333")
     monkeypatch.setattr(branding, "ICONS", icons)
     for detail, mid, status in (
-        ("Недоступен профиль — XRAY", None, "🔴"),
-        ("Ожидаем повторную проверку — XRAY", 125, "🟠"),
-        ("", None, "🟢"),
+        ("Недоступен профиль — XRAY", None, "⚠️"),
+        ("Ожидаем повторную проверку — XRAY", 125, "🔍"),
+        ("", None, "🛡️"),
     ):
         body = text("edge", "vpn", detail, 1700000000, {"XRAY": {}})
         await topic.publish(topic.plan.chat, None, body, mid)
         method = topic.bot.edit_message_text if mid else topic.bot.send_message
         rendered = method.await_args.kwargs["text"]
-        assert rendered.startswith(f"<b>{status}") and "[[" not in rendered
-        assert rendered.count("<tg-emoji") == (3 if themed else 0)
+        assert status in rendered.split("</b>")[0] and "[[" not in rendered
+        assert rendered.count("<tg-emoji") == (4 if themed else 0)
         assert "·" not in rendered
         assert rendered.index("📅") < rendered.index("15.11") < rendered.index("🕓")
         assert "01:13 МСК" in rendered

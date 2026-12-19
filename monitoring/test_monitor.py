@@ -270,8 +270,8 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         for i, status in enumerate(["down", "down", "ok", "ok"]):
             await self.step(30 * i, **{"XRAY.a": status})
         self.assertEqual([mid for _, mid in self.events], [None, 1, None])
-        for (body, _), color in zip(self.events, "🔴🟠🟢"):
-            self.assertTrue(body.startswith("<b>" + color))
+        for (body, _), role in zip(self.events, ("status_warn", "search", "shield")):
+            self.assertTrue(body.startswith("<b>[[icon:" + role))
             self.assertIn("vpn-a (Xray)", body)
             self.assertNotIn("edge", body)
             self.assertNotIn("XRAY.a", body)
@@ -423,7 +423,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             probe.emit(folder, NOW + t, result)
         await self.step(100)
         self.assertEqual(len(self.events), 1)
-        self.assertIn("🔴 Сбой подключения к VPN", self.events[0][0])
+        self.assertIn("Сбой подключения к VPN", self.events[0][0])
         await self.step(120)
         self.assertIn("восстановлено", self.events[1][0])
 

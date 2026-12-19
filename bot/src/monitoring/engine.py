@@ -260,52 +260,74 @@ def timestamp(at: int) -> str:
     return f"{date}   {clock}"
 
 
+def card(icon: str, title: str, target: str, detail: str, at: int) -> str:
+    lines = [f"<b>{icon} {escape(title)}</b>", f"[[icon:net|🌐]] {escape(target)}"]
+    if detail:
+        lines.extend(["", f"<blockquote>{escape(detail)}</blockquote>"])
+    lines.extend(["", timestamp(at)])
+    return "\n".join(lines)
+
+
+def summary(profiles: list[State]) -> str:
+    ok = sum(s.get("result") == "ok" and not s.get("vpn") for s in profiles)
+    size = len(profiles)
+    if any(s.get("result") not in ("ok", "down", "exit") for s in profiles):
+        return f"Подтверждено подключений: {ok} из {size}"
+    if ok == size:
+        return f"Все подключения работают — {size} из {size}"
+    if not ok:
+        return f"Работа подключений не подтверждена — 0 из {size}"
+    verb = "Работает" if ok % 10 == 1 and ok % 100 != 11 else "Работают"
+    return f"{verb} {ok} из {size} подключений"
+
+
 def connected(nodes: State, at: int) -> str:
-    lines = ["<b>🟢 Мониторинг подключён</b>"]
-    target = escape(next(iter(nodes))) if len(nodes) == 1 else f"Узлов: {len(nodes)}"
-    lines.append(f"[[icon:net|🌐]] {target}")
+    target = next(iter(nodes)) if len(nodes) == 1 else f"Узлов: {len(nodes)}"
     profiles = [
         stream for node in nodes.values() for key, stream in node["streams"].items() if profile(key)
     ]
+    detail = "Сюда придут сообщения о сбоях и восстановлении."
     if profiles:
-        ok = sum(s.get("result") == "ok" for s in profiles)
         if all(s.get("result") in (None, "missing") for s in profiles):
-            lines.append(f"Подключений: {len(profiles)}. Ждём результаты проверок.")
+            detail = f"Подключений: {len(profiles)}. Ждём результаты проверок."
         else:
-            lines.append(f"Успешных проверок VPN: {ok} из {len(profiles)}")
-    lines.extend(["", "Сюда придут сообщения о сбоях и восстановлении.", "", timestamp(at)])
-    return "\n".join(lines)
+            detail = summary(profiles)
+    return card("[[icon:bell|🔔]]", "Мониторинг подключён", target, detail, at)
+
+
+def single_failure(detail: str) -> tuple[str, str]:
+    if detail.startswith("Недоступен профиль —"):
+        return "Сбой подключения к VPN", "Дважды подряд не удалось подключиться."
+    if detail.startswith("Выход не подтверждён —"):
+        return "Выход через VPN не подтверждён", "Проверьте IP-адрес выхода и настройки профиля."
+    return "Статус VPN пока неизвестен", "После сбоя нет свежего результата проверки."
 
 
 def text(node: str, kind: str, detail: str, at: int, streams: State) -> str:
     """Render a Telegram card without exposing routing roles or changing incident identity."""
     heading = KINDS[kind] if kind in KINDS else label(kind)
-    title = f"🟠 {heading}" if detail else f"🟢 {heading} — восстановлено"
+    icon = "[[icon:status_warn|⚠️]]" if detail else "[[icon:shield|🛡️]]"
+    title = heading if detail else f"{heading} — восстановлено"
     profiles = [key for key in streams if profile(key)]
     if kind == "vpn":
-        title = "🔴 Сбой подключения к VPN"
+        title = "Сбой подключения к VPN"
         if len(profiles) == 1:
             protocol = profiles[0].partition(".")[0]
             names = {"XRAY": "Xray", "OUTLINE": "Outline", "TRUST_TUNNEL": "TrustTunnel"}
             node += f" ({names[protocol]})"
         if not detail:
-            title = "🟢 Подключение к VPN восстановлено"
+            title = "Подключение к VPN восстановлено"
             detail = "Две проверки подряд прошли успешно."
+            if len(profiles) > 1 and all(streams[k].get("result") == "ok" for k in profiles):
+                title = summary([streams[k] for k in profiles])
+                detail = "Подключение восстановлено. Две проверки подряд прошли успешно."
         elif detail.startswith("Ожидаем повторную проверку —") and "\n" not in detail:
-            title = "🟠 Проверяем восстановление VPN"
+            title = "Первая проверка прошла"
+            icon = "[[icon:search|🔍]]"
             if len(profiles) == 1:
-                detail = "Первая проверка прошла. Ждём вторую."
+                detail = "Связь появилась. Ждём вторую успешную проверку."
         elif len(profiles) == 1:
-            if detail.startswith("Недоступен профиль —"):
-                detail = "Дважды подряд не удалось подключиться."
-            elif detail.startswith("Выход не подтверждён —"):
-                title = "🟠 Выход через VPN не подтверждён"
-                detail = "Проверьте IP-адрес выхода и настройки профиля."
-            else:
-                title = "🟠 Статус VPN пока неизвестен"
-                detail = "После сбоя нет свежего результата проверки."
-    lines = [f"<b>{escape(title)}</b>", f"[[icon:net|🌐]] {escape(node)}"]
-    if detail:
-        lines.extend(["", escape(detail)])
-    lines.extend(["", timestamp(at)])
-    return "\n".join(lines)
+            title, detail = single_failure(detail)
+        elif any(streams[k].get("vpn") for k in profiles):
+            title = summary([streams[k] for k in profiles])
+    return card(icon, title, node, detail, at)
