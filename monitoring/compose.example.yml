@@ -14,7 +14,16 @@ services:
       core: 0
     cap_add: [NET_ADMIN]
     devices: [/dev/net/tun:/dev/net/tun]
-    tmpfs: [/run, /tmp, /var/lib/dobbyvpn, /root]
+    read_only: true
+    mem_limit: 256m
+    memswap_limit: 256m
+    shm_size: 8m
+    tmpfs:
+      - /run:size=12m
+      - /tmp:size=8m,mode=1777
+      - /var/lib/dobbyvpn:size=8m
+      - /root:size=8m,mode=0700
+      - /var/log:size=16m
     environment:
       UPLINK_DNS: ${UPLINK_DNS:?}
       CONTROL_URL: ${CONTROL_URL:?}
@@ -25,6 +34,7 @@ services:
       CONFIG_SHA256: "${CONFIG_SHA256:-}"
       CHECK_SECONDS: ${CHECK_SECONDS:-120}
     volumes:
+      - ./resolv.conf:/etc/resolv.conf:ro
       - ${SERVICE_PROFILE:?}:/run/secrets/service.toml:ro
       - ${REPORT_DIR:?}:/out
     logging: {driver: none}

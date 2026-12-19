@@ -1,9 +1,11 @@
 """Isolated single-profile or sequential VPN checks. No Telegram credentials."""
 
+import fcntl
 import http.client
 import json
 import os
 import re
+import stat
 import subprocess
 import time
 from ipaddress import ip_address
@@ -219,13 +221,45 @@ def checked_result(protocol, expected, read, call, selector):
         return "checker"
 
 
+LOG_DIR = Path("/var/log/monitor")
+
+
+def trim_logs(directory):
+    """Bound disposable logs between profiles. CLI has exited, backend uses flock."""
+    freed = 0
+    for name in ("backend.jsonl", "cli.jsonl"):
+        path = directory / name
+        try:
+            if path.lstat().st_size < 1024 * 1024:
+                continue
+            flags = os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            lock_fd = os.open(directory / (name + ".lock"), flags | os.O_CREAT, 0o600)
+            with os.fdopen(lock_fd, "wb") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with os.fdopen(os.open(path, flags), "wb") as log:
+                    info = os.fstat(log.fileno())
+                    if stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+                        log.truncate(0)
+                        freed += info.st_size
+        except OSError:
+            # Busy writer or missing file. The tmpfs quota still applies.
+            continue
+    return freed
+
+
 def emit(folder, at, result):
     temp = folder / ".next"
     temp.write_text(json.dumps({"at": at, "result": result}))
     temp.replace(folder / f"{at}.json")
-    for item in folder.glob("*.json"):
-        if item.stem.isdecimal() and int(item.stem) < at - 86400:
+    reports = sorted(
+        (int(item.stem), item) for item in folder.glob("*.json") if item.stem.isdecimal()
+    )
+    for index, (timestamp, item) in enumerate(reports):
+        if timestamp < at - 3600 or (timestamp < at and index < len(reports) - 128):
             item.unlink(missing_ok=True)
+    if os.environ.get("DOBBY_LOG_ROOT") == str(LOG_DIR):
+        return trim_logs(LOG_DIR)
+    return 0
 
 
 def main():
