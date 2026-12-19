@@ -25,6 +25,7 @@ from src.infrastructure.taskiq.schedules import PERIODIC
 from src.npd.browser_worker import browser_step
 from src.npd.delivery import collect, flush
 from src.npd.ledger import connect, enabled, refund, verify
+from src.npd.recovery import follow_up
 
 
 async def process(
@@ -56,23 +57,32 @@ async def process(
     ):
         gateway = gateway or await gateways.system(PaymentGatewayType.YOOKASSA)
         await browser_step(db, transactions, gateway)
+    if db.execute(
+        "SELECT 1 FROM jobs WHERE state IN ('lookup','document') AND due<=?", (time.time(),)
+    ).fetchone():
+        gateway = gateway or await gateways.system(PaymentGatewayType.YOOKASSA)
+        await follow_up(db, transactions, gateway, os.getenv("NPD_BRIDGE", "off"))
     if payment:
-        for _ in range(10):
-            row = db.execute("SELECT state FROM jobs WHERE payment=?", (payment,)).fetchone()
-            # The issuer may finish before the success dialog opens.
-            if (
-                row
-                and row[0] == "ready"
-                and not db.execute("SELECT 1 FROM cards WHERE payment=?", (payment,)).fetchone()
-            ):
-                await asyncio.sleep(0.5)
-                continue
-            if not row or row[0] not in ("pending", "issuing"):
-                break
-            await asyncio.sleep(1)
+        await _wait_for_card(db, payment)
     await flush(db, transactions, users, bot, owner)
     if not payment:
         await _refunds(db, transactions, fetch)
+
+
+async def _wait_for_card(db: sqlite3.Connection, payment: str) -> None:
+    for _ in range(10):
+        row = db.execute("SELECT state FROM jobs WHERE payment=?", (payment,)).fetchone()
+        # The issuer may finish before the success dialog opens.
+        if (
+            row
+            and row[0] == "ready"
+            and not db.execute("SELECT 1 FROM cards WHERE payment=?", (payment,)).fetchone()
+        ):
+            await asyncio.sleep(0.5)
+            continue
+        if not row or row[0] not in ("pending", "issuing"):
+            break
+        await asyncio.sleep(1)
 
 
 async def _collect_orders(

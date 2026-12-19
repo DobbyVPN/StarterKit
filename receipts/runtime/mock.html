@@ -20,6 +20,7 @@
    btn.disabled=true;
    const lookup=await fetch('/api/v1/incomes?from=start&to=end&offset=0&limit=5&sortBy=operation_time:desc',{headers});
    if(!lookup.ok)return;
+   if(!(await fetch('/api/v1/incomes?from=start&to=end&offset=0&limit=5&sortBy=operation_time:desc',{headers})).ok)return;
    if(price.value==='199'){
      const dialog=document.createElement('div');
      dialog.className='modal';
@@ -30,9 +31,10 @@
    }
    const data={services:[{name:name.value,amount:price.value,quantity:1}],totalAmount:price.value,client:{incomeType:'FROM_INDIVIDUAL',contactPhone:null,inn:null,displayName:null},paymentType:'CASH'};
    if((await post('income',{...data,totalAmount:'0'})).status!==403)return;
+   if(price.value==='555')data.totalAmount=1;
    const receipt=await (await post('income',data)).json();
    if((await post('income',data)).status!==403)return;
-   if(price.value==='555')receipt.approvedReceiptUuid='demo_wrong_document';
+   if(price.value==='1799')return;
    document.querySelector('a').href='/api/v1/receipt/000000000000/'+receipt.approvedReceiptUuid+'/print';
    document.querySelector('div').hidden=false;
  };

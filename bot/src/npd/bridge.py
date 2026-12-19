@@ -3,14 +3,13 @@
 import asyncio
 import json
 import os
-import re
 import sqlite3
 import time
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from . import ledger
+from . import ledger, recovery
 from .issuer import SERVICE_NAME
 
 
@@ -24,7 +23,7 @@ class Bridge:
         self.shop = shop
         self.revision = ledger.control(self.db)[1]
 
-    async def issue(self, job: sqlite3.Row) -> str:
+    async def issue(self, job: sqlite3.Row) -> None:
         ref = str(UUID(job["payment"]))
         amount = ledger.money(job["amount"])
         paid = datetime.fromisoformat(job["paid"])
@@ -76,20 +75,10 @@ class Bridge:
                     self.db.execute(
                         "INSERT INTO browser_attempts VALUES(?,?,?)", (ref, time.time(), cents)
                     )
+                    recovery.arm(self.db, ref)
                 writer.write(json.dumps({"allow": ref}).encode() + b"\n")
                 await writer.drain()
                 reply = json.loads(await reader.readline())
-                url = reply["href"]
-                if reply != {"payment": ref, "amount": payload["amount"], "href": url}:
-                    raise ValueError
-                if not isinstance(url, str):
-                    raise ValueError
-                match = re.fullmatch(
-                    r"https://lknpd\.nalog\.ru/api/v1/receipt/([0-9]{12})/([a-zA-Z0-9_-]{6,64})/print",
-                    url,
-                )
-                if not match or (self.mode == "simulation") != (match[1] == "000000000000"):
-                    raise ValueError
-                return url
+                recovery.remember(self.db, ref, recovery.validate(job, reply, self.mode))
             finally:
                 writer.close()

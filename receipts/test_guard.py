@@ -129,8 +129,44 @@ class OwnerCheck(unittest.TestCase):
         self.assertTrue(url.startswith("/api/v1/incomes?"))
         self.assertNotIn("start",url)
         self.assertNotIn("end",url)
+        self.conn.request.reset_mock()
+        with self.assertRaises(ValueError):
+            self.guard.preflight(self.lookup,"Bearer another")
+        self.assertEqual(self.guard.preflight(self.lookup,"Bearer synthetic"),result)
+        self.conn.request.assert_not_called()
         with self.assertRaises(ValueError):
             self.guard.preflight(self.lookup,"Bearer synthetic")
+
+    def test_repeat_expires(self):
+        self.prepare_lookup()
+        self.response.read.return_value=b'{"content":[],"hasMore":false}'
+        self.guard.preflight(self.lookup,"Bearer synthetic")
+        self.guard.current["cached"]-=21
+        with self.assertRaises(ValueError):
+            self.guard.preflight(self.lookup,"Bearer synthetic")
+
+    def test_recovery_requires_exact_receipt_and_cannot_submit(self):
+        sale=self.prepare_lookup()
+        job=self.guard.current["job"]
+        job["lookup"]=True
+        self.guard.current["checked"]=True
+        with self.assertRaises(ValueError):
+            self.guard.submit(sale,"Bearer synthetic")
+        self.guard.post.assert_called_once()  # refresh only
+        row=dict(operationTime=job["paid"],totalAmount=199,cancellationInfo=None,
+                 incomeType="FROM_INDIVIDUAL",services=sale["services"],approvedReceiptUuid="example123")
+        def match(rows,more=False):
+            return self.guard.existing(job,dict(content=rows,hasMore=more))
+        self.assertTrue(match([row]).endswith("/example123/print"))
+        self.assertIsNone(match([]))
+        for rows in ([row,row],[dict(row,operationTime="2024-01-01T01:02:03+00:00")],
+                     [dict(row,cancellationInfo={})],[dict(row,services=[])],
+                     [dict(row,approvedReceiptUuid="../escape")],[dict(row,incomeType="OTHER")],
+                     [dict(row,services=[dict(sale["services"][0],name="wrong")])]):
+            with self.assertRaises(ValueError):
+                match(rows)
+        with self.assertRaises(ValueError):
+            match([row],True)
 
     def test_no_submission_without_preflight(self):
         sale = self.prepare_lookup()

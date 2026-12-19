@@ -32,6 +32,8 @@ LABELS = {
     "held": "На ручной сверке",
     "pending": "В очереди",
     "issuing": "Формируется",
+    "lookup": "Сверяем с ФНС",
+    "document": "Ждём готовности чека",
     "ready": "К отправке",
     "sending": "Отправляется",
     "sent": "Доставлен",
@@ -131,7 +133,9 @@ def overview(
     sent = sum(r["state"] == "sent" for r in rows)
     problems = sum(map(problem, rows))
     pending = sum(
-        r["state"] in ("pending", "issuing", "ready", "sending") and not problem(r) for r in rows
+        r["state"] in ("pending", "issuing", "lookup", "document", "ready", "sending")
+        and not problem(r)
+        for r in rows
     )
     text = (
         f"<b>{MONTHS[selected % 12]} {selected // 12}</b>\n\n"
@@ -464,7 +468,9 @@ class Waiting(Keyboard):
                     "WHERE c.chat=? AND j.payment=?",
                     (callback.from_user.id, str(UUID(data))),
                 ).fetchone()
-            if row and row[0] in WARNINGS and row[0] != "pending":
+            if row and row[0] in ("lookup", "document"):
+                notice = "Ждём чек от ФНС. Бот пришлёт его автоматически."
+            elif row and row[0] in WARNINGS and row[0] != "pending":
                 notice = "Чек задерживается. Обратитесь в поддержку. Повторно платить не нужно."
             elif row and row[0] == "sent":
                 notice = "Чек доступен в разделе «Мои чеки»."

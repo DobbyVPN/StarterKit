@@ -123,7 +123,8 @@ async def issue_one(db: sqlite3.Connection, cabinet: Any, *, recheck: Any = None
         return True
     try:
         link = await cabinet.issue(job)
-        finish_issue(db, key, link)
+        if link is not None:
+            finish_issue(db, key, link)
     except Exception:
         change(db, key, "issuing", "unknown")
     return True
