@@ -21,12 +21,12 @@ class Shared(Backend):
         self.drift = drift
 
     def __call__(self, action, *args):
+        if action == "start":
+            self.index = int(args[1])
         data = super().__call__(action, *args)
         data["digest"] = DIGEST
         if action == "configure":
             data["profiles"] = self.profiles
-        if action == "start":
-            self.index = int(args[1])
         if self.live:
             item = self.profiles[self.index]
             if action == "snapshot" and self.drift:

@@ -1,9 +1,11 @@
-"""One disposable network namespace per service profile. No Telegram credentials."""
+"""Isolated single-profile or sequential VPN checks. No Telegram credentials."""
 
+import fcntl
 import http.client
 import json
 import os
 import re
+import stat
 import subprocess
 import time
 from ipaddress import ip_address
@@ -22,6 +24,10 @@ class SelectionError(Exception):
     pass
 
 
+class RuntimeFailed(Fault):
+    pass
+
+
 class TunnelFailed(Exception):
     pass
 
@@ -32,6 +38,8 @@ def cli(*args):
     if not reply.get("ok") or result.returncode:
         if args[0] == "start" and reply.get("error", {}).get("code") == "PROBE_FAILED":
             raise TunnelFailed
+        if args[0] == "start" and reply.get("error", {}).get("code") == "RUNTIME_FAILED":
+            raise RuntimeFailed
         raise Fault
     return reply["result"]
 
@@ -64,6 +72,48 @@ def idle(snapshot):
         and snapshot["cleanup_complete"] is True
         and (snapshot.get("last_failure") or {}).get("code") != "CLEANUP_FAILED"
     )
+
+
+class Backend:
+    """Own only the disposable probe process, never signal an external PID."""
+
+    def __init__(self, binary="/opt/dobbyvpn/bin/dobbyvpn-backend"):
+        self.binary = binary
+        self.start()
+
+    def start(self):
+        self.process = subprocess.Popen(
+            [self.binary], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        for _ in range(40):
+            if self.process.poll() is not None:
+                raise Fault
+            try:
+                state = cli("snapshot")
+            except (Fault, ValueError, OSError):
+                time.sleep(0.25)
+                continue
+            self.require_idle(state)
+            return
+        raise Fault
+
+    @staticmethod
+    def require_idle(state):
+        if not idle(state) or state.get("recovering") or state.get("pending_target") is not None:
+            raise Fault
+
+    def between_cycles(self):
+        if self.process.poll() is not None:
+            raise Fault
+        if len(os.listdir(f"/proc/{self.process.pid}/fd")) < 128:
+            return False
+        self.require_idle(cli("snapshot"))
+        self.process.terminate()
+        if self.process.wait(timeout=15) != 0:
+            raise Fault
+        self.start()
+        return True
 
 
 def choose(cfg, protocol, selector):
@@ -161,6 +211,9 @@ def connect(call, read, protocol, expected, selector):
         return "ok" if seen == expected else "exit" if seen else "down"
     except TunnelFailed:
         return "down"
+    except RuntimeFailed:
+        # Only reaches the caller after the finally block verifies cleanup.
+        return "runtime"
     finally:
         current = call("snapshot")
         if current["session_id"] != session:
@@ -170,11 +223,22 @@ def connect(call, read, protocol, expected, selector):
             if started and generation != started["generation"]:
                 raise Fault
             call("stop", "--session-id", session, "--generation", str(generation))
-        if not idle(call("snapshot")):
+        final = call("snapshot")
+        if (
+            not idle(final)
+            or final["session_id"] != session
+            or final.get("recovering")
+            or final.get("pending_target") is not None
+        ):
             raise Fault
 
 
 def check(protocol, expected, read, call=cli, selector=None):
+    result = checked_result(protocol, expected, read, call, selector)
+    return "checker" if result == "runtime" else result
+
+
+def checked_result(protocol, expected, read, call, selector):
     try:
         if protocol not in PROTOCOLS or not idle(call("snapshot")):
             return "checker"
@@ -199,13 +263,45 @@ def check(protocol, expected, read, call=cli, selector=None):
         return "checker"
 
 
+LOG_DIR = Path("/var/log/monitor")
+
+
+def trim_logs(directory):
+    """Bound disposable logs between profiles. CLI has exited, backend uses flock."""
+    freed = 0
+    for name in ("backend.jsonl", "cli.jsonl"):
+        path = directory / name
+        try:
+            if path.lstat().st_size < 1024 * 1024:
+                continue
+            flags = os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            lock_fd = os.open(directory / (name + ".lock"), flags | os.O_CREAT, 0o600)
+            with os.fdopen(lock_fd, "wb") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with os.fdopen(os.open(path, flags), "wb") as log:
+                    info = os.fstat(log.fileno())
+                    if stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+                        log.truncate(0)
+                        freed += info.st_size
+        except OSError:
+            # Busy writer or missing file. The tmpfs quota still applies.
+            continue
+    return freed
+
+
 def emit(folder, at, result):
     temp = folder / ".next"
     temp.write_text(json.dumps({"at": at, "result": result}))
     temp.replace(folder / f"{at}.json")
-    for item in folder.glob("*.json"):
-        if item.stem.isdecimal() and int(item.stem) < at - 86400:
+    reports = sorted(
+        (int(item.stem), item) for item in folder.glob("*.json") if item.stem.isdecimal()
+    )
+    for index, (timestamp, item) in enumerate(reports):
+        if timestamp < at - 3600 or (timestamp < at and index < len(reports) - 128):
             item.unlink(missing_ok=True)
+    if os.environ.get("DOBBY_LOG_ROOT") == str(LOG_DIR):
+        return trim_logs(LOG_DIR)
+    return 0
 
 
 def main():
@@ -220,6 +316,7 @@ def main():
         os.environ.get(key, "") for key in ("PROFILE_INDEX", "CONFIG_SHA256", "PROFILE_DESCRIPTION")
     )
     selector = pins if any(pins) else None
+    backend = Backend()
     while True:
         started = time.monotonic()
         result = check(
@@ -233,6 +330,7 @@ def main():
             # Never reuse a possibly dirty network namespace.
             time.sleep(interval)
             return
+        backend.between_cycles()
         time.sleep(max(1, interval - (time.monotonic() - started)))
 
 
