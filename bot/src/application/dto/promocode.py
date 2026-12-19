@@ -19,6 +19,10 @@ class PromocodeDto(BaseDto, TrackableMixin, TimestampMixin):
     max_activations: Optional[int] = None
     is_reusable: bool = False
 
+    @property
+    def version(self) -> str:
+        return f"{self.id}/{self.updated_at.isoformat() if self.updated_at else ''}"
+
 
 @dataclass(kw_only=True)
 class PromocodeActivationDto(BaseDto):

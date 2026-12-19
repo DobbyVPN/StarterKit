@@ -203,6 +203,7 @@ async def on_goto_promocode(
         data={
             "prefill_dto": {
                 "code": promo.code,
+                "version": promo.version,
                 "reward_type": promo.reward_type.value,
                 "reward": promo.reward,
             },

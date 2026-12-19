@@ -50,6 +50,10 @@ async def on_promocode_input(
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
     code = (message.text or "").strip().upper()
 
+    state = dialog_manager.dialog_data
+    state["prefill_used"] = True
+    for key in (PENDING_PROMO_KEY, PENDING_PROMO_DTO_KEY, PENDING_PROMO_REPLACE_KEY):
+        state.pop(key, None)
     if not code:
         return
 
@@ -78,6 +82,7 @@ async def on_promocode_input(
     dialog_manager.dialog_data[PENDING_PROMO_KEY] = promo.code
     dialog_manager.dialog_data[PENDING_PROMO_DTO_KEY] = {
         "code": promo.code,
+        "version": promo.version,
         "reward_type": promo.reward_type.value,
         "reward": promo.reward,
     }
@@ -104,7 +109,16 @@ async def on_promocode_confirm(
         return
 
     try:
-        promo = await activate_promocode(user, ActivatePromocodeDto(code=code, user=user))
+        preview = cast(dict[str, Any], dialog_manager.dialog_data.get(PENDING_PROMO_DTO_KEY, {}))
+        promo = await activate_promocode(
+            user,
+            ActivatePromocodeDto(
+                code=code,
+                user=user,
+                expected_version=preview.get("version", ""),
+                allow_replace=bool(dialog_manager.dialog_data.get(PENDING_PROMO_REPLACE_KEY)),
+            ),
+        )
     except PromocodeAlreadyActivatedError:
         await notifier.notify_user(user, i18n_key="ntf-promocode.already-activated")
         return
@@ -131,13 +145,16 @@ async def on_promocode_confirm(
         )
         return
 
+    for key in (PENDING_PROMO_KEY, PENDING_PROMO_DTO_KEY, PENDING_PROMO_REPLACE_KEY):
+        dialog_manager.dialog_data.pop(key, None)
     logger.info(f"{user.log} Activated promocode '{promo.code}'")
     await notifier.notify_user(user, i18n_key="ntf-promocode.activated")
     await dialog_manager.start(MainMenu.MAIN, mode=StartMode.RESET_STACK)
 
 
 async def getter_promocode(dialog_manager: DialogManager, **kwargs: Any) -> dict[str, Any]:
-    if dialog_manager.start_data and not dialog_manager.dialog_data.get(PENDING_PROMO_KEY):
+    if dialog_manager.start_data and not dialog_manager.dialog_data.get("prefill_used"):
+        dialog_manager.dialog_data["prefill_used"] = True
         start_data = cast(dict[str, Any], dialog_manager.start_data)
         prefill_dto = start_data.get("prefill_dto")
         if prefill_dto:

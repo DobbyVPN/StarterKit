@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, UniqueConstraint, text
+from sqlalchemy import DateTime, ForeignKey, Integer, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -37,7 +37,6 @@ class Promocode(BaseSql, TimestampMixin):
 
 class PromocodeActivation(BaseSql):
     __tablename__ = "promocode_activations"
-    __table_args__ = (UniqueConstraint("promocode_id", "user_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     promocode_id: Mapped[int] = mapped_column(
