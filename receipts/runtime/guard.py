@@ -13,6 +13,7 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from uuid import UUID
+from urllib.parse import parse_qs, urlencode
 
 MODE = os.environ["MODE"]
 DEMO = MODE == "simulation"
@@ -108,22 +109,77 @@ def money(value):
     return Decimal(str(value))
 
 
+def check_identity(ctx, auth):
+    if not ctx.get("owner_checked"):
+        verify_owner(ctx, auth)
+    require(ctx.get("identity")==hashlib.sha256(auth.encode()).digest())
+
+
+def recent_sales(paid, auth):
+    # Never forward dates, offsets, filters or a URL supplied by the browser.
+    if DEMO:
+        return {"content": [], "hasMore": False}
+    require(MODE=="browser")
+    def stamp(t):
+        return t.astimezone(MSK).isoformat(timespec="milliseconds")
+    query=urlencode({"from":stamp(paid-timedelta(minutes=1)),
+                     "to":stamp(datetime.now(timezone.utc)),
+                     "limit":5,"offset":0,"sortBy":"operation_time:desc"})
+    conn=http.client.HTTPSConnection(HOST,timeout=8)
+    try:
+        conn.request("GET","/api/v1/incomes?"+query,
+                     headers={"Accept":"application/json","Authorization":auth})
+        response=conn.getresponse()
+        require(response.status==200)
+        return decode(response.read(32769))
+    finally:
+        conn.close()
+
+
+def preflight(path,auth):
+    ctx=current
+    require(ctx and ctx.get("used") is False and time.monotonic()<ctx["until"])
+    require(not ctx.get("lookup_started"))
+    route,_,query=path.partition("?")
+    require(route=="/api/v1/incomes" and len(query)<=512)
+    params=parse_qs(query,strict_parsing=True,keep_blank_values=True,max_num_fields=5)
+    require(set(params)=={"from","to","limit","offset","sortBy"})
+    require(params["limit"]==["5"] and params["offset"]==["0"]
+            and params["sortBy"]==["operation_time:desc"])
+    ctx["lookup_started"]=True
+    check_identity(ctx,auth)
+    job=ctx["job"]
+    paid=datetime.fromisoformat(job["paid"])
+    require(0 <= (datetime.now(timezone.utc)-paid).total_seconds() <= 300)
+    result=recent_sales(paid,auth)
+    rows=result["content"]
+    require(type(rows) is list and len(rows)<=5 and result["hasMore"] is False)
+    for row in rows:
+        require(money(row["totalAmount"])!=money(job["amount"]))
+    require(time.monotonic()<ctx["until"])
+    ctx["checked"]=True
+    # The UI only needs to know whether to display the first-sale notice.
+    return dict(content=[{}] if rows else [],currentOffset=0,currentLimit=5,hasMore=False)
+
+
 def submit(data,auth):
     ctx=current
     require(ctx and ctx.get("used") is False and time.monotonic()<ctx["until"])
     job=ctx["job"]
     require(set(data)<={"services","totalAmount","client","paymentType","requestTime",
                         "operationTime","ignoreMaxTotalIncomeRestriction"})
-    require(data["client"]=={"incomeType":"FROM_INDIVIDUAL"} and data["paymentType"]=="CASH")
+    client=data["client"]
+    require(type(client) is dict and client.get("incomeType")=="FROM_INDIVIDUAL")
+    require(set(client)<={"incomeType","contactPhone","inn","displayName"})
+    require(all(v is None for k,v in client.items() if k!="incomeType"))
+    require(data["paymentType"]=="CASH")
     require(data.get("ignoreMaxTotalIncomeRestriction",False) is False)
     item,=data["services"]
     require(set(item)=={"quantity","name","amount"} and type(item["quantity"]) is int
             and item["quantity"]==1 and item["name"]==SERVICE)
     require(money(item["amount"])==money(data["totalAmount"])==money(job["amount"]))
-    if not ctx.get("renewed"):
-        # A restored browser may already be signed in. Verify once for this job.
-        verify_owner(ctx,auth)
-    require(ctx.get("identity")==hashlib.sha256(auth.encode()).digest())
+    check_identity(ctx,auth)
+    require(ctx.get("checked") is True)
     ctx["used"]=True
     paid=datetime.fromisoformat(job["paid"])
     require(0 <= (datetime.now(timezone.utc)-paid).total_seconds() <= 300)
@@ -155,6 +211,19 @@ class HTTP(Quiet,socketserver.UnixStreamServer): pass
 class API(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def do_GET(self):
+        if self.path.startswith("/api/v1/incomes?"):
+            try:
+                auth,=self.headers.get_all("Authorization")
+                with lock:
+                    raw=json.dumps(preflight(self.path,auth)).encode()
+            except Exception:
+                return self.send_error(403)
+            self.send_response(200)
+            self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
         if not DEMO or self.path!="/sales/create":
             return self.send_error(403)
         self.send_response(200)

@@ -1,5 +1,6 @@
 """Offline regression for the gateway's actual script entry point."""
 
+from datetime import datetime, timezone
 import importlib.util
 import os
 import time
@@ -109,6 +110,65 @@ class OwnerCheck(unittest.TestCase):
             paymentType="CASH",
             client={"incomeType": "FROM_INDIVIDUAL"},
         )
+
+    lookup = "/api/v1/incomes?from=start&to=end&limit=5&offset=0&sortBy=operation_time%3Adesc"
+
+    def prepare_lookup(self):
+        sale = self.prepare_sale()
+        self.guard.refresh(self.body)
+        self.guard.current["job"]["paid"] = datetime.now(timezone.utc).isoformat()
+        return sale
+
+    def test_lookup_redacts_details_and_uses_server_dates(self):
+        self.prepare_lookup()
+        self.response.read.return_value = b'{"hasMore":false,"content":[{"totalAmount":"555","note":"private"}]}'
+        result = self.guard.preflight(self.lookup, "Bearer synthetic")
+        self.assertEqual(result, dict(content=[{}],currentLimit=5,currentOffset=0,hasMore=False))
+        method,url = self.conn.request.call_args.args
+        self.assertEqual(method,"GET")
+        self.assertTrue(url.startswith("/api/v1/incomes?"))
+        self.assertNotIn("start",url)
+        self.assertNotIn("end",url)
+        with self.assertRaises(ValueError):
+            self.guard.preflight(self.lookup,"Bearer synthetic")
+
+    def test_no_submission_without_preflight(self):
+        sale = self.prepare_lookup()
+        with self.assertRaises(ValueError):
+            self.guard.submit(sale,"Bearer synthetic")
+        self.assertFalse(self.guard.current["used"])
+
+    def test_duplicate_and_incomplete_lookup_stop_before_submission(self):
+        for raw in [b'{"hasMore":false,"content":[{"totalAmount":"199.00"}]}',
+                    b'{"hasMore":true,"content":[]}', b'{"content":[]}',
+                    b'{"hasMore":false,"content":[{}]}']:
+            with self.subTest(raw=raw):
+                self.guard.current={"until":time.monotonic()+45, "renewed":True}
+                self.response.read.return_value=b'{"inn":"000000000000"}'
+                self.prepare_lookup()
+                self.response.read.return_value=raw
+                with self.assertRaises((ValueError,KeyError)):
+                    self.guard.preflight(self.lookup,"Bearer synthetic")
+                self.assertFalse(self.guard.current.get("checked"))
+
+    def test_lookup_rejects_modified_query_and_wrong_owner(self):
+        self.prepare_lookup()
+        for path in [self.lookup+"&offset=1",self.lookup.replace("limit=5","limit=100"),
+                     self.lookup.replace("offset=0","offset=5")]:
+            with self.assertRaises(ValueError):
+                self.guard.preflight(path,"Bearer synthetic")
+        with self.assertRaises(ValueError):
+            self.guard.preflight(self.lookup,"Bearer changed")
+        self.conn.request.assert_called_once()
+
+    def test_nonempty_buyer_fields_rejected(self):
+        sale = self.prepare_lookup()
+        self.guard.current["checked"]=True
+        for key in ["inn","contactPhone","displayName","extra"]:
+            sale["client"]={"incomeType":"FROM_INDIVIDUAL",key:"unwanted"}
+            with self.assertRaises(ValueError):
+                self.guard.submit(sale,"Bearer synthetic")
+            self.assertFalse(self.guard.current["used"])
 
     def test_changed_authorization_after_owner_check_is_rejected(self):
         sale = self.prepare_sale()

@@ -33,6 +33,18 @@ https://lknpd.nalog.ru {
 		}
 	}
 
+	# Only the job guard can perform a bounded, owner-verified duplicate check.
+	@preflight {
+		method GET
+		path /api/v1/incomes
+		query limit=5 offset=0
+	}
+	handle @preflight {
+		reverse_proxy unix//guard/api.sock {
+			header_up -Cookie
+		}
+	}
+
 	@write {
 		method POST
 		header Origin https://lknpd.nalog.ru

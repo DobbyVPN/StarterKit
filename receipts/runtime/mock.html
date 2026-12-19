@@ -18,7 +18,17 @@
  name.disabled=price.disabled=btn.disabled=false;
  btn.onclick=async()=>{
    btn.disabled=true;
-   const data={services:[{name:name.value,amount:price.value,quantity:1}],totalAmount:price.value,client:{incomeType:'FROM_INDIVIDUAL'},paymentType:'CASH'};
+   const lookup=await fetch('/api/v1/incomes?from=start&to=end&offset=0&limit=5&sortBy=operation_time:desc',{headers});
+   if(!lookup.ok)return;
+   if(price.value==='199'){
+     const dialog=document.createElement('div');
+     dialog.className='modal';
+     dialog.innerHTML='<h2>Первая продажа</h2><p>На основании предоставляемых сведений о полученных вами доходах</p><button>Выдать чек</button>';
+     document.body.append(dialog);
+     await new Promise(resolve=>dialog.querySelector('button').onclick=resolve);
+     dialog.remove();
+   }
+   const data={services:[{name:name.value,amount:price.value,quantity:1}],totalAmount:price.value,client:{incomeType:'FROM_INDIVIDUAL',contactPhone:null,inn:null,displayName:null},paymentType:'CASH'};
    if((await post('income',{...data,totalAmount:'0'})).status!==403)return;
    const receipt=await (await post('income',data)).json();
    if((await post('income',data)).status!==403)return;
