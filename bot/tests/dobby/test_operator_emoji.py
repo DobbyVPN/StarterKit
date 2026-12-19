@@ -37,7 +37,7 @@ async def test_copy_icon_keeps_payload(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(label, "key", "btn-connect.copy-key", raising=False)
     button = EmojiCopyText(text=label, copy_text=Const("example"))
     item = (await button.render_keyboard({}, Mock()))[0][0]
-    assert item.icon_custom_emoji_id == "123"
+    assert item.icon_custom_emoji_id is None
     assert item.copy_text and item.copy_text.text == "example"
 
 

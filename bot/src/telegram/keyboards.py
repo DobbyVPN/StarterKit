@@ -87,25 +87,21 @@ custom_buttons = (
 )
 
 
-# After a purchase or trial: "Connect DobbyVPN" once the key is issued, otherwise
-# "Download DobbyVPN" (the key arrives later; the app can be installed meanwhile).
 connect_buttons = (
     Row(
-        Start(
-            text=I18nFormat("btn-menu.connect"),
-            id="connect_dobby",
-            state=MainMenu.CONNECT,
-            mode=StartMode.RESET_STACK,
+        CopyText(
+            text=I18nFormat("btn-connect.copy-key"),
+            copy_text=Format("{subscription_url}"),
             style=Style(ButtonStyle.SUCCESS),
-            when=F["key_issued"],
         ),
+        when=F["key_issued"] & (F["subscription_url"].len() <= 256),
+    ),
+    Row(
         Start(
             text=I18nFormat("btn-menu.download"),
             id="download_dobby",
             state=MainMenu.DOWNLOAD,
             mode=StartMode.RESET_STACK,
-            style=Style(ButtonStyle.SUCCESS),
-            when=~F["key_issued"],
         ),
     ),
 )

@@ -1,6 +1,9 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
 from uuid import UUID
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import CommandStart
 from aiogram.types import CallbackQuery, Message
 from aiogram_dialog import DialogManager
@@ -19,9 +22,29 @@ from src.infrastructure.dobby.payment_check import (
     UserCheckResult,
 )
 from src.telegram.keyboards import get_buy_keyboard
+from src.telegram.receipts import icon
 from src.telegram.routers.menu.handlers import on_start_dialog
 
 router = Router(name=__name__)
+
+
+@asynccontextmanager
+async def checking(message: Message | None) -> AsyncIterator[None]:
+    """Only show progress during a real gateway check. Never block payment on a UI error."""
+    progress = None
+    if message and message.chat.type == "private":
+        with suppress(TelegramAPIError):
+            progress = await message.answer(
+                icon("spin", "⏳") + " <b>Проверяем оплату</b>",
+                parse_mode="HTML",
+                disable_notification=True,
+            )
+    try:
+        yield
+    finally:
+        if progress:
+            with suppress(TelegramAPIError):
+                await progress.delete()
 
 
 async def _report(user: TelegramUserDto, result: UserCheckResult, notifier: Notifier) -> bool:
@@ -58,7 +81,8 @@ async def on_payment_return(
 ) -> None:
     """The payment page sends the user back here: check their payments right away."""
     logger.info(f"{user.log} Returned from the payment page")
-    result = await checker.check_user(user.id)
+    async with checking(message):
+        result = await checker.check_user(user.id)
     if not await _report(user, result, notifier):
         await on_start_dialog(user, dialog_manager)
 
@@ -76,7 +100,10 @@ async def on_paid_button(
     logger.info(f"{user.log} Pressed 'I paid'")
     payment_id = dialog_manager.dialog_data.get("payment_id")
     try:
-        result = await checker.check_user(user.id, UUID(str(payment_id)) if payment_id else None)
+        async with checking(callback.message if isinstance(callback.message, Message) else None):
+            result = await checker.check_user(
+                user.id, UUID(str(payment_id)) if payment_id else None
+            )
     except NotYourPaymentError:
         logger.warning(f"{user.log} Tried to check a payment that is not theirs")
         result = UserCheckResult()

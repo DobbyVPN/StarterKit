@@ -17,7 +17,6 @@ from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import (
     Button,
     Column,
-    CopyText,
     Group,
     Row,
     Select,
@@ -277,34 +276,27 @@ confirm = Window(
     getter=confirm_getter,
 )
 
-receipt_ready = F["receipt_id"].is_not(None) & F["key_issued"]
+key_feedback = (
+    Const(
+        icon("spin", "⏳") + " <b>Готовим ключ</b>\n"
+        "Пришлём его в этот чат после проверки. Пока можно скачать приложение.",
+        when=~F["key_issued"],
+    ),
+    Const(
+        icon("key", "🔑") + " <b>Ключ готов</b>\nСкопируйте его и вставьте в приложение.",
+        when=F["key_issued"],
+    ),
+    Format(
+        "<code>{subscription_url}</code>",
+        when=F["key_issued"] & (F["subscription_url"].len() > 256),
+    ),
+)
 
 success_payment = Window(
     Banner(BannerName.SUBSCRIPTION, "success"),
-    I18nFormat("msg-subscription-success", when=~(receipt_ready)),
-    Format(
-        icon("status_check", "✅") + " <b>Подписка активна до {expire_date}</b>\n"
-        "Скопируйте ключ и вставьте его в приложение.",
-        when=receipt_ready,
-    ),
-    Row(
-        CopyText(
-            text=I18nFormat("btn-connect.copy-key"),
-            copy_text=Format("{subscription_url}"),
-            style=Style(ButtonStyle.SUCCESS),
-        ),
-        when=receipt_ready,
-    ),
-    Row(
-        Start(
-            text=Const(icon("info", "ℹ️") + " Как подключиться"),
-            id="receipt_guide",
-            state=MainMenu.CONNECT,
-            mode=StartMode.RESET_STACK,
-        ),
-        when=receipt_ready,
-    ),
-    Group(*connect_buttons, when=(F["purchase_type"] == PurchaseType.NEW) & ~(receipt_ready)),
+    I18nFormat("msg-subscription-success"),
+    *key_feedback,
+    *connect_buttons,
     Waiting("npdwait"),
     *back_main_menu_button,
     IgnoreUpdate(),
@@ -314,7 +306,8 @@ success_payment = Window(
 
 success_trial = Window(
     Banner(BannerName.SUBSCRIPTION, "success", screen="trial"),
-    I18nFormat("msg-subscription-trial"),
+    Const(icon("status_check", "✅") + " <b>Пробная подписка активна</b>"),
+    *key_feedback,
     *connect_buttons,
     *back_main_menu_button,
     IgnoreUpdate(),

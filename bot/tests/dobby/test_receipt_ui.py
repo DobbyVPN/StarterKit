@@ -15,9 +15,11 @@ from cryptography.fernet import Fernet
 
 from src.core.constants import CONFIG_KEY, CONTAINER_KEY, USER_KEY
 from src.core.enums import Currency, PaymentGatewayType, PurchaseType, Role, TransactionStatus
+from src.infrastructure.dobby.key_delivery import key_ready_keyboard
 from src.npd import cards, ledger
 from src.npd.delivery import flush, notify_owner
 from src.telegram import receipts as ui
+from src.telegram.routers.extra.payment_check import checking
 from src.telegram.routers.subscription.dialog import success_payment
 from src.telegram.states import Receipts
 
@@ -81,7 +83,7 @@ async def bind(c):
     markup = InlineKeyboardMarkup(inline_keyboard=keyboard)
     assert cards.marker(markup)[0] == c.key
     assert keyboard[0][0].copy_text.text == data["subscription_url"]
-    assert keyboard[-2][0].text == "Чек формируется"
+    assert keyboard[-2][0].text == "Статус чека"
     msg = Obj(chat=c.chat, reply_markup=markup)
     await cards.show(AsyncMock(return_value=Obj(chat=c.chat, message_id=77)), c.bot, msg, None)
     return msg
@@ -98,7 +100,7 @@ async def test_edit_once_and_history_is_private(case):
     kw = c.bot.edit_message_reply_markup.call_args.kwargs
     assert (kw["chat_id"], kw["message_id"]) == (1001, 77)
     keyboard = kw["reply_markup"].inline_keyboard
-    assert keyboard[-2][0].url == c.link and "555 ₽" in keyboard[-2][0].text
+    assert keyboard[-2][0].url == c.link and keyboard[-2][0].text == "Чек"
     assert keyboard[0][0].copy_text.text == "https://example.invalid/secret"
     assert ui.buyer_view(c.db, 1001, 0)[1][0][0].url == c.link
     assert not ui.buyer_view(c.db, 999, 0)[1]
@@ -295,3 +297,54 @@ async def test_stop_hides_pending_marker_and_preserves_delivery(case):
     await flush(c.db, c.transactions, c.users, c.bot, 999)
     assert c.db.execute("SELECT state FROM jobs WHERE payment=?", (c.key,)).fetchone()[0] == "sent"
     assert c.db.execute("SELECT state FROM jobs WHERE payment=?", (new,)).fetchone()[0] == "held"
+
+
+async def test_pending_key_keeps_download_and_receipt_status(case):
+    data = {
+        "receipt_id": case.key,
+        "purchase_type": PurchaseType.NEW,
+        "key_issued": False,
+        "subscription_url": "https://example.invalid/secret",
+    }
+    keyboard = await success_payment.keyboard.render_keyboard(data, case.manager)
+    flat = [b for row in keyboard for b in row]
+    assert not any(b.copy_text for b in flat)
+    assert any("download_dobby" in (b.callback_data or "") for b in flat)
+    assert any(b.text == "Статус чека" for b in flat)
+
+
+async def test_unknown_receipt_does_not_promise_issuance(case):
+    await bind(case)
+    ledger.change(case.db, case.key, "ready", "unknown")
+    cb = Obj(from_user=Obj(id=case.chat.id), answer=AsyncMock())
+    await ui.Waiting("npdwait")._process_item_callback(cb, case.key, None, case.manager)
+    assert "Повторно платить не нужно" in cb.answer.await_args.args[0]
+
+
+async def test_progress_removed_even_when_gateway_fails():
+    progress = Obj(delete=AsyncMock())
+    message = Obj(chat=Obj(type="private"), answer=AsyncMock(return_value=progress))
+    with pytest.raises(RuntimeError):
+        async with checking(message):
+            assert "Проверяем оплату" in message.answer.await_args.args[0]
+            progress.delete.assert_not_awaited()
+            raise RuntimeError
+    progress.delete.assert_awaited_once()
+
+
+async def test_progress_failure_does_not_cancel_check():
+    message = Obj(
+        chat=Obj(type="private"),
+        answer=AsyncMock(side_effect=TelegramBadRequest(method=Mock(), message="failed")),
+    )
+    async with checking(message):
+        message.answer.assert_awaited_once()
+
+
+def test_key_ready_actions():
+    key = "https://example.invalid/secret"
+    rows = key_ready_keyboard(key).inline_keyboard
+    assert rows[0][0].copy_text.text == key
+    assert rows[0][0].icon_custom_emoji_id is None
+    assert rows[1][0].text == "btn-menu.download"
+    assert not any(b.copy_text for row in key_ready_keyboard(key * 12).inline_keyboard for b in row)

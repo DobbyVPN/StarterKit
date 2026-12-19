@@ -514,7 +514,7 @@ class NotificationService(Notifier):
                     btn_dict = i_btn.model_dump()
                     translated = self._get_translated_text(locale, i_btn.text) or i_btn.text
                     clean_text, emoji_id = extract_tg_emoji(translated)
-                    if not emoji_id and not i_btn.icon_custom_emoji_id:
+                    if not i_btn.copy_text and not emoji_id and not i_btn.icon_custom_emoji_id:
                         clean_text, emoji_id = button_icon(i_btn.text, translated)
                     btn_dict["text"] = clean_text
                     if emoji_id and not btn_dict.get("icon_custom_emoji_id"):

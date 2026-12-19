@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
 from loguru import logger
 
 from src.application.common import Notifier
@@ -18,12 +18,19 @@ from .links import SubscriptionLinkProvider
 CONFIRM_UPLOAD_PREFIX = "dobby_keys_confirm:"
 
 
-def key_ready_keyboard() -> InlineKeyboardMarkup:
+def key_ready_keyboard(url: str) -> InlineKeyboardMarkup:
+    copy = (
+        InlineKeyboardButton(text="btn-connect.copy-key", copy_text=CopyTextButton(text=url))
+        if 0 < len(url) <= 256
+        else None
+    )
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            *([[copy]] if copy else []),
             [
                 InlineKeyboardButton(
-                    text="btn-menu.connect", callback_data=f"{GOTO_PREFIX}{MainMenu.CONNECT.state}"
+                    text="btn-menu.download",
+                    callback_data=f"{GOTO_PREFIX}{MainMenu.DOWNLOAD.state}",
                 )
             ],
             [
@@ -76,7 +83,7 @@ class KeyDeliveryNotices:
             payload=MessagePayloadDto(
                 i18n_key="ntf-subscription.key-ready",
                 i18n_kwargs={"sub_key": url},
-                reply_markup=key_ready_keyboard(),
+                reply_markup=key_ready_keyboard(url),
                 delete_after=None,
             ),
         )

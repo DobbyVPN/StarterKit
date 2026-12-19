@@ -70,7 +70,7 @@ async def deliver(
         if not user or user.id != tx.user_id or not user.telegram_id or user.telegram_id <= 0:
             raise ValueError
         link = row["receipt"]
-        button = receipt_button(row["amount"], link)
+        button = receipt_button(link)
         if enabled():
             archive(db, key, user.telegram_id, link)
         if not enabled() or not await deliver_card(db, bot, user.telegram_id, key, button):
