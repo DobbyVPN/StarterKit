@@ -79,6 +79,14 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
+      - name: Run offline monitoring tests
+        working-directory: .
+        run: PYTHONPATH=bot:monitoring python3 -B -m unittest discover -s monitoring
+
+      - name: Validate receipt service configuration
+        working-directory: .
+        run: sh receipts/validate.sh
+
       - name: Lint
         run: |
           uv run ruff check src tests
