@@ -5,8 +5,10 @@ import pytest
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.methods import EditMessageText
 
+from src.core import branding
 from src.core.enums import Locale
 from src.infrastructure.services import owner_notices as notices
+from src.infrastructure.services.notification import NotificationService
 from src.telegram.routers.extra.notification import on_inline_help
 from src.telegram.widgets.banner import screen_banner
 
@@ -82,5 +84,33 @@ def test_banners():
     assert screen_banner("home", {}) == "welcome"
     for state in ("success", "trial"):
         assert screen_banner(state, {"key_issued": True}) == "ready"
-        assert screen_banner(state, {"key_issued": False}) != "ready"
+        assert screen_banner(state, {"key_issued": False}) == "key-issuing"
     assert screen_banner("success", {"key_issued": True, "purchase_type": "RENEW"}) == "renew"
+
+
+@pytest.mark.parametrize("enabled,failed", [(True, False), (True, True), (False, False)])
+async def test_ready_banner_keeps_key_and_keyboard(tmp_path, monkeypatch, enabled, failed):
+    monkeypatch.setattr(branding, "ROOT", tmp_path)
+    monkeypatch.setenv("BOT_THEME", "cards")
+    path = tmp_path / "banners" / "ru" / "ready.png"
+    path.parent.mkdir(parents=True)
+    path.touch()
+    service = Mock(bot=AsyncMock())
+    service.config.bot.use_banners = enabled
+    if failed:
+        service.bot.send_photo.side_effect = TelegramBadRequest(
+            method=Mock(), message="invalid photo"
+        )
+    markup = Mock()
+    await NotificationService._send_text(
+        service, 42, Locale.RU, "ntf-subscription.key-ready", "test-key", {"reply_markup": markup}
+    )
+    assert service.bot.send_photo.await_count == int(enabled)
+    if enabled and not failed:
+        service.bot.send_message.assert_not_awaited()
+        args = service.bot.send_photo.await_args.kwargs
+        assert args["caption"] == "test-key"
+    else:
+        args = service.bot.send_message.await_args.kwargs
+        assert args["text"] == "test-key"
+    assert args["reply_markup"] is markup

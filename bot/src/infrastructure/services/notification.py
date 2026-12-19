@@ -59,7 +59,7 @@ from src.application.events.user import (
     TorrentBlockedEvent,
     UserNotConnectedEvent,
 )
-from src.core.branding import button_icon
+from src.core.branding import button_icon, checkout_banner
 from src.core.config import AppConfig
 from src.core.enums import Locale, Role
 from src.core.logger import log_buffer
@@ -363,6 +363,22 @@ class NotificationService(Notifier):
 
         return await self._send_standard(user, payload, user.telegram_id)
 
+    async def _send_text(
+        self, chat_id: int, locale: Locale, key: str, text: str, kwargs: dict[str, Any]
+    ) -> Message:
+        if key == "ntf-subscription.key-ready" and len(text) <= 1024:
+            banner = checkout_banner("ready", locale, self.config.bot.use_banners)
+            if banner:
+                try:
+                    return await self.bot.send_photo(
+                        chat_id=chat_id, photo=FSInputFile(banner), caption=text, **kwargs
+                    )
+                except (TelegramBadRequest, OSError):
+                    logger.warning("Ready banner unavailable, sending the key as text")
+        return await self.bot.send_message(
+            chat_id=chat_id, text=text, disable_web_page_preview=True, **kwargs
+        )
+
     async def _send_standard(
         self,
         user: Union[TempUserDto, UserDto],
@@ -397,11 +413,8 @@ class NotificationService(Notifier):
 
         try:
             if payload.is_text:
-                message = await self.bot.send_message(
-                    chat_id=chat_id,
-                    text=text,
-                    disable_web_page_preview=True,
-                    **kwargs,
+                message = await self._send_text(
+                    chat_id, user.language, payload.i18n_key, text, kwargs
                 )
             elif payload.media:
                 method = self._get_media_method(payload)

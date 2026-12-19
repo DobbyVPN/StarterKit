@@ -348,3 +348,30 @@ def test_key_ready_actions():
     assert rows[0][0].icon_custom_emoji_id is None
     assert rows[1][0].text == "btn-menu.download"
     assert not any(b.copy_text for row in key_ready_keyboard(key * 12).inline_keyboard for b in row)
+
+
+def test_pause_warning_only_when_paused(case):
+    text, keys = ui.admin_view(case.db, {})
+    assert "Аварийная пауза" not in text and "Автовыдача остановлена" not in text
+    assert keys[-1][0].text == "Остановить автовыдачу"
+    ledger.set_pause(case.db, True)
+    text, keys = ui.admin_view(case.db, {})
+    assert "Автовыдача остановлена" in text
+    assert keys[-1][0].text == "Возобновить автовыдачу"
+
+
+@pytest.mark.parametrize("failed", [True, False])
+async def test_payment_photo_and_text_fallback(tmp_path, failed):
+    banner = tmp_path / "payment-check.png"
+    progress = Obj(delete=AsyncMock())
+    message = Obj(
+        chat=Obj(type="private"),
+        answer=AsyncMock(return_value=progress),
+        answer_photo=AsyncMock(return_value=progress),
+    )
+    if failed:
+        message.answer_photo.side_effect = OSError()
+    async with checking(message, banner):
+        assert message.answer_photo.await_args.args[0].path == banner
+        assert message.answer.await_count == int(failed)
+    progress.delete.assert_awaited_once()

@@ -12,6 +12,13 @@ def cards_enabled() -> bool:
     return os.getenv("BOT_THEME", "cards").strip().lower() == "cards"
 
 
+def checkout_banner(name: str, language: str, enabled: bool) -> Path | None:
+    if not enabled or not cards_enabled():
+        return None
+    path = ROOT / "banners" / language / f"{name}.png"
+    return path if path.is_file() else None
+
+
 def palette() -> tuple[str, str]:
     return {
         "forest": ("#193e35", "#9cebc2"),

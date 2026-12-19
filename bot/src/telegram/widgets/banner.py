@@ -76,7 +76,7 @@ def screen_banner(screen: str, data: dict[str, Any]) -> str:
     if screen in ("success", "trial"):
         if data.get("purchase_type") == "RENEW":
             return "renew"
-        return "ready" if data.get("key_issued") else "subscription"
+        return "ready" if data.get("key_issued") else "key-issuing"
     if screen == "purchase":
         return "renew" if data.get("purchase_type") == "RENEW" else "subscription"
     return screen
@@ -105,6 +105,8 @@ class Banner(StaticMedia):
         if self.screen:
             selected = screen_banner(self.screen, data)
             path = ROOT / "banners" / user.language / f"{selected}.png"
+            if selected == "key-issuing" and not usable_image(path):
+                path = path.with_name("subscription.png")
             if usable_image(path):
                 return MediaAttachment(
                     type=ContentType.PHOTO, path=path, use_pipe=self.use_pipe, **self.media_params
