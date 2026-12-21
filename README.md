@@ -26,7 +26,7 @@ Keep `bot/.env`, private keys and subscription links private. You can [customize
 
 ## Monitoring
 
-Monitoring is off by default. A single Linux container with TUN access can [check all profiles in a subscription one at a time](monitoring/README.md#последовательная-проверка). Run it outside the VPN you are checking. Use the bot server if it has enough resources, or a separate server to keep checks independent of the bot's workload.
+Monitoring is off by default. The [guided setup](docs/seller.md#optional-monitoring) discovers profiles and checks each exit twice before approval. A single Linux container with TUN access can [check all profiles in a subscription one at a time](monitoring/README.md#последовательная-проверка). Run it outside the VPN you are checking. Use the bot server if it has enough resources, or a separate server to keep checks independent of the bot's workload.
 
 1. Prepare a dedicated subscription, the expected exit IP for each profile and an independent HTTPS endpoint that returns the caller's IP address.
 2. Add the bot to a private Telegram group. [Configure the container, alert destination and report processing](monitoring/README.md).

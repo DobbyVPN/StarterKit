@@ -1,3 +1,5 @@
 *
-!probe.py
 !start.sh
+!probe.py
+!sequence.py
+!discover.py
