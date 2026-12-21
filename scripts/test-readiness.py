@@ -2,13 +2,20 @@ import json
 import time
 import unittest
 from unittest.mock import patch
-from readiness import check
+from readiness import check, sales_check
 from src.monitoring.observer import Plan
 from src.monitoring.route import approval_key, new_approval, activation
 from src.monitoring.status import status_key
 
 
 class Readiness(unittest.TestCase):
+    def test_sales(self):
+        state = dict(preview=False, payments=True, offer=True, gateway=True)
+        self.assertTrue(sales_check(state))
+        for key in state:
+            self.assertFalse(sales_check({**state, key: not state[key]}))
+        self.assertFalse(sales_check(None))
+
     def test_partial_and_complete(self):
         cache = {}
         env = {}

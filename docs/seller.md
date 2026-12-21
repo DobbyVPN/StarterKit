@@ -2,11 +2,29 @@
 
 Use a clean Linux VPS with Git, OpenSSH client, OpenSSL and Docker Compose. Monitoring additionally needs Python 3.11+, TUN and an approved Linux Dobby runtime. Run from the repository root.
 
+## Prepare the host
+
+On a clean systemd VPS (Ubuntu 22.04/24.04 or Debian 12/13), copy the reviewed repository or install Git and clone it. Run from the checkout. The first command only inspects the host. Run the second as root after reviewing the plan.
+
+```sh
+sh scripts/bootstrap.sh --check
+sudo sh scripts/bootstrap.sh --install
+```
+
+This installs host tools and, if absent, Docker Engine and Compose from Docker’s signed apt repository. It starts the new daemon. It does not configure a firewall or grant Docker privileges. Continue as a trusted Docker operator. Existing runtime conflicts require manual review. Monitoring needs Python 3.11+ even if the host ships an older version.
+
 ## Install
 
-1. Run `sh scripts/preflight.sh` and resolve missing dependencies. On a clean deployment run `sh install.sh`. Empty optional answers keep existing values on rerun. Enter the token at the hidden prompt. For automation supply the documented INSTALL variables via a private launcher. Set `INSTALL_NO_START=1` to prepare files only. This still creates real local keys.
-2. With no SFTP host the bot can start without publishing users. Give the provider only `data/bot/sftp_key.pub`. The provider must manage existing users separately from this bot's complete replacement list. Ask for the host, port, user, verified public host key and HTTPS subscription URL template with {id}. Rerun the installer. Confirm list isolation before configuring SFTP.
-3. Check `/start` with the owner and a test customer. Run `sh scripts/doctor.sh` after two minutes. Exit 2 means incomplete readiness, including no recorded successful export. A fresh empty database may have nothing to export. The checks cover container state, HTTP, database, Redis, worker activity, export history and monitor summary freshness. Confirm Telegram delivery and connectivity separately.
+1. Run `sh scripts/preflight.sh fresh` on a new host. Stop if existing data or containers are found. Run `sh install.sh`. Enter the token at the hidden prompt. For automation, pass `INSTALL_BOT_TOKEN`, `INSTALL_OWNER_ID`, and `INSTALL_SUPPORT_USERNAME` via a private launcher. Optional integration variables are listed in install.sh. `INSTALL_NO_START=1` prepares files and keys only.
+2. On first setup, enter days (1–3650) and whole RUB (1–99999999), or omit both. Automation uses `INSTALL_PLAN_DAYS` and `INSTALL_PLAN_RUB`. This creates one public VPN plan without traffic or device limits on the first database startup. Confirm the provider supports those terms. Edit or create plans in the bot afterwards. Restarting never restores a deleted plan.
+3. You can skip SFTP and YooKassa. Give the provider only `data/bot/sftp_key.pub`. Ask for a dedicated replacement list isolated from existing accounts, host, port, user, verified public host key and HTTPS subscription URL template with {id}. Rerun the installer only after confirming list isolation. Manage existing payment credentials in the bot.
+
+## Launch checklist
+
+- Check `/start` with the owner and an authorized customer. Verify support, branding and prices. Under **Тарифы и промокоды** add a public active plan with a duration and price if skipped. Preview allows registration and browsing while blocking payments and trials.
+- After two minutes run `sh scripts/doctor.sh`. Exit 1 indicates an error. Exit 2 lists incomplete steps, including intentional preview or no recent export. A fresh database may have nothing to export. Never send an empty replacement list as a test.
+- Verify provider delivery and expiry with an authorized account. Confirm other users are preserved. Check the gateway mode and receipt requirements separately. Use isolated test credentials for checkout tests. Enable optional monitoring only after confirming inventory.
+- Get owner approval before any launch. In `/access`, disable preview first (configured trials can then become available), then separately enable payments. Run the doctor again. Exit 0 confirms local checks only. It cannot certify Telegram delivery, real billing, tax receipts or a working VPN connection.
 
 ## Optional monitoring
 

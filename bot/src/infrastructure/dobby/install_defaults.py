@@ -5,13 +5,20 @@ so on startup the YooKassa gateway is filled from .env if it has no shop yet. Af
 owner changes it in the bot, and .env no longer overrides it.
 """
 
+import os
+import re
+import secrets
+from decimal import Decimal
+from typing import Optional
+
 from loguru import logger
 from pydantic import SecretStr
 
 from src.application.common.dao import PaymentGatewayDao, SettingsDao
 from src.application.common.uow import UnitOfWork
 from src.application.dto.payment_gateway import YooKassaGatewaySettingsDto
-from src.core.enums import Currency, PaymentGatewayType
+from src.application.dto.plan import PlanDto, PlanDurationDto, PlanPriceDto
+from src.core.enums import Currency, PaymentGatewayType, PlanType
 
 from .config import DobbyConfig
 
@@ -53,3 +60,25 @@ async def apply_payment_gateway_from_env(
     mode = "test" if secret_key.startswith("test_") else "live"
     logger.info(f"YooKassa set up from the installer ({mode} shop), prices in rubles")
     return True
+
+
+def first_plan() -> Optional[PlanDto]:
+    """Optional one-time seed, committed with the first settings row."""
+    days = os.getenv("DOBBY_FIRST_PLAN_DAYS", "")
+    rub = os.getenv("DOBBY_FIRST_PLAN_RUB", "")
+    if not days and not rub:
+        return None
+    if not re.fullmatch(r"[1-9][0-9]{0,3}", days) or int(days) > 3650:
+        raise ValueError("DOBBY_FIRST_PLAN_DAYS must be 1..3650")
+    if not re.fullmatch(r"[1-9][0-9]{0,7}", rub):
+        raise ValueError("DOBBY_FIRST_PLAN_RUB must be a positive whole RUB amount")
+    price = PlanPriceDto(currency=Currency.RUB, price=Decimal(rub))
+    return PlanDto(
+        public_code=secrets.token_hex(4),
+        name="VPN",
+        type=PlanType.UNLIMITED,
+        traffic_limit=0,
+        device_limit=0,
+        is_active=True,
+        durations=[PlanDurationDto(days=int(days), prices=[price])],
+    )

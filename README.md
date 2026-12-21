@@ -12,15 +12,15 @@ See the [installation and diagnostics guide](docs/seller.md) or [agent instructi
 | Bot server | Use a separate Linux VPS outside Russia with Docker and Docker Compose. The bot, background workers and databases can share this server. |
 | Telegram bot | Create a bot with [@BotFather](https://t.me/BotFather). Have your bot token, Telegram user ID, service name and support contact ready. |
 
-Run this command on the bot server.
+On a fresh Ubuntu or Debian VPS, follow [host preparation](docs/seller.md#prepare-the-host) first. With Git, Docker and Compose ready, run from a private directory on the bot host.
 
 ```sh
 git clone https://github.com/DobbyVPN/StarterKit.git && cd StarterKit && sh install.sh
 ```
 
-1. Follow the installer prompts. You can configure SFTP and YooKassa later.
-2. Send the VPN team **only the public SSH key** printed by the installer. If you skipped SFTP, run `sh install.sh` again once you have access. The installer keeps your existing keys and passwords.
-3. Send `/start` to the bot. Before opening sales, check the support link and prices, make a test payment and connect using the issued key.
+1. Enter the bot credentials. Set the first plan in days and whole RUB, or skip both fields and create a plan in the admin menu.
+2. New databases start in **preview**. Customers can view offers. Payments and trials are blocked. Existing settings survive reinstall.
+3. Give the VPN team only `data/bot/sftp_key.pub`. Follow the [launch checklist](docs/seller.md#launch-checklist) to configure delivery and verify readiness. Only the owner should open sales.
 
 Keep `bot/.env`, private keys and subscription links private. You can [customize the bot](docs/branding.md) without Telegram Premium.
 

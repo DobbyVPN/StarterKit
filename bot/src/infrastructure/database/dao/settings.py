@@ -34,7 +34,10 @@ class SettingsDaoImpl(SettingsDao, BaseDaoImpl):
 
     @invalidate_cache(key_builder=SETTINGS_PREFIX)
     async def create_default(self) -> SettingsDto:
-        settings_data = self.retort.dump(SettingsDto())
+        defaults = SettingsDto()
+        defaults.access.storefront = True
+        defaults.access.payments_allowed = False
+        settings_data = self.retort.dump(defaults)
         settings_data.pop("id", None)
         db_settings = Settings(**settings_data)
         self.session.add(db_settings)

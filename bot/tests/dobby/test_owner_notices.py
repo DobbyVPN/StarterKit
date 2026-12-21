@@ -97,3 +97,5 @@ async def test_defaults_exist_before_anything_reads_settings(container: AsyncCon
     async with container(scope=Scope.REQUEST) as request:
         settings = await (await request.get(SettingsDao)).get()
     assert settings is not None
+    assert settings.access.storefront
+    assert not settings.access.payments_allowed
