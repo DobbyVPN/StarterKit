@@ -11,3 +11,6 @@ receipts.sqlite*
 npd-private/
 
 npd-session.key
+
+# Temporary installer files
+/bot/.env.setup.*

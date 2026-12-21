@@ -4,6 +4,8 @@ A Telegram bot for selling DobbyVPN subscriptions. Use a separate bot for each V
 
 ## Seller quick start
 
+See the [installation and diagnostics guide](docs/seller.md) or [agent instructions](AGENTS.md).
+
 | What you need | How to prepare |
 |---|---|
 | VPN server | Ask the VPN team for the SFTP connection details, SSH host key and subscription URL template. |
