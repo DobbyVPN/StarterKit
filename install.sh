@@ -180,19 +180,26 @@ fi
 
 say ""
 say "Building and starting the bot (a few minutes the first time)..."
-docker compose config -q
-docker compose up -d --build remnashop
+seller_compose() {
+    if [ -f data/monitor/enabled ]; then
+        docker compose -f docker-compose.yml -f monitoring/worker.example.yml "$@"
+    else
+        docker compose "$@"
+    fi
+}
+seller_compose config -q
+seller_compose up -d --build remnashop
 
 printf 'Waiting for the bot'
 i=0
-until docker compose exec -T remnashop python -c 'import os, urllib.request; urllib.request.urlopen("http://127.0.0.1:"+os.getenv("APP_PORT","5000")+"/health",timeout=2)' >/dev/null 2>&1; do
+until seller_compose exec -T remnashop python -c 'import os, urllib.request; urllib.request.urlopen("http://127.0.0.1:"+os.getenv("APP_PORT","5000")+"/health",timeout=2)' >/dev/null 2>&1; do
     i=$((i + 1))
     [ "$i" -le 90 ] || { say ""; fail "the bot did not start in 3 minutes. See: docker compose logs remnashop"; }
     printf '.'
     sleep 2
 done
 say " started."
-docker compose up -d --no-build remnashop-taskiq-worker remnashop-taskiq-scheduler
+seller_compose up -d --no-build remnashop-taskiq-worker remnashop-taskiq-scheduler
 say ""
 say "Done. Open your bot in Telegram and send /start."
 say ""

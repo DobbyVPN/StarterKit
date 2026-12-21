@@ -31,6 +31,7 @@ resolvectl dns eth0 "${UPLINK_DNS:?}"
 resolvectl default-route eth0 yes
 grep -Fxq 'nameserver 127.0.0.53' /etc/resolv.conf
 
+if [ "${DISCOVER_ONLY:-0}" = 1 ]; then exec python3 -B /discover.py; fi
 if [ -n "${SEQUENCE_FILE:-}" ]; then
     exec python3 -B /sequence.py
 fi
