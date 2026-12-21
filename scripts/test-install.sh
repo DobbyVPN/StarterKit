@@ -19,3 +19,6 @@ cmp old data/bot/sftp_key
 cmp expected bot/.env
 if INSTALL_SFTP_PORT=99999 run_setup 2>/dev/null; then exit 1; fi
 cmp expected bot/.env
+if (INSTALL_SFTP_HOST=another.invalid run_setup) 2>/dev/null; then exit 1; fi
+if (INSTALL_YOOKASSA_SHOP_ID=2345 run_setup) 2>/dev/null; then exit 1; fi
+cmp expected bot/.env

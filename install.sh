@@ -65,8 +65,6 @@ need openssl "Install it with your package manager (e.g. apt install openssl)."
 need ssh-keygen "Install OpenSSH (e.g. apt install openssh-client)."
 if [ "${INSTALL_NO_START-}" != 1 ]; then
     sh scripts/preflight.sh
-    need docker "See https://docs.docker.com/engine/install/"
-    docker compose version >/dev/null 2>&1 || fail "the Docker Compose plugin is missing."
 fi
 
 if [ -f "$ENV_FILE" ] && [ -z "${INSTALL_BOT_TOKEN-}" ]; then
@@ -140,7 +138,7 @@ fi
 umask 077
 mkdir -p "$DATA_DIR"
 destination=$ENV_FILE
-ENV_FILE=$(mktemp bot/.env.XXXXXXXX)
+ENV_FILE=$(mktemp bot/.env.setup.XXXXXXXX)
 trap 'rm -f "$ENV_FILE" "$ENV_FILE.tmp"' EXIT
 if [ -f "$destination" ]; then cp "$destination" "$ENV_FILE"; else cp bot/.env.example "$ENV_FILE"; fi
 keep_or() { v=$(current "$1"); case "$v" in ""|change_me) printf '%s' "$2" ;; *) printf '%s' "$v" ;; esac; }
@@ -182,17 +180,19 @@ fi
 
 say ""
 say "Building and starting the bot (a few minutes the first time)..."
-docker compose up -d --build
+docker compose config -q
+docker compose up -d --build remnashop
 
 printf 'Waiting for the bot'
 i=0
-until docker compose logs remnashop 2>/dev/null | grep -q "Receiving Telegram updates\|Uvicorn running"; do
+until docker compose exec -T remnashop python -c 'import os, urllib.request; urllib.request.urlopen("http://127.0.0.1:"+os.getenv("APP_PORT","5000")+"/health",timeout=2)' >/dev/null 2>&1; do
     i=$((i + 1))
     [ "$i" -le 90 ] || { say ""; fail "the bot did not start in 3 minutes. See: docker compose logs remnashop"; }
     printf '.'
     sleep 2
 done
 say " started."
+docker compose up -d --no-build remnashop-taskiq-worker remnashop-taskiq-scheduler
 say ""
 say "Done. Open your bot in Telegram and send /start."
 say ""

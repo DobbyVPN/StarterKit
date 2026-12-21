@@ -1,0 +1,20 @@
+#!/bin/sh
+# Readiness checks only. Never print environment values or customer data.
+set -eu
+cd "$(dirname "$0")/.."
+sh scripts/preflight.sh
+test -s bot/.env || { echo "Missing bot/.env"; exit 1; }
+compose_seller() {
+    if [ -f data/monitor/enabled ]; then
+        docker compose -f docker-compose.yml -f monitoring/worker.example.yml "$@"
+    else
+        docker compose "$@"
+    fi
+}
+compose_seller config -q
+running=$(compose_seller ps --status running --services)
+for unit in remnashop-db remnashop-redis remnashop remnashop-taskiq-worker remnashop-taskiq-scheduler; do
+    echo "$running" | grep -Fxq "$unit" || { echo "Stopped $unit"; exit 1; }
+    echo "Running $unit"
+done
+compose_seller exec -T remnashop python - < scripts/readiness.py

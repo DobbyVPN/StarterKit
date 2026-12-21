@@ -29,3 +29,4 @@ async def export_users_after_change_task(
 async def export_users_task(job: FromDishka[UserExportJob], redis: FromDishka[Redis]) -> None:
     if await job.run():
         await start_fast_watch(redis)
+    await redis.set("starterkit:worker:tick", "1", ex=150)
