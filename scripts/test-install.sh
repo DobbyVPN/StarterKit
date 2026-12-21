@@ -22,3 +22,20 @@ cmp expected bot/.env
 if (INSTALL_SFTP_HOST=another.invalid run_setup) 2>/dev/null; then exit 1; fi
 if (INSTALL_YOOKASSA_SHOP_ID=2345 run_setup) 2>/dev/null; then exit 1; fi
 cmp expected bot/.env
+
+# A fresh seller may skip the plan. Invalid or incomplete answers never write secrets.
+mkdir fresh fresh/bot
+cp install.sh fresh/
+cp bot/.env.example fresh/bot/
+cd fresh
+for pair in '0 199' '30 0' '1 -2' '3651 1' '1 100000000' '1 abc' '30' ; do
+    set -- $pair
+    if (INSTALL_PLAN_DAYS=$1 INSTALL_PLAN_RUB=${2-} run_setup) 2>/dev/null; then exit 1; fi
+    test ! -f bot/.env
+done
+(INSTALL_PLAN_DAYS=30 INSTALL_PLAN_RUB=199 run_setup)
+grep -qx DOBBY_FIRST_PLAN_DAYS=30 bot/.env
+grep -qx DOBBY_FIRST_PLAN_RUB=199 bot/.env
+cp bot/.env expected
+(INSTALL_PLAN_DAYS=90 INSTALL_PLAN_RUB=999 run_setup)
+cmp expected bot/.env

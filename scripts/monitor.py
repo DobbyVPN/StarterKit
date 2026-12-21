@@ -44,13 +44,17 @@ def run(args):
     os.chdir(ROOT)
     os.umask(0o077)
     if PROFILE.is_symlink() or not PROFILE.is_file() or PROFILE.stat().st_mode & 0o077:
-        raise ValueError("Use a private service.toml with mode 600")
+        sys.exit("Provide data/monitor/service.toml as a private regular file (chmod 600).")
     if not re.fullmatch(r"[a-z0-9][a-z0-9./:_@-]+",args.base):
         raise ValueError
     ipaddress.ip_address(args.dns)
     url = urlsplit(args.control)
     if url.scheme != "https" or not url.hostname or url.username or url.query or url.fragment:
         raise ValueError
+    if not Path("bot/.env").is_file():
+        sys.exit("Run the bot installer first. Missing bot/.env.")
+    if args.apply and not CANDIDATE.is_file():
+        sys.exit("Missing candidate.json. Run discovery without --apply first.")
     settings = dict(line.split("=",1) for line in Path("bot/.env").read_text().splitlines()
                     if line.startswith(("BOT_OWNER_ID=", "BOT_TOKEN=")))
     owner, bot = int(settings["BOT_OWNER_ID"]), int(settings["BOT_TOKEN"].split(":")[0])
@@ -79,7 +83,7 @@ def run(args):
         print("Approval fingerprint", approval)
         return
     if args.apply != approval:
-        raise ValueError("Review discovery again")
+        sys.exit("Approval does not match. Review discovery again.")
     if ROUTE.exists() and json.loads(ROUTE.read_text()) != raw:
         raise ValueError("Archive the previous monitoring deployment before changing the route")
     if ACTIVE.exists() and ACTIVE.read_bytes()!=content:
@@ -106,5 +110,11 @@ if __name__ == "__main__":
     parser.add_argument("--apply")
     try:
         run(parser.parse_args())
-    except (OSError,ValueError,KeyError,TypeError,subprocess.CalledProcessError):
+    except subprocess.CalledProcessError as exc:
+        if exc.cmd[:3] == ["docker","image","inspect"]:
+            sys.exit("Local runtime image missing. Build the trusted base in docs/seller.md.")
+        if exc.cmd[0] == "sh":
+            sys.exit("Monitoring preflight failed. Check dependencies and TUN.")
+        sys.exit("Docker monitoring step failed. Check the build, exits and local services.")
+    except (OSError,ValueError,KeyError,TypeError):
         sys.exit("Setup incomplete. Verify local image, profile, stable exits, approval and route.")

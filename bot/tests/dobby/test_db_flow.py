@@ -68,10 +68,10 @@ async def container(
         context={AppConfig: AppConfig.get(), BgManagerFactory: object()},
         skip_validation=True,
     )
-    from src.application.use_cases.settings.commands.defaults import CreateDefaultSettings
+    from tests.dobby.seller import open_test_sales
 
     async with container(scope=Scope.REQUEST) as request:
-        await (await request.get(CreateDefaultSettings)).system()
+        await open_test_sales(request)
     yield container
     await container.close()
 

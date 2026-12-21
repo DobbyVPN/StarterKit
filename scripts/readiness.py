@@ -1,4 +1,6 @@
 """Read-only checks inside the bot container. No external calls."""
+import asyncio
+import asyncpg
 import json
 import os
 import sys
@@ -47,14 +49,69 @@ def check(redis, env):
     return complete
 
 
+def sales_check(row):
+    if not row:
+        print("Missing settings. Check startup and database migrations.")
+        return False
+    ready = True
+    if row["preview"]:
+        print("Preview only. Owner: review the catalogue before leaving preview in /access.")
+        ready = False
+    if not row["payments"]:
+        print("Payments off. Only the owner should enable them after approval.")
+        ready = False
+    if not row["offer"]:
+        print("No public paid plan with a positive price. Add a term and price in Plans.")
+        ready = False
+    if not row["gateway"]:
+        print("No active gateway for the catalogue currency. Configure Payments.")
+        ready = False
+    else:
+        print("Active gateway found. Verify test/live mode and credentials separately.")
+    return ready
+
+
+async def sales_snapshot(env):
+    db = await asyncpg.connect(
+        host=env.get("DATABASE_HOST", "remnashop-db"),
+        port=int(env.get("DATABASE_PORT", "5432")),
+        database=env.get("DATABASE_NAME", "remnashop"),
+        user=env.get("DATABASE_USER", "remnashop"),
+        password=env["DATABASE_PASSWORD"], timeout=4, command_timeout=4,
+    )
+    try:
+        async with db.transaction(readonly=True):
+            return await db.fetchrow("""
+                SELECT (s.access->>'storefront')::boolean AS preview,
+                       (s.access->>'payments_allowed')::boolean AS payments,
+                       EXISTS (SELECT 1 FROM plans p
+                           JOIN plan_durations d ON d.plan_id=p.id
+                           JOIN plan_prices r ON r.plan_duration_id=d.id
+                           WHERE p.is_active AND NOT p.is_trial AND p.availability IN ('ALL','NEW')
+                             AND d.days>0 AND r.price>0 AND r.currency=s.default_currency) AS offer,
+                       EXISTS (SELECT 1 FROM payment_gateways g WHERE g.is_active
+                           AND g.currency=s.default_currency) AS gateway
+                FROM settings s LIMIT 1
+            """)
+    finally:
+        await db.close()
+
+
 if __name__ == "__main__":
+    stage = "Bot HTTP health. Check remnashop startup logs"
     try:
         port = int(os.getenv("APP_PORT","5000"))
         with build_opener(ProxyHandler({})).open(f"http://127.0.0.1:{port}/health",timeout=4) as response:
             if json.load(response)["status"]!="ok":
                 raise ValueError
         print("Bot HTTP, PostgreSQL and Redis ready")
+        stage = "Sales settings. Check database connectivity and migrations"
+        sales = sales_check(asyncio.run(sales_snapshot(os.environ)))
+        stage = "Worker and monitoring. Check Redis, route and worker logs"
         with Redis.from_url(RedisConfig().dsn,socket_timeout=4) as client:
-            sys.exit(0 if check(client,os.environ) else 2)
+            services = check(client,os.environ)
+        if services and sales:
+            print("Local checks passed. Verify Telegram, provider delivery and checkout separately.")
+        sys.exit(0 if services and sales else 2)
     except Exception:
-        sys.exit("Checks failed. Inspect local service status and configuration privately.")
+        sys.exit("Check failed: " + stage + ".")

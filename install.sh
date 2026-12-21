@@ -64,7 +64,11 @@ random_hex() { openssl rand -hex "$1"; }
 need openssl "Install it with your package manager (e.g. apt install openssl)."
 need ssh-keygen "Install OpenSSH (e.g. apt install openssh-client)."
 if [ "${INSTALL_NO_START-}" != 1 ]; then
-    sh scripts/preflight.sh
+    if [ -f "$ENV_FILE" ]; then
+        sh scripts/preflight.sh
+    else
+        sh scripts/preflight.sh fresh
+    fi
 fi
 
 if [ -f "$ENV_FILE" ] && [ -z "${INSTALL_BOT_TOKEN-}" ]; then
@@ -102,6 +106,21 @@ SUPPORT_USERNAME=${SUPPORT_USERNAME#@}
 printf '%s' "$SUPPORT_USERNAME" | grep -Eq '^[A-Za-z][A-Za-z0-9_]{3,31}$' || fail "invalid Telegram username."
 
 say ""
+if [ ! -f "$ENV_FILE" ]; then
+    say "New databases start in preview. Payments and trials stay blocked."
+    say "First plan: VPN, no traffic or device limits. Leave both blank to skip."
+    ask PLAN_DAYS "Subscription length in days (1-3650)"
+    ask PLAN_RUB "Price in whole RUB"
+    if [ -n "$PLAN_DAYS$PLAN_RUB" ]; then
+        case "$PLAN_DAYS" in ""|0*|*[!0-9]*) fail "Enter whole days from 1 to 3650.";; esac
+        [ "${#PLAN_DAYS}" -le 4 ] && [ "$PLAN_DAYS" -le 3650 ] || fail "Maximum 3650 days."
+        case "$PLAN_RUB" in ""|0*|*[!0-9]*) fail "Enter a positive price in whole RUB.";; esac
+        [ "${#PLAN_RUB}" -le 8 ] || fail "Maximum 99999999 RUB."
+    fi
+elif [ -n "${INSTALL_PLAN_DAYS-}${INSTALL_PLAN_RUB-}" ]; then
+    say "Existing configuration. Manage plans in the bot. First-plan inputs ignored."
+fi
+
 say "2. YooKassa (leave empty to set it up later in the bot)"
 ask YOOKASSA_SHOP_ID "Shop ID" "$(previous DOBBY_YOOKASSA_SHOP_ID)"
 YOOKASSA_SECRET_KEY=""
@@ -148,6 +167,10 @@ set_env APP_CRYPT_KEY "$(keep_or APP_CRYPT_KEY "$(random_b64)")"
 set_env BOT_SECRET_TOKEN "$(keep_or BOT_SECRET_TOKEN "$(random_hex 32)")"
 set_env DATABASE_PASSWORD "$DB_PASSWORD"
 set_env POSTGRES_PASSWORD "$DB_PASSWORD"
+if [ ! -f "$destination" ] && [ -n "$PLAN_DAYS" ]; then
+    set_env DOBBY_FIRST_PLAN_DAYS "$PLAN_DAYS"
+    set_env DOBBY_FIRST_PLAN_RUB "$PLAN_RUB"
+fi
 set_env BOT_TOKEN "$BOT_TOKEN"
 set_env BOT_BRAND_NAME "$BRAND_NAME"
 set_env BOT_THEME "$THEME"
@@ -201,7 +224,8 @@ done
 say " started."
 seller_compose up -d --no-build remnashop-taskiq-worker remnashop-taskiq-scheduler
 say ""
-say "Done. Open your bot in Telegram and send /start."
+say "Services started. Check /start and /access as owner. Existing settings are preserved."
+say "After two minutes run sh scripts/doctor.sh and follow docs/seller.md before sales."
 say ""
 say "The VPN server is set up by the team that runs it, not by you: they install the part"
 say "that receives the bot's key list. Send them this public key (it is not a secret):"
