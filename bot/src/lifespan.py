@@ -23,6 +23,7 @@ from src.application.events import (
 from src.application.events.system import StarterKitWelcomeEvent
 from src.core.config import AppConfig
 from src.core.constants import REMNAWAVE_MAX_VERSION
+from src.core.seller import manual
 from src.core.utils.i18n_helpers import i18n_format_seconds
 from src.core.utils.time import get_uptime
 from src.infrastructure.dobby.config import DobbyConfig
@@ -37,6 +38,34 @@ from src.infrastructure.services import (
 from src.infrastructure.startup import ensure_defaults
 from src.telegram.service_status import access_summary
 from src.web.endpoints import TelegramWebhookEndpoint
+
+
+async def sales_notices(
+    bot_service: BotService,
+    redis: Redis,
+    event_bus: EventBusImpl,
+    retort: Retort,
+    current_version: str,
+) -> None:
+    if manual():
+        return
+
+    if not await bot_service.is_inline_enabled():
+        logger.warning(
+            "Bot is not enabled for inline mode. "
+            "Please enable Inline Mode in BotFather for correct work of some features"
+        )
+        if await redis.set("notice:inline-disabled", "1", nx=True, ex=86400 * 30):
+            await event_bus.publish(BotInlineModeDisabledEvent())
+    else:
+        await redis.delete("notice:inline-disabled")
+
+    welcomed_key = retort.dump(WelcomedVersionKey(version="*"))
+    last_welcomed = await redis.get(welcomed_key)
+
+    if last_welcomed != current_version:
+        await redis.set(welcomed_key, current_version)
+        await event_bus.publish(StarterKitWelcomeEvent())
 
 
 @asynccontextmanager
@@ -64,16 +93,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         remnawave_service = await startup_container.get(Remnawave)
         redis = await startup_container.get(Redis)
         retort = await startup_container.get(Retort)
-
-        if not await bot_service.is_inline_enabled():
-            logger.warning(
-                "Bot is not enabled for inline mode. "
-                "Please enable Inline Mode in BotFather for correct work of some features"
-            )
-            if await redis.set("notice:inline-disabled", "1", nx=True, ex=86400 * 30):
-                await event_bus.publish(BotInlineModeDisabledEvent())
-        else:
-            await redis.delete("notice:inline-disabled")
 
         states = await bot_service.get_bot_states()
         settings = await settings_dao.get()
@@ -132,13 +151,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         """  # noqa: W605
     )
 
-    current_version = config.build.tag or "dev"
-    welcomed_key = retort.dump(WelcomedVersionKey(version="*"))
-    last_welcomed = await redis.get(welcomed_key)
-
-    if last_welcomed != current_version:
-        await redis.set(welcomed_key, current_version)
-        await event_bus.publish(StarterKitWelcomeEvent())
+    await sales_notices(bot_service, redis, event_bus, retort, config.build.tag or "dev")
 
     bot_startup_event = BotStartupEvent(
         **config.build.data,

@@ -1,6 +1,6 @@
 from aiogram import Router
 
-from src.core.seller import manual
+from src.core.seller import manual as manual_enabled
 from src.telegram import receipts
 from src.telegram.purchase_widget import router as purchase_widget_router
 
@@ -9,10 +9,12 @@ from .extra import monitor, owner
 
 
 def setup_routers(router: Router) -> None:
-    if manual():
+    if manual_enabled():
         from .manual import router as access_router  # noqa: PLC0415
 
-        router.include_routers(monitor.router, extra.key_list.router, access_router)
+        router.include_routers(
+            monitor.router, extra.notification.router, extra.key_list.router, access_router
+        )
         return
     # WARNING: The order of router registration matters!
     routers = [
