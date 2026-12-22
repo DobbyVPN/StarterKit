@@ -8,16 +8,7 @@ from dishka.integrations.aiogram_dialog import inject
 from src.application.common.dao import TransactionDao
 from src.application.dto import TelegramUserDto
 from src.application.use_cases.user.commands.roles import GetAdmins, GetAdminsResultDto
-from src.core.config import AppConfig
 from src.core.constants import DATETIME_VIEW_FORMAT
-
-
-async def remnashop_getter(
-    dialog_manager: DialogManager,
-    config: AppConfig,
-    **kwargs: Any,
-) -> dict[str, Any]:
-    return {"version": config.build.tag}
 
 
 @inject

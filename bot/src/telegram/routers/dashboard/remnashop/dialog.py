@@ -4,6 +4,7 @@ from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.text import Const, Format
 from magic_filter import F
 
+from src.__version__ import __version__
 from src.application.common.policy import Permission
 from src.core.branding import personalize
 from src.core.enums import BannerName
@@ -24,12 +25,12 @@ from src.telegram.utils import require_permission
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, ListGroup, Row, ScrollingGroup, Select, Start, SwitchTo
 
-from .getters import admins_getter, all_transactions_getter, remnashop_getter
+from .getters import admins_getter, all_transactions_getter
 from .handlers import on_all_transaction_select, on_logs_request, on_role_revoke, on_user_select
 
 remnashop = Window(
     Banner(BannerName.DASHBOARD, "settings"),
-    I18nFormat("msg-remnashop-main"),
+    I18nFormat("msg-remnashop-main", version=__version__),
     Row(
         SwitchTo(
             text=I18nFormat("btn-remnashop.admins"),
@@ -124,7 +125,6 @@ remnashop = Window(
     ),
     IgnoreUpdate(),
     state=DashboardRemnashop.MAIN,
-    getter=remnashop_getter,
 )
 
 admins = Window(
