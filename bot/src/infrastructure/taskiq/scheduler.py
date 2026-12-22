@@ -42,6 +42,7 @@ class PeriodicBroker(RedisStreamBroker):
 
 
 SALES_ONLY = {
+    "app_updates:check_app_update",
     "dobby_payments:sweep_pending_payments_task",
     "dobby_reminders:renewal_reminders_task",
     "payments:cancel_old_transactions_task",

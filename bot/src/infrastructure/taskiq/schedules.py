@@ -15,6 +15,19 @@ class MonitorLabels(TypedDict):
 
 
 PERIODIC: dict[str, Labels] = {
+    # UTC. Moscow 10:00 inclusive through 22:00 exclusive.
+    "update:send_release_alerts": {
+        "schedule": [{"cron": "*/10 7-18 * * *"}],
+        "retry_on_error": False,
+    },
+    "update:check_bot_update": {
+        "schedule": [{"cron": "17 6 * * *"}],
+        "retry_on_error": False,
+    },
+    "app_updates:check_app_update": {
+        "schedule": [{"cron": "0 */6 * * *"}],
+        "retry_on_error": False,
+    },
     "backup:auto_backup_task": {"schedule": [{"cron": "0 * * * *"}]},
     "blacklist:auto_blacklist_sync_task": {"schedule": [{"cron": "0 */6 * * *"}]},
     "broadcast:delete_broadcasts_task": {"schedule": [{"cron": "0 0 */7 * *"}]},

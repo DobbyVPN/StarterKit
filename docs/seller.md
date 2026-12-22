@@ -89,3 +89,17 @@ Each object must contain exactly three fields.
 - `at` is the event time in ISO 8601 with a time zone.
 
 Use only verified provider data for this seller. Never include a key, IP address or browsing history. The digest is pseudonymous. Do not log the input. Import a finished batch, then close stdin. Invalid input rolls back the batch. Replays keep only the earliest timestamp per customer and event.
+
+## Release notifications
+
+Apply migration 0043 before starting the updated bot, scheduler and worker. Checks use the public GitHub API without sending customer details. A private repository, a network outage or a rate limit can prevent notifications. A successful response must identify an official, published, stable release with a vX.Y.Z tag.
+
+**DobbyVPN clients.** In sales mode with the default DobbyVPN repository, the first check silently records the current version. The worker checks GitHub every six hours at 03:00, 09:00, 15:00 and 21:00 Moscow time. A newer release supersedes any pending older one. Only unblocked customers with an active current subscription already in place at publication qualify. No device or installed version is collected. The message offers known release installers and the iOS App Store. A release without any recognized installer is skipped. Customers can disable these messages directly or switch them back on under **Информация → Обновления приложения**. They start enabled.
+
+**StarterKit owner.** Once a day at 09:17 Moscow time, the worker checks for a newer version than the running bot. Only the configured owner with an owner account in the bot receives the notice. In sales mode use **Уведомления → Версии StarterKit**. In manual mode use **Уведомления о версиях StarterKit** under /start. The switch is independent of payment and customer alerts. No software is installed automatically.
+
+Both types of release notices are sent only between 10:00 inclusive and 22:00 exclusive Moscow time (UTC+3). Every ten minutes during this window, the worker reads saved release details from PostgreSQL and can notify the owner and up to 40 customers. A delayed batch checks the time before each send. Remaining recipients wait until the next window. These hours apply only to release notices.
+
+The database stores each recipient's preference and highest reserved version. To avoid duplicates, a crash or an ambiguous delivery timeout after reservation can result in a missed message. An explicit Telegram rate limit releases the reservation for a later pass. Downgrading the schema to 0042 deletes both notification tables, including opt-outs. Preserve them in backups.
+
+For an upgrade, review the [changelog](../CHANGELOG.md) and release notes, back up configuration, database and current images, and verify recovery before applying migrations. Follow the launch checklist after restarting. Check private owner messages and the customer toggle before announcing availability.

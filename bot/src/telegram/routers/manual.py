@@ -12,10 +12,11 @@ from redis.asyncio import Redis
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.application.common.dao import SubscriptionDao
+from src.application.common.dao import SettingsDao, SubscriptionDao
 from src.application.dto import TelegramUserDto
+from src.application.use_cases.settings.commands.notifications import ToggleNotification
 from src.core.config import AppConfig
-from src.core.enums import Role
+from src.core.enums import Role, SystemNotificationType
 from src.core.seller import owner_only, requests_enabled
 from src.core.utils.converters import days_to_datetime
 from src.infrastructure.database.models import User
@@ -275,6 +276,8 @@ async def handle(  # noqa: C901
     live: FromDishka[LiveLinkStore],
     redis: FromDishka[Redis],
     android: FromDishka[AndroidDownloadLink],
+    settings: FromDishka[SettingsDao],
+    toggle: FromDishka[ToggleNotification],
 ) -> None:
     message = event.message if isinstance(event, CallbackQuery) else event
     sender = event.from_user
@@ -322,7 +325,16 @@ async def handle(  # noqa: C901
                 db, subs, live, user.id, config.bot.support_username.get_secret_value()
             )
         else:
+            if parts == ["updates"]:
+                await toggle(user, SystemNotificationType.BOT_UPDATE)
+                parts = ["start"]
             body, rows = await owner_page(parts, db, subs, cfg, owner, bot, redis, live)
+            if parts == ["start"]:
+                enabled = (await settings.get()).notifications.is_enabled(
+                    SystemNotificationType.BOT_UPDATE
+                )
+                label = "вкл" if enabled else "выкл"
+                rows.append(button(f"Уведомления о версиях StarterKit · {label}", "updates"))
     except (ValueError, PermissionError) as error:
         body, rows = (
             escape(str(error)) if isinstance(error, AccessError) else "Действие недоступно.",

@@ -1,94 +1,77 @@
-from typing import Final
+"""Notify only the configured owner, never install software from the scheduler."""
 
-import orjson
-from adaptix import Retort
+from html import escape
+
+from aiogram import Bot
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from dishka.integrations.taskiq import FromDishka, inject
-from loguru import logger
-from packaging.version import Version
-from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.application.common import EventPublisher
-from src.application.events import BotUpdateEvent
+from src.__version__ import __version__
+from src.application.common.dao import SettingsDao
 from src.core.config import AppConfig
-from src.infrastructure.redis.keys import LatestNotifiedVersionKey
+from src.core.enums import SystemNotificationType
+from src.core.seller import manual
+from src.infrastructure.dobby.config import DobbyConfig
+from src.infrastructure.dobby.release_delivery import deliver, in_window, pending, remember
+from src.infrastructure.dobby.releases import APP, KIT, app_notice, latest
 from src.infrastructure.taskiq.broker import broker
+from src.infrastructure.taskiq.schedules import PERIODIC
 
-GITHUB_RELEASE_URL: Final[str] = "https://api.github.com/repos/DobbyVPN/StarterKit/releases/latest"
+
+async def alerts_enabled(db: AsyncSession, dao: SettingsDao) -> bool:
+    settings = await dao.get()
+    enabled = settings.notifications.is_enabled(SystemNotificationType.BOT_UPDATE)
+    await db.commit()
+    return enabled
 
 
-# Not scheduled: StarterKit does not publish versioned releases yet, and the upstream check
-# would tell owners to update to remnashop. Add schedule=[{"cron": "0 * * * *"}] back once
-# StarterKit releases follow __version__.
-@broker.task(retry_on_error=False)
+async def check_kit(db: AsyncSession, dao: SettingsDao) -> None:
+    if not await alerts_enabled(db, dao):
+        return
+    release = await latest(KIT)
+    if release:
+        await remember(db, release)
+
+
+async def notify_owner(db: AsyncSession, bot: Bot, owner: int, dao: SettingsDao) -> None:
+    release = await pending(db, KIT)
+    if not release or release.version <= [int(n) for n in __version__.split(".")]:
+        return
+    if not await alerts_enabled(db, dao):
+        return
+    body = f"<b>Доступен StarterKit {release.tag}</b>\nУстановлена версия {__version__}."
+    if release.notes:
+        body += "\n\n" + escape(release.notes)
+    body += "\n\nОбновление устанавливается вручную. Сначала сделайте резервную копию."
+    markup = InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="Посмотреть релиз", url=release.url)]]
+    )
+    await deliver(db, bot, owner, release, (body, markup))
+
+
+@broker.task(**PERIODIC["update:check_bot_update"])
 @inject(patch_module=True)
 async def check_bot_update(
-    config: FromDishka[AppConfig],
-    retort: FromDishka[Retort],
-    redis: FromDishka[Redis],
-    event_publisher: FromDishka[EventPublisher],
+    db: FromDishka[AsyncSession],
+    dao: FromDishka[SettingsDao],
 ) -> None:
-    if not config.build.tag or config.build.tag == "dev":
-        logger.debug("Local version is a development build, skipping update check")
+    await check_kit(db, dao)
+
+
+@broker.task(**PERIODIC["update:send_release_alerts"])
+@inject(patch_module=True)
+async def send_release_alerts(
+    dobby: FromDishka[DobbyConfig],
+    db: FromDishka[AsyncSession],
+    bot: FromDishka[Bot],
+    config: FromDishka[AppConfig],
+    dao: FromDishka[SettingsDao],
+) -> None:
+    if not in_window():
         return
-
-    local_version = config.build.tag.replace("v", "") if config.build.tag else None
-
-    if not local_version:
-        logger.warning("Local version tag is missing in config, skipping update check")
-        return
-
-    import httpx  # noqa: PLC0415
-
-    try:
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(
-                connect=10.0,
-                read=30.0,
-                write=10.0,
-                pool=5.0,
-            )
-        ) as client:
-            headers = {"Accept": "application/vnd.github.v3+json"}
-            response = await client.get(GITHUB_RELEASE_URL, headers=headers)
-            response.raise_for_status()
-
-            data = orjson.loads(response.content)
-            remote_version = data.get("tag_name", "").replace("v", "")
-
-            if not remote_version:
-                logger.error("Remote version tag not found in GitHub API response")
-                return
-    except httpx.ConnectError as e:
-        logger.warning(f"Failed to reach GitHub API (network issue): '{e}'")
-        return
-    except httpx.TimeoutException as e:
-        logger.warning(f"GitHub API request timed out: '{e}'")
-        return
-    except httpx.HTTPStatusError as e:
-        logger.warning(f"GitHub API returned error status: '{e}'")
-        return
-
-    lv = Version(local_version)
-    rv = Version(remote_version)
-
-    if rv <= lv:
-        status = "up to date" if rv == lv else "ahead of remote"
-        logger.debug(f"Project is '{status}': '{local_version}'")
-        return
-
-    key = retort.dump(LatestNotifiedVersionKey(version="*"))
-    last_notified_version = await redis.get(key)
-
-    logger.debug(
-        f"Update check: key='{key}', cached={last_notified_version!r}, remote={remote_version!r}"
-    )
-
-    if last_notified_version == remote_version:
-        logger.debug(f"Version '{remote_version}' already notified")
-        return
-
-    await redis.set(key, value=remote_version)
-    logger.info(f"New version available: '{remote_version}' (local: '{local_version}')")
-
-    event = BotUpdateEvent(local_version=local_version, remote_version=remote_version)
-    await event_publisher.publish(event)
+    await notify_owner(db, bot, config.bot.owner_id, dao)
+    if not manual() and dobby.releases_repository == APP:
+        release = await pending(db, APP)
+        if release:
+            await deliver(db, bot, config.bot.owner_id, release, app_notice(release))

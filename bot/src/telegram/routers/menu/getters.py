@@ -23,6 +23,7 @@ from src.core.enums import (
     ReferralLevel,
     ReferralRewardStrategy,
     ReferralRewardType,
+    Role,
     SubscriptionStatus,
 )
 from src.core.exceptions import MenuRenderError
@@ -32,6 +33,7 @@ from src.infrastructure.dobby.config import DobbyConfig
 from src.infrastructure.dobby.downloads import AndroidDownloadLink
 from src.infrastructure.dobby.links import is_key_issued
 from src.infrastructure.dobby.live_links import LiveLinkStore, key_ready
+from src.infrastructure.dobby.releases import APP
 from src.telegram.service_status import monitor_status
 
 
@@ -49,6 +51,7 @@ async def menu_getter(
     bot: Bot,
     redis: FromDishka[Redis],
     live_links: FromDishka[LiveLinkStore],
+    dobby: FromDishka[DobbyConfig],
     **kwargs: Any,
 ) -> dict[str, Any]:
     try:
@@ -71,6 +74,7 @@ async def menu_getter(
             "show_personal_discount": show_personal_discount,
             "purchase_discount": purchase_discount,
             "show_purchase_discount": show_purchase_discount,
+            "has_app_alerts": user.role == Role.USER and dobby.releases_repository == APP,
             # ui / config
             "is_mini_app": config.bot.is_mini_app,
             "is_mini_app_reserve": config.bot.is_mini_app and settings.extra.mini_app_reserve,
