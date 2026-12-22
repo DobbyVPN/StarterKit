@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import secrets
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -25,8 +26,31 @@ def fingerprint(plan: Plan) -> bytes:
     return hashlib.sha256(raw).hexdigest().encode()
 
 
-def new_approval(plan: Plan) -> bytes:
-    return fingerprint(plan) + b":" + secrets.token_hex(16).encode()
+def destination(plan: Plan, session: str) -> Plan:
+    _, sep, chat = session.partition(":")
+    if not sep:
+        return plan
+    if (
+        plan.topic is not None
+        or not re.fullmatch(r"-100[1-9][0-9]{5,12}", chat)
+        or int(chat) == plan.chat
+    ):
+        raise ValueError
+    return replace(plan, chat=int(chat))
+
+
+def binding(plan: Plan, session: str) -> bytes:
+    target = destination(plan, session)
+    if target == plan:
+        return fingerprint(plan)
+    return hashlib.sha256(fingerprint(plan) + fingerprint(target)).hexdigest().encode()
+
+
+def new_approval(plan: Plan, migrated: int | None = None) -> bytes:
+    session = secrets.token_hex(16)
+    if migrated is not None:
+        session += f":{migrated}"
+    return binding(plan, session) + b":" + session.encode()
 
 
 def activation(plan: Plan, value: bytes | str | None) -> str | None:
@@ -34,11 +58,15 @@ def activation(plan: Plan, value: bytes | str | None) -> str | None:
     if not raw:
         return None
     route, sep, nonce = raw.partition(b":")
-    if route != fingerprint(plan):
-        return None
     if not sep:
-        return ""  # Existing approvals stay valid without sending an unsolicited greeting.
-    return nonce.decode() if re.fullmatch(rb"[0-9a-f]{32}", nonce) else None
+        return "" if route == fingerprint(plan) else None
+    if not re.fullmatch(rb"[0-9a-f]{32}(?::-?[0-9]{1,16})?", nonce):
+        return None
+    session = nonce.decode()
+    try:
+        return session if route == binding(plan, session) else None
+    except ValueError:
+        return None
 
 
 def authorized(plan: Plan, value: bytes | str | None) -> bool:

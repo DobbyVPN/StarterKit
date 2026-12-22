@@ -241,6 +241,19 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             (folder / f"{NOW + t}.json").write_text(json.dumps(data))
         return await tick(self.plan, self.inbox, self.store, NOW + t, self.publish)
 
+    async def test_migration_reposts_active_incident_once_without_old_message_id(self):
+        await self.step(0, XRAY="down")
+        await self.step(30, XRAY="down")
+        self.assertEqual(len(self.events), 1)
+        self.events.clear()
+        for t in (31, 32):
+            await tick(self.plan, self.inbox, self.store, NOW+t, self.publish,
+                       session="new", delivery_chat=-1001234567899)
+        self.assertEqual(len(self.events), 2)
+        self.assertIn("Мониторинг подключён", self.events[0][0])
+        self.assertIn("Сбой подключения", self.events[1][0])
+        self.assertIsNone(self.events[1][1])
+
     async def test_connection_notice_before_incident_and_after_reactivation(self):
         await self.step(0, XRAY="down")
         (self.inbox / "vpn-a" / "XRAY" / f"{NOW+30}.json").write_text(

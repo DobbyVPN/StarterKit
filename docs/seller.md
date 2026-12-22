@@ -67,3 +67,5 @@ python3 scripts/monitor.py --chat "$CHAT" --dns "$DNS" --control "$CONTROL" --ap
 ```
 
 The second command recreates the three bot services with the monitoring overlay and starts the probe. Use only on a fresh standard installation without custom Compose overrides. The owner sends `/monitor_on CHAT_ID` in private, adding the topic ID if applicable. Confirm the startup notice, then check /monitor. /monitor_off stops notifications only. To stop the probe use `docker stop` with its exact container name from `docker ps`. Preserve the route and state for investigation. Inventory changes require review before replacing state.
+
+If Telegram upgrades a private group to a supergroup, the worker checks for a new ID every ten minutes and privately alerts the bot owner at most once a day. Verify the ID and DM the bot `/monitor_on NEW_ID`. Only the Telegram-reported successor is accepted. The owner must administer the private, non-forum supergroup and the bot must be able to post. No alerts go there until confirmation. Redis stores the approval separately from the original route file. Confirm again if Redis is reset.
