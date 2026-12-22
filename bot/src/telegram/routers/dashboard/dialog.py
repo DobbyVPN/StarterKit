@@ -13,6 +13,7 @@ from src.telegram.states import (
     DashboardRemnashop,
     DashboardStatistics,
     DashboardUsers,
+    RemnashopNotifications,
 )
 from src.telegram.utils import require_permission
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
@@ -47,6 +48,14 @@ dashboard = Window(
         ),
     ),
     Row(entry(True)),
+    Row(
+        Start(
+            text=I18nFormat("btn-remnashop.notifications"),
+            id="seller_alerts",
+            state=RemnashopNotifications.SELLER,
+            when=require_permission(Permission.SETTINGS_NOTIFICATIONS),
+        ),
+    ),
     Row(
         Start(
             text=I18nFormat("btn-dashboard.broadcast"),

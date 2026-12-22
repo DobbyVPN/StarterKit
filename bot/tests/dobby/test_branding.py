@@ -87,3 +87,23 @@ async def test_owner_in_customer_mode_cannot_open_old_stats(
     await change_period(callback(), owner, summary, mode)
     answer.assert_awaited_once()
     assert not summary.mock_calls
+
+
+def test_overview_customer_periods() -> None:
+    raw = json.dumps(
+        {
+            "total": 80,
+            "active": 51,
+            "trial": 4,
+            "timezone": "Europe/Moscow",
+            "rows": [[0] * 6] * 3,
+            "cohorts": [[1, 1, 0, 0, 0, 0], [7, 6, 5, 4, 3, 2], [9, 8, 7, 6, 5, 4]],
+        }
+    )
+    today = overview_content(raw, 0)
+    assert "Подключились" not in today and "Загрузили" not in today
+    assert "Получили пробный доступ — 1" in today
+    week = overview_content(raw, 1)
+    assert "Подключились к VPN — 4" in week
+    assert "Оплатили — 3 · Продлили — 2" in week
+    assert "Получили пробный доступ — 8" in overview_content(raw, 2)

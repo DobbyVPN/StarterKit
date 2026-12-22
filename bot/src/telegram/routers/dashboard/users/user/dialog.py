@@ -83,6 +83,7 @@ from .handlers import (
 user = Window(
     Banner(BannerName.DASHBOARD, "user", screen="profile"),
     I18nFormat("msg-user-main"),
+    Format("Первое подключение к VPN — {first_connection}", when=F["first_connection"]),
     Row(
         Button(
             text=I18nFormat("btn-user.current-subscription"),

@@ -41,12 +41,15 @@ from src.core.utils.i18n_helpers import (
     i18n_format_traffic_limit,
 )
 from src.core.utils.i18n_keys import ByteUnitKey
+from src.infrastructure.dobby.admin import AdminSummaryService
+from src.infrastructure.dobby.milestones import first_connection
 
 
 @inject
 async def user_getter(
     dialog_manager: DialogManager,
     user: TelegramUserDto,
+    summary: FromDishka[AdminSummaryService],
     get_user_profile: FromDishka[GetUserProfile],
     i18n: FromDishka[TranslatorRunner],
     **kwargs: Any,
@@ -80,6 +83,7 @@ async def user_getter(
         "can_edit": profile.can_edit,
         "status": None,
         "is_trial": False,
+        "first_connection": await first_connection(summary, target_user_id),
         "has_subscription": profile.subscription is not None,
     }
 
@@ -102,6 +106,7 @@ async def user_getter(
 async def subscription_getter(
     dialog_manager: DialogManager,
     user: TelegramUserDto,
+    summary: FromDishka[AdminSummaryService],
     get_user_profile_subscription: FromDishka[GetUserProfileSubscription],
     i18n: FromDishka[TranslatorRunner],
     **kwargs: Any,
@@ -135,7 +140,7 @@ async def subscription_getter(
         "first_connected_at": (
             remna_user.first_connected_at.strftime(DATETIME_VIEW_FORMAT)
             if remna_user.first_connected_at
-            else False
+            else await first_connection(summary, target_user_id) or False
         ),
         "last_connected_at": (
             remna_user.user_traffic.online_at.strftime(DATETIME_VIEW_FORMAT)

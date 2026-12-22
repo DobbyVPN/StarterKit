@@ -69,3 +69,23 @@ python3 scripts/monitor.py --chat "$CHAT" --dns "$DNS" --control "$CONTROL" --ap
 The second command recreates the three bot services with the monitoring overlay and starts the probe. Use only on a fresh standard installation without custom Compose overrides. The owner sends `/monitor_on CHAT_ID` in private, adding the topic ID if applicable. Confirm the startup notice, then check /monitor. /monitor_off stops notifications only. To stop the probe use `docker stop` with its exact container name from `docker ps`. Preserve the route and state for investigation. Inventory changes require review before replacing state.
 
 If Telegram upgrades a private group to a supergroup, the worker checks for a new ID every ten minutes and privately alerts the bot owner at most once a day. Verify the ID and DM the bot `/monitor_on NEW_ID`. Only the Telegram-reported successor is accepted. The owner must administer the private, non-forum supergroup and the bot must be able to post. No alerts go there until confirmation. Redis stores the approval separately from the original route file. Confirm again if Redis is reset.
+
+## Customer statistics and administrator alerts
+
+In **Статистика**, the new customer section follows people who registered during the selected calendar period in the seller’s time zone. Staff and manually provisioned accounts are excluded. Each person counts once per step. A customer can pay without taking a trial. Paid renewals also count toward paying customers. Only completed positive RUB payments count, excluding tests and refunds. Older trials already overwritten by purchases cannot be reconstructed.
+
+**Настройки → Уведомления** controls registration, trial, purchase and renewal, promo code and bot lifecycle alerts for all administrators and configured notification chats. Changes also apply to the advanced notification menu. Customer messages, receipts and monitoring are independent.
+
+### Optional provider confirmations
+
+Configuration and connection rows appear only with confirmed events in the selected cohort. A download button, a readiness probe or a missing signal proves nothing about installation. StarterKit does not collect these events from VPN nodes by default.
+
+A trusted local integration can pipe newline-delimited JSON into
+`docker compose exec -T remnashop python -m src.infrastructure.dobby.milestones`.
+Each object must contain exactly three fields.
+
+- `login_hash` is the lower-case SHA-256 hex digest of the exported login (32 lower-case hex characters without hyphens, UTF-8).
+- `event` is `configured` for a confirmed application configuration load or `connected` for a successful authenticated tunnel.
+- `at` is the event time in ISO 8601 with a time zone.
+
+Use only verified provider data for this seller. Never include a key, IP address or browsing history. The digest is pseudonymous. Do not log the input. Import a finished batch, then close stdin. Invalid input rolls back the batch. Replays keep only the earliest timestamp per customer and event.

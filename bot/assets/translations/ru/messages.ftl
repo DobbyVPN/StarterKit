@@ -592,14 +592,14 @@ msg-user-subscription-info =
     [0] { unknown }
     *[HAS] { $external_squad }
     }
-    • <b>Первое подключение</b>: { $first_connected_at -> 
-    [0] { unknown }
-    *[HAS] { $first_connected_at }
+    { $first_connected_at ->
+    [0] { "" }
+    *[HAS] • <b>Первое подключение</b>: { $first_connected_at }
     }
-    • <b>Последнее подключение</b>: { $last_connected_at ->
-    [0] { unknown }
-    *[HAS] { $last_connected_at } ({ $node_name })
-    } 
+    { $last_connected_at ->
+    [0] { "" }
+    *[HAS] • <b>Последнее подключение</b>: { $last_connected_at } ({ $node_name })
+    }
     </blockquote>
 
     { hdr-plan }

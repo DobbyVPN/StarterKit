@@ -20,6 +20,8 @@ from src.core.enums import SystemNotificationType, UserNotificationType
 from src.core.utils.validators import parse_int
 from src.telegram.states import RemnashopNotifications
 
+from .getters import SELLER_ALERTS
+
 
 @inject
 async def on_user_type_select(
@@ -213,3 +215,15 @@ async def on_default_route_thread_id_input(
         UpdateDefaultNotificationRouteDto(chat_id=chat_id, thread_id=thread_id),
     )
     await dialog_manager.switch_to(RemnashopNotifications.SYSTEM_DEFAULT_ROUTE)
+
+
+@inject
+async def on_seller_alert(
+    callback: CallbackQuery,
+    widget: Select,
+    dialog_manager: DialogManager,
+    selected_type: SystemNotificationType,
+    toggle_notification: FromDishka[ToggleNotification],
+) -> None:
+    if selected_type in SELLER_ALERTS:
+        await toggle_notification(dialog_manager.middleware_data[USER_KEY], selected_type)

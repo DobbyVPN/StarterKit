@@ -329,6 +329,22 @@ def overview_content(raw: str, index: int) -> str:
         suffix = f",{part:02d}" if part else ""
         return f"{whole:,}".replace(",", " ") + suffix + " ₽"
 
+    funnel = ""
+    if "cohorts" in details:
+        customers, trials, configs, connections, buyers, renewals = details["cohorts"][index]
+        activity = ""
+        if configs:
+            activity += f"Загрузили настройки в приложении — {configs}\n"
+        if connections:
+            activity += f"Подключились к VPN — {connections}\n"
+        funnel = (
+            "<b>Новые клиенты за период</b>\n"
+            f"Зарегистрировались — {customers}\n"
+            f"Получили пробный доступ — {trials}\n"
+            f"{activity}"
+            f"Оплатили — {buyers} · Продлили — {renewals}\n"
+            "<i>Каждый клиент учтён один раз на каждом этапе.</i>\n\n"
+        )
     zone = details["timezone"]
     if zone == "Europe/Moscow":
         zone = "МСК"
@@ -344,6 +360,7 @@ def overview_content(raw: str, index: int) -> str:
         f"[[icon:back|↩️]] Возвраты — {money(refunds)}\n"
         f"[[icon:clock|🕓]] Ожидают оплаты — {pending}\n"
         f"[[icon:warn|⚠️]] Неуспешных платежей — {failed}\n\n"
+        f"{funnel}"
         "<i>Только реальные платежи в рублях по дате смены статуса. "
         "Возвраты из выручки не вычтены.</i>"
     )

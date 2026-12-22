@@ -377,3 +377,111 @@ async def test_one_time_promocode(container: AsyncContainer) -> None:
             await (await req.get(ActivatePromocode))(
                 fresh, ActivatePromocodeDto(code=code, user=fresh)
             )
+
+
+async def test_customer_milestones(container: AsyncContainer) -> None:
+    import hashlib
+    import json
+
+    from sqlalchemy import text
+
+    from src.application.common.dao import UserDao
+    from src.application.common.uow import UnitOfWork
+    from src.application.dto import UserDto
+    from src.core.utils.time import datetime_now
+    from src.infrastructure.dobby.admin import AdminSummaryService
+    from src.infrastructure.dobby.milestones import cohort, first_connection, record_event
+
+    since = datetime_now()
+    telegram_id = random.randint(10**12, 10**13)
+    async with container(scope=Scope.REQUEST) as request:
+        uow, dao = await request.get(UnitOfWork), await request.get(UserDao)
+        async with uow:
+            user = await dao.create(
+                UserDto(telegram_id=telegram_id, name="Test", referral_code=f"m{telegram_id}")
+            )
+            await uow.commit()
+    login = await take_trial(container, user.id)
+    first = datetime_now()
+    later = datetime_now()
+    async with container(scope=Scope.REQUEST) as request:
+        service = await request.get(AdminSummaryService)
+        db = service.session
+        assert await cohort(service, since, datetime_now()) == [1, 1, 0, 0, 0, 0]
+        assert await first_connection(service, user.id) == ""
+        event = {
+            "login_hash": hashlib.sha256(login.encode()).hexdigest(),
+            "event": "connected",
+            "at": later.isoformat(),
+        }
+        for bad in (
+            {"event": "probe"},
+            {"login_hash": "0" * 64},
+            {"at": since.isoformat()},
+            {"at": (later + timedelta(days=1)).isoformat()},
+            {"ip": "unexpected"},
+        ):
+            with pytest.raises(ValueError):
+                await record_event(db, json.dumps(event | bad))
+        for at in (later, first, later):
+            await record_event(db, json.dumps(event | {"at": at.isoformat()}))
+        assert (
+            await db.scalar(
+                text("select connected_at from customer_milestones where user_id=:u"),
+                {"u": user.id},
+            )
+            == first
+        )
+        assert await cohort(service, since, datetime_now()) == [1, 1, 0, 1, 0, 0]
+        await record_event(db, json.dumps(event | {"event": "configured"}))
+        await db.execute(
+            text("update subscriptions set is_trial=false where user_id=:u"), {"u": user.id}
+        )
+        await db.execute(
+            text("""
+            INSERT INTO transactions (user_id,payment_id,status,is_test,purchase_type,
+                gateway_type,pricing,currency,plan_snapshot)
+            SELECT :u,gen_random_uuid(),'COMPLETED',flag,'RENEW','YOOKASSA',
+                jsonb_build_object('final_amount',amount),'RUB','{}'
+            FROM (VALUES (true,199),(false,0)) AS samples(flag,amount)
+        """),
+            {"u": user.id},
+        )
+        assert await cohort(service, since, datetime_now()) == [1, 1, 1, 1, 0, 0]
+        await db.execute(
+            text(
+                "update transactions set is_test=false, "
+                "pricing=jsonb_build_object('final_amount',199) where user_id=:u"
+            ),
+            {"u": user.id},
+        )
+        assert await cohort(service, since, datetime_now()) == [1, 1, 1, 1, 1, 1]
+        await db.execute(
+            text("update transactions set status='REFUNDED' where user_id=:u"), {"u": user.id}
+        )
+        assert await cohort(service, since, datetime_now()) == [1, 1, 1, 1, 0, 0]
+        await db.rollback()
+
+
+async def test_seller_alerts_persist_independently(container: AsyncContainer) -> None:
+    from src.application.common.dao import SettingsDao
+    from src.application.use_cases.settings.commands.notifications import ToggleNotification
+    from src.core.enums import SystemNotificationType, UserNotificationType
+    from src.telegram.routers.dashboard.remnashop.notifications.getters import SELLER_ALERTS
+
+    async def flags():
+        async with container(scope=Scope.REQUEST) as request:
+            settings = await (await request.get(SettingsDao)).get()
+            return {
+                k: settings.notifications.is_enabled(k)
+                for k in (*SystemNotificationType, *UserNotificationType)
+            }
+
+    original = await flags()
+    for kind in SELLER_ALERTS:
+        async with container(scope=Scope.REQUEST) as request:
+            await (await request.get(ToggleNotification)).system(kind)
+        assert await flags() == original | {kind: not original[kind]}
+        async with container(scope=Scope.REQUEST) as request:
+            await (await request.get(ToggleNotification)).system(kind)
+        assert await flags() == original
