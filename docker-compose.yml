@@ -64,13 +64,16 @@ services:
     <<: [*build, *common]
     container_name: starterkit-worker
     hostname: remnashop-taskiq-worker
-    command: taskiq worker src.infrastructure.taskiq.worker:worker --workers 1 --ack-type when_received --tasks-pattern src/infrastructure/taskiq/tasks/*.py -fsd
+    command: python -m src.infrastructure.taskiq.single
+    environment:
+      STARTERKIT_SCHEDULERS: "${STARTERKIT_SCHEDULERS:-1}"
     depends_on:
       remnashop-db: { condition: service_healthy }
       remnashop-redis: { condition: service_healthy }
 
   remnashop-taskiq-scheduler:
     <<: [*build, *common]
+    scale: ${STARTERKIT_SCHEDULERS:-1}
     container_name: starterkit-scheduler
     hostname: remnashop-taskiq-scheduler
     command: taskiq scheduler src.infrastructure.taskiq.scheduler:scheduler
