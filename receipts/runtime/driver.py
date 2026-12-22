@@ -1,6 +1,7 @@
 """Private, headless on Xvfb. No VNC, remote debugging port or host browser."""
 import json, os, re, signal, socketserver, subprocess, time, sys
 from pathlib import Path
+import select, shutil, socket
 import secure, tunnel
 from offline_firefox import offline
 from offline_sale import Firefox
@@ -36,8 +37,7 @@ def execute(ff,js):
     return ff.call("ExecuteScript",dict(script=js,args=[ORIGIN],newSandbox=True,sandbox=None))["value"]
 
 
-def sale(amount):
-    ff=Firefox()
+def sale(amount, ff):
     ff.sock.settimeout(24)
     try:
         ff.amount=amount[:-3]
@@ -46,7 +46,8 @@ def sale(amount):
             time.sleep(.2)
             result=ff.step("fill",ORIGIN)
             if result=="written": break
-            if result not in ("fields","navigation"): raise ValueError
+            if result not in ("fields","navigation"):
+                raise ValueError
         else: raise TimeoutError
         time.sleep(.5)
         if ff.step("verify",ORIGIN)!="filled" or execute(ff,BUTTON) is not True:
@@ -74,13 +75,18 @@ class Request(socketserver.StreamRequestHandler):
             self.connection.settimeout(3)
             amount=self.rfile.readline(24).decode().strip()
             if not re.fullmatch(r"[1-9][0-9]{0,6}[.]00",amount): raise ValueError
-            result={"href":sale(amount)}
-        except Exception:
+            ff = self.server.ready_session
+            self.server.ready_session = None
+            result={"href":sale(amount, ff or Firefox())}
+        except Exception as exc:
+            if DEMO:
+                import traceback
+                print("Stage",type(exc).__name__,[f.lineno for f in traceback.extract_tb(exc.__traceback__)],flush=True)
             result={}
         self.wfile.write(json.dumps(result).encode()+b"\n")
 
 
-def start():
+def run_batch(fd):
     if not offline() or not __debug__: raise RuntimeError
     os.umask(0o077)
     Path('/tmp/home').mkdir(exist_ok=True)
@@ -104,32 +110,89 @@ def start():
     for name in ('sessionstore.jsonlz4','sessionCheckpoints.json','sessionstore.js'):
         (secure.root/name).unlink(missing_ok=True)
     (secure.root/'user.js').write_bytes(Path('/app/prefs').read_bytes())
-    tunnel.start(secure.root,DEMO)
+    tunnel.trust_peer(secure.root)
     quiet=dict(stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     if DEMO and os.getenv("SIM_DEBUG")=="yes": quiet["stderr"]=None
-    subprocess.Popen(["Xvfb",":99","-screen","0","1240x850x24","-nolisten","tcp"],**quiet)
+    display=subprocess.Popen(["Xvfb",":99","-screen","0","1240x850x24","-nolisten","tcp"],**quiet)
     time.sleep(.5)
     browser=subprocess.Popen(["firefox-esr","--marionette","--no-remote","--profile","/profile","about:blank"],**quiet)
     for _ in range(200):
         try:
             ff=Firefox()
-            ff.call("DeleteSession",{})
             break
         except OSError: time.sleep(.15)
     else: raise RuntimeError("Firefox did not open local control socket")
+    # The supervisor keeps listening during shutdown. A new job arriving
+    # while we save the profile stays in the socket backlog for the next batch.
+    idle = int(os.getenv("SIM_IDLE_SECONDS", "60")) if DEMO else 60
+    stopping = False
+    def stop(*_):
+        nonlocal stopping
+        stopping = True
+    signal.signal(signal.SIGTERM, stop)
+    with socketserver.UnixStreamServer("", Request, bind_and_activate=False) as server:
+        server.socket.close()
+        server.socket = socket.socket(fileno=fd)
+        server.ready_session = ff
+        del ff
+        server.timeout = 1
+        deadline = time.monotonic() + idle
+        while not stopping and time.monotonic() < deadline:
+            if browser.poll() is not None:
+                raise RuntimeError("Unexpected browser exit")
+            if select.select([server], [], [], .5)[0]:
+                server.handle_request()
+                deadline = time.monotonic() + idle
+    browser.terminate()
+    if browser.wait(timeout=20) not in (0,-signal.SIGTERM) or not (secure.root/"prefs.js").is_file():
+        raise RuntimeError("Profile was not closed cleanly")
+    display.terminate()
+    display.wait(timeout=4)
+    secure.save(*cipher)
+    for path in secure.root.iterdir():
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+    shutil.rmtree('/tmp/home')
+
+
+def start():
+    if not offline() or not __debug__: raise RuntimeError
+    os.umask(0o077)
+    if not DEMO and (os.environ.get("MODE")!="browser" or not secure.vault.is_file()):
+        raise RuntimeError
+    relay = tunnel.start(DEMO)
     path=Path('/driver/control.sock')
     path.unlink(missing_ok=True)
-    signal.signal(signal.SIGTERM,lambda *_:sys.exit(0))
+    stopping = False
+    def stop(*_):
+        nonlocal stopping
+        stopping = True
+    signal.signal(signal.SIGTERM, stop)
     try:
-        with socketserver.UnixStreamServer(str(path),Request) as server:
-            server.timeout=1
-            while browser.poll() is None: server.handle_request()
-            raise RuntimeError
+        with socket.socket(socket.AF_UNIX) as listener:
+            listener.bind(str(path))
+            listener.listen(8)
+            fd = listener.fileno()
+            while not stopping:
+                if not select.select([listener], [], [], .5)[0]:
+                    continue
+                # A fresh process releases Firefox, Xvfb and encryption buffers together.
+                child = subprocess.Popen(
+                    [sys.executable, "-Bu", __file__, str(fd)], pass_fds=(fd,))
+                while child.poll() is None:
+                    if stopping:
+                        child.terminate()
+                        child.wait(timeout=26)
+                        break
+                    time.sleep(.25)
+                if child.returncode:
+                    raise RuntimeError("Browser batch failed")
     finally:
         path.unlink(missing_ok=True)
-        if browser.poll() is None:
-            browser.terminate()
-            if browser.wait(timeout=20) in (0,-signal.SIGTERM) and (secure.root/"prefs.js").is_file():
-                secure.save(*cipher)
+        relay.shutdown()
 
-if __name__=="__main__": start()
+if __name__=="__main__":
+    if len(sys.argv)==1: start()
+    else: run_batch(int(sys.argv[1]))

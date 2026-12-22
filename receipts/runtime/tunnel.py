@@ -18,7 +18,7 @@ class Relay(socketserver.BaseRequestHandler):
                         pair[src is pair[0]].sendall(data)
         except OSError:pass
 
-def start(root,demo):
+def start(demo):
     assert offline()
     host='lknpd.nalog.ru'
     assert socket.gethostbyname(host)=='127.0.0.1'
@@ -35,7 +35,6 @@ def start(root,demo):
         assert r.status==status
         if status==200: assert r.read(8)==b'{}' and not r.getheader('Set-Cookie')
         c.close()
-    trust_peer(root)
     return listener
 
 def trust_peer(root):

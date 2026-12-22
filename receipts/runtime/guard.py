@@ -24,6 +24,33 @@ MSK = timezone(timedelta(hours=3))
 lock = threading.Lock()
 current = None
 
+# Only receipts acknowledged directly by this gateway can be ruled out as
+# duplicates of a different payment. Losing this cache must fail closed.
+confirmed = {}
+demo_history = []
+
+
+def remember_sale(job, link):
+    now = time.monotonic()
+    for key, (_, expiry) in list(confirmed.items()):
+        if expiry <= now:
+            del confirmed[key]
+    digest = hashlib.sha256(link.encode()).digest()
+    require(digest not in confirmed)
+    if len(confirmed) >= 128:
+        # Forgetting an old receipt only makes future preflight more restrictive.
+        del confirmed[next(iter(confirmed))]
+    confirmed[digest] = (job["payment"], now + 660)
+
+
+def other_sale(job, row):
+    number = row.get("approvedReceiptUuid")
+    if not number or not job.get("payment"):
+        return False
+    digest = hashlib.sha256(reference(number).encode()).digest()
+    payment, expiry = confirmed.get(digest, (None, 0))
+    return payment is not None and payment != job["payment"] and expiry > time.monotonic()
+
 
 def require(ok):
     if not ok:
@@ -89,10 +116,16 @@ def verify_owner(ctx,auth,ids=()):
     ctx["identity"]=hashlib.sha256(auth.encode()).digest()
 
 
+demo_logins=0
+
 def refresh(body):
+    global demo_logins
     require(set(body)=={"refreshToken","deviceInfo"} and isinstance(body["deviceInfo"],dict))
     if DEMO:
         require(body["refreshToken"]=="test")
+        if os.getenv("SIM_SINGLE_LOGIN")=="yes":
+            require(demo_logins==0)
+            demo_logins+=1
         data={"token":"localonly"}
     else:
         data=post("auth/token",body)
@@ -118,7 +151,7 @@ def check_identity(ctx, auth):
 def recent_sales(paid, auth):
     # Never forward dates, offsets, filters or a URL supplied by the browser.
     if DEMO:
-        return {"content": [], "hasMore": False}
+        return {"content": list(demo_history), "hasMore": False}
     require(MODE=="browser")
     def stamp(t):
         return t.astimezone(MSK).isoformat(timespec="milliseconds")
@@ -192,7 +225,7 @@ def preflight(path,auth):
     rows=result["content"]
     require(type(rows) is list and len(rows)<=5 and result["hasMore"] is False)
     for row in rows:
-        require(money(row["totalAmount"])!=money(job["amount"]))
+        require(money(row["totalAmount"])!=money(job["amount"]) or other_sale(job,row))
     require(time.monotonic()<ctx["until"])
     ctx["checked"]=True
     # The UI only needs to know whether to display the first-sale notice.
@@ -237,6 +270,10 @@ def submit(data,auth):
         result=post("income",payload,auth)
     # Persist the authoritative response without waiting for the browser to render.
     link=reference(result["approvedReceiptUuid"])
+    remember_sale(job,link)
+    if DEMO:
+        demo_history.append(dict(totalAmount=job["amount"],approvedReceiptUuid=result["approvedReceiptUuid"]))
+        del demo_history[:-5]
     send(ctx["out"],dict(payment=job["payment"],amount=job["amount"],href=link))
     return result
 

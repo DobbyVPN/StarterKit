@@ -137,6 +137,36 @@ class OwnerCheck(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.guard.preflight(self.lookup,"Bearer synthetic")
 
+    def test_same_price_only_excludes_another_confirmed_payment(self):
+        guard = self.guard
+        self.prepare_lookup()
+        guard.current["job"]["payment"] = "next"
+        row = dict(totalAmount="199", approvedReceiptUuid="known001")
+        first = dict(payment="first")
+        link = guard.reference(row["approvedReceiptUuid"])
+        self.assertFalse(guard.other_sale(first, row))
+        guard.remember_sale(first, link)
+        self.assertFalse(guard.other_sale(first, row))
+        with self.assertRaises(ValueError):
+            guard.remember_sale(guard.current["job"], link)
+        with patch.object(guard, "recent_sales", return_value=dict(content=[row], hasMore=False)):
+            self.assertEqual(guard.preflight(self.lookup, "Bearer synthetic")["content"], [{}])
+        with patch.object(guard.time, "monotonic", return_value=time.monotonic()+700):
+            self.assertFalse(guard.other_sale(guard.current["job"], row))
+        guard.confirmed.clear()
+        self.assertFalse(guard.other_sale(guard.current["job"], row))
+
+    def test_unknown_same_price_still_blocks_even_with_known_neighbor(self):
+        self.prepare_lookup()
+        guard = self.guard
+        guard.current["job"]["payment"] = "next"
+        guard.remember_sale(dict(payment="first"), guard.reference("known001"))
+        rows = [dict(totalAmount="199", approvedReceiptUuid=n) for n in ("known001","unknown2")]
+        with patch.object(guard, "recent_sales", return_value=dict(content=rows, hasMore=False)):
+            with self.assertRaises(ValueError):
+                guard.preflight(self.lookup, "Bearer synthetic")
+        self.assertFalse(guard.current.get("checked"))
+
     def test_repeat_expires(self):
         self.prepare_lookup()
         self.response.read.return_value=b'{"content":[],"hasMore":false}'

@@ -23,3 +23,4 @@ user_pref("network.manage-offline-status",false);
 user_pref("browser.offline",false);
 user_pref("network.dns.disableIPv6",true);
 user_pref("network.dns.localDomains","lknpd.nalog.ru");
+user_pref("dom.ipc.processPrelaunch.enabled",false);
