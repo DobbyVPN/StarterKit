@@ -187,14 +187,10 @@ umask 077
 if [ "$MODE" = sales ]; then
     brand=data/assets/brand
     docs=${INSTALL_DOCUMENTS_DIR:-$brand}
-    if [ -n "${INSTALL_DOCUMENTS_DIR-}" ] || { [ -f "$docs/terms.html" ] && [ -f "$docs/privacy.html" ]; }; then
+    if [ -f "$docs/terms.html" ] || [ -f "$docs/privacy.html" ]; then
         need python3 "Install Python 3 to validate documents."
         python3 -I bot/src/core/public_docs.py "$docs" "$brand"
-        say "Validated terms.html and privacy.html"
-    elif [ "${INSTALL_REQUIRE_DOCUMENTS:-0}" = 1 ]; then
-        fail "Missing terms.html or privacy.html"
-    else
-        say "WARNING: missing terms.html or privacy.html. Set INSTALL_DOCUMENTS_DIR before launch." >&2
+        say "Validated supplied customer documents"
     fi
 fi
 mkdir -p "$DATA_DIR"

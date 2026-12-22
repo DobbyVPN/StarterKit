@@ -24,7 +24,7 @@ git clone https://github.com/DobbyVPN/StarterKit.git && cd StarterKit && sh inst
 
 Keep `bot/.env`, private keys and subscription links private. You can [customize the bot](docs/branding.md) without Telegram Premium.
 
-Before sales, configure [customer documents](docs/seller.md#customer-documents).
+Optionally add your own [customer documents](docs/seller.md#customer-documents).
 
 ## Monitoring
 

@@ -32,8 +32,12 @@ def validate(path: Path) -> bytes:
 
 
 def install(source: Path, dest: Path) -> None:
-    docs = {name: validate(source / name) for name in ("terms.html", "privacy.html")}
-    if source.resolve() == dest.resolve():
+    docs = {
+        name: validate(source / name)
+        for name in ("terms.html", "privacy.html")
+        if (source / name).exists() or (source / name).is_symlink()
+    }
+    if not docs or source.resolve() == dest.resolve():
         return
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest) as tmp:

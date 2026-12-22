@@ -114,11 +114,11 @@ In polling mode, startup must remove the webhook with pending updates preserved 
 
 ## Customer documents
 
-For sales, prepare your own UTF-8 files `terms.html` and `privacy.html` outside Git. Use plain text, balanced b, i, u, s, code, pre tags and links with HTTPS or mailto. Escape ampersands as `&amp;`. Maximum 4096 UTF-16 units per file including markup. Use Python 3.11+.
+Both documents are optional. Supply either or both of your own UTF-8 files `terms.html` and `privacy.html` outside Git. Use plain text, balanced b, i, u, s, code, pre tags and links with HTTPS or mailto. Escape ampersands as `&amp;`. Maximum 4096 UTF-16 units per file including markup. Use Python 3.11+.
 
 ```sh
-INSTALL_DOCUMENTS_DIR=/private/seller-docs INSTALL_REQUIRE_DOCUMENTS=1 sh install.sh
+INSTALL_DOCUMENTS_DIR=/private/seller-docs sh install.sh
 sh scripts/doctor.sh
 ```
 
-The installer validates both files before replacing the pair in `data/assets/brand`. Omit the source on reruns to preserve installed files. Preview without documents gives a warning. Strict setup and the sales readiness check require both. This does not switch off existing sales. Restart the bot after manual edits. Check the terms and privacy buttons in Information and both checkout flows in private. If using a custom BOT_THEME_DIR, put both files there as well. If the registration rules gate is enabled, verify its separate external URL.
+The installer checks supplied files before replacing them in `data/assets/brand`. Omitted files keep their previous versions. Setup and readiness checks work without documents. Only installed documents have buttons in Information and both checkout flows. Restart the bot after manual edits. If using a custom BOT_THEME_DIR, put your files there as well. If the registration rules gate is enabled, verify its separate external URL.

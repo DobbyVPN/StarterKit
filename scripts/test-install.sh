@@ -60,12 +60,22 @@ grep -qx DOBBY_ISOLATED_LIST=yes bot/.env
 mkdir -p "$tmp/seller/bot"; cp install.sh "$tmp/seller"; cp bot/.env.example "$tmp/seller/bot"; cd "$tmp/seller"
 mkdir -p bot/src/core legal
 cp "$validator" bot/src/core/
-export INSTALL_REQUIRE_DOCUMENTS=1 INSTALL_DOCUMENTS_DIR="$PWD/legal"
-if run_setup 2>/dev/null; then exit 1; fi
+export INSTALL_DOCUMENTS_DIR="$PWD/legal"
+run_setup
+test ! -e data/assets/brand/privacy.html
+test ! -e data/assets/brand/terms.html
 echo '<b>Offer</b>' > legal/terms.html
+run_setup
+cmp legal/terms.html data/assets/brand/terms.html
+test ! -e data/assets/brand/privacy.html
 echo '{{draft}}' > legal/privacy.html
 if run_setup 2>/dev/null; then exit 1; fi
 echo 'Privacy' > legal/privacy.html
 run_setup
 cmp legal/privacy.html data/assets/brand/privacy.html
 cmp legal/terms.html data/assets/brand/terms.html
+mv legal/terms.html expected-terms
+echo 'Updated policy' > legal/privacy.html
+run_setup
+cmp expected-terms data/assets/brand/terms.html
+cmp legal/privacy.html data/assets/brand/privacy.html
