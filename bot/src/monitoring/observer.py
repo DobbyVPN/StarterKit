@@ -200,7 +200,14 @@ async def deliver(
 
 
 async def tick(
-    plan: Plan, inbox: Path, store: Path, now: int, publish: Publish, *, session: str = ""
+    plan: Plan,
+    inbox: Path,
+    store: Path,
+    now: int,
+    publish: Publish,
+    *,
+    session: str = "",
+    delivery_chat: int | None = None,
 ) -> int:
     with (store / "monitor.lock").open("a") as lock:
         try:
@@ -213,6 +220,13 @@ async def tick(
         )
         if state["route"] != plan.route or set(state["nodes"]) - plan.nodes.keys():
             raise ValueError("Monitoring route or inventory changed; archive old state first")
+        # Message IDs belong to one chat. Preserve the probe history, but
+        # announce active incidents anew after a confirmed migration.
+        chat = delivery_chat if delivery_chat is not None else plan.chat
+        if state.get("delivery_chat", plan.chat) != chat:
+            for node in state["nodes"].values():
+                node["sent"] = {}
+        state["delivery_chat"] = chat
         for name, spec in plan.nodes.items():
             node = state["nodes"].setdefault(name, {})
             await asyncio.to_thread(observe, node, spec["streams"], inbox / name, now)

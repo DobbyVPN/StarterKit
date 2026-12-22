@@ -16,6 +16,7 @@ from src.monitoring.route import (
     new_approval,
     owner_request,
 )
+from src.telegram.monitor_migration import successor, validate_successor
 
 router = Router(name=__name__)
 
@@ -47,18 +48,22 @@ async def monitor_route(
         return
     try:
         plan = configured(owner, bot.id)
-        expected = [str(plan.chat)]
+        migrated = await successor(bot, plan)
+        expected = [str(migrated or plan.chat)]
         if plan.topic is not None:
             expected.append(str(plan.topic))
         if (command.args or "").split() != expected:
             raise ValueError
-        target = await bot.get_chat(chat_id=plan.chat)
-        if not matches_target(plan, target):
-            raise ValueError
+        if migrated is not None:
+            await validate_successor(bot, plan, migrated)
+        else:
+            target = await bot.get_chat(chat_id=plan.chat)
+            if not matches_target(plan, target):
+                raise ValueError
     except Exception:
         await message.answer("Проверьте локальный маршрут, ID группы и настройки тем.")
         return
-    await redis.set(key, new_approval(plan))
+    await redis.set(key, new_approval(plan, migrated))
     await message.answer(
         "Маршрут подтверждён. При следующей проверке бот отправит сообщение в группу."
     )

@@ -17,8 +17,16 @@ from src.core.config import AppConfig
 from src.infrastructure.taskiq.broker import broker
 from src.infrastructure.taskiq.schedules import MONITOR_LABELS
 from src.monitoring.observer import Plan, tick
-from src.monitoring.route import ROOT, activation, approval_key, configured, matches_target
+from src.monitoring.route import (
+    ROOT,
+    activation,
+    approval_key,
+    configured,
+    destination,
+    matches_target,
+)
 from src.monitoring.status import snapshot, status_key
+from src.telegram.monitor_migration import check_migration
 
 
 class _ThreadOptions(TypedDict, total=False):
@@ -36,10 +44,12 @@ class Topic:
         if [chat, topic] != self.plan.route[-2:]:
             raise ValueError
         bot, plan = self.bot, self.plan
+        delivery = destination(plan, self.session)
+        chat = delivery.chat
         target = await bot.get_chat(chat_id=chat)
         if activation(plan, await self.redis.get(approval_key(bot.id))) != self.session:
             raise ValueError
-        if not matches_target(plan, target):
+        if not matches_target(delivery, target):
             raise ValueError
         body = personalize(body)
         if mid is not None:
@@ -80,6 +90,10 @@ async def monitor_task(
         if session is None:
             return
 
+        try:
+            await check_migration(bot, redis, plan, session)
+        except Exception:
+            logger.warning("Cannot check monitor group migration")
         failures = await tick(
             plan,
             ROOT / "inbox",
@@ -87,6 +101,7 @@ async def monitor_task(
             int(time.time()),
             Topic(bot, redis, plan, session).publish,
             session=session,
+            delivery_chat=destination(plan, session).chat,
         )
         if failures:
             logger.error("Monitor delivery failed. No alternative destination used")

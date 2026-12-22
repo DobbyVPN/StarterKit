@@ -266,3 +266,99 @@ async def test_connected_uses_current_approval_only(thread: int | None, tmp_path
         with pytest.raises(ValueError):
             await t.publish(t.plan.chat, thread, "stale", None)
     t.bot.send_message.assert_awaited_once()
+
+
+def migrated_group():
+    from aiogram.exceptions import TelegramMigrateToChat  # noqa: PLC0415
+    from aiogram.methods import GetChatMemberCount  # noqa: PLC0415
+
+    topic = setup_topic(None, -12345)
+    new = -1001234567890
+    topic.bot.get_chat_member_count.side_effect = TelegramMigrateToChat(
+        method=GetChatMemberCount(chat_id=topic.plan.chat),
+        message="upgraded",
+        migrate_to_chat_id=new,
+    )
+    target = topic.bot.get_chat.return_value
+    target.id = new
+    target.permissions = SimpleNamespace(can_send_messages=True)
+    topic.bot.get_chat_member.side_effect = lambda chat_id, user_id: SimpleNamespace(
+        status="creator" if user_id == 10 else "member"
+    )
+    return topic, new
+
+
+async def test_migration_requires_private_confirmation(monkeypatch):
+    from src.telegram.monitor_migration import check_migration  # noqa: PLC0415
+
+    topic, new = migrated_group()
+    monkeypatch.setenv("DOBBY_MONITOR_ENABLED", "1")
+    monkeypatch.setattr(monitor, "configured", lambda *_: topic.plan)
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=10, type="private"),
+        from_user=SimpleNamespace(id=10),
+        answer=AsyncMock(),
+    )
+    user = SimpleNamespace(telegram_id=10, role=Role.OWNER)
+    cfg = SimpleNamespace(bot=SimpleNamespace(owner_id=10))
+    cmd = SimpleNamespace(command="monitor_on", args=str(new))
+    args = (message, cmd, user, cfg, topic.redis, topic.bot)
+    topic.redis.set.side_effect = [True, True, False]
+    await check_migration(topic.bot, topic.redis, topic.plan, "")
+    await check_migration(topic.bot, topic.redis, topic.plan, "")
+    topic.bot.send_message.assert_awaited_once()
+    prompt = topic.bot.send_message.await_args.kwargs
+    assert prompt["chat_id"] == 10 and f"/monitor_on {new}" in prompt["text"]
+    assert all(c.args[0].startswith("monitor:migration:") for c in topic.redis.set.await_args_list)
+    topic.redis.set.reset_mock(side_effect=True)
+    topic.bot.send_message.reset_mock()
+    with pytest.raises(ValueError):
+        await topic.publish(topic.plan.chat, None, "alert", None)
+    topic.bot.send_message.assert_not_awaited()
+    message.chat.type = "group"
+    await monitor.monitor_route(*args)
+    message.chat.type = "private"
+    user.role = Role.ADMIN
+    await monitor.monitor_route(*args)
+    user.role = Role.OWNER
+    for cmd.args in (str(new - 1), str(topic.plan.chat), f"{new} 42"):
+        await monitor.monitor_route(*args)
+    topic.redis.set.assert_not_awaited()
+    cmd.args = str(new)
+    await monitor.monitor_route(*args)
+    topic.redis.set.assert_awaited_once()
+    key, value = topic.redis.set.await_args.args
+    assert key == "monitor:approved:20"
+    session = activation(topic.plan, value)
+    assert session
+    assert activation(topic.plan, value[:-1] + b"1") is None
+    assert activation(setup_topic(None, -9876).plan, value) is None
+    topic.session = session
+    topic.redis.get.return_value = value.decode()
+    await topic.publish(topic.plan.chat, None, "alert", None)
+    assert topic.bot.send_message.await_args.kwargs["chat_id"] == new
+    topic.redis.get.return_value = None
+    with pytest.raises(ValueError):
+        await topic.publish(topic.plan.chat, None, "alert", None)
+    topic.bot.send_message.assert_awaited_once()
+
+
+@pytest.mark.parametrize("reason", ["public", "forum", "cannot_send", "left", "not_admin"])
+async def test_unsafe_migration_rejected(reason):
+    from src.telegram.monitor_migration import validate_successor  # noqa: PLC0415
+
+    topic, new = migrated_group()
+    target = topic.bot.get_chat.return_value
+    if reason == "public":
+        target.username = "public"
+    elif reason == "forum":
+        target.is_forum = True
+    elif reason == "cannot_send":
+        target.permissions.can_send_messages = False
+    else:
+        topic.bot.get_chat_member.side_effect = [
+            SimpleNamespace(status="member" if reason == "not_admin" else "creator"),
+            SimpleNamespace(status="left" if reason == "left" else "member"),
+        ]
+    with pytest.raises(ValueError):
+        await validate_successor(topic.bot, topic.plan, new)
