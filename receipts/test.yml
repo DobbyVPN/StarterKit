@@ -1,4 +1,9 @@
 services:
+  npd-firefox:
+    logging: {driver: local}
+    environment: {SIM_IDLE_SECONDS: "${SIM_IDLE_SECONDS:-2}"}
+  npd-guard:
+    environment: {SIM_SINGLE_LOGIN: "yes"}
   verify:
     image: starterkit-local-preview:28debcc
     pull_policy: never

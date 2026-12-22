@@ -102,8 +102,57 @@ async def scenario(mode, amount, root):
             bot.edit_message_reply_markup.assert_not_awaited()
 
 
+async def burst(root, count=4):
+    ledger.ROOT = root
+    ledger.initialize(root, "456")
+    paid = datetime.now(timezone.utc).isoformat()
+    orders = {uuid4(): n+100 for n in range(count)}
+    async def get_tx(pid):
+        await asyncio.sleep(0)
+        return Obj(payment_id=pid,user_id=orders[pid],is_test=False,
+                   gateway_type=PaymentGatewayType.YOOKASSA,currency=Currency.RUB,
+                   status=TransactionStatus.COMPLETED, plan_snapshot=Obj(duration=30),
+                   pricing=Obj(final_amount=Decimal("199.00")))
+    async def fetch(pid):
+        await asyncio.sleep(0)
+        return dict(id=str(pid),recipient=dict(account_id="456"),status="succeeded",
+                    paid=True,test=False,amount=dict(value="199.00",currency="RUB"),captured_at=paid)
+    tx=Obj(get_by_payment_id=get_tx)
+    users=Obj(get_by_id=AsyncMock(side_effect=lambda uid: Obj(id=uid,telegram_id=uid+1000)))
+    gateway=Obj(data=Obj(settings=Obj(shop_id="456")),receipt_payment=fetch)
+    bot=AsyncMock()
+    async def run(pid):
+        with closing(ledger.connect()) as db:
+            await collect(db,await get_tx(pid),fetch)
+            await browser_step(db,tx,gateway)
+    await asyncio.gather(*(run(pid) for pid in [*orders,next(iter(orders))]))
+    with closing(ledger.connect()) as db:
+        states=[r[0] for r in db.execute("SELECT state FROM jobs")]
+        assert states==["document"]*count, states
+        assert db.execute("SELECT count(*) FROM browser_attempts").fetchone()[0]==count
+        for _ in orders:
+            await follow_up(db,tx,gateway,"simulation")
+        await flush(db,tx,users,bot,999)
+        await flush(db,tx,users,bot,999)
+        assert bot.send_message.await_count==count
+        links={c.kwargs["chat_id"]:c.kwargs["reply_markup"].inline_keyboard[0][0].url
+               for c in bot.send_message.await_args_list}
+        assert links=={uid+1000:ledger.receipt_url("000000000000","demo"+pid.hex)
+                       for pid,uid in orders.items()}
+        assert db.execute("SELECT count(*) FROM jobs WHERE state='sent'").fetchone()[0]==count
+    print("OK · concurrent payments",count,"plus duplicate, isolated delivery")
+
+
 async def main():
     assert os.environ["NPD_BRIDGE"]=="simulation" and __debug__
+    for i in range(int(os.getenv("SIM_BATCHES","1"))):
+        with tempfile.TemporaryDirectory() as tmp:
+            await burst(Path(tmp))
+        if os.getenv("SIM_BATCHES"):
+            print("round",i+1,flush=True)
+            await asyncio.sleep(4)
+    if os.getenv("SIM_BATCHES"):
+        return
     for mode,amount in [("normal","199.00"),("normal","1799.00"),("pause","555.00"),("mismatch","555.00"),("refund","999.00")]:
         with tempfile.TemporaryDirectory() as tmp:
             await scenario(mode,amount,Path(tmp))

@@ -55,7 +55,7 @@ services:
     memswap_limit: 1024m
     shm_size: 256m
     cpus: 1.0
-    pids_limit: 256
+    pids_limit: 384
     sysctls: {net.ipv4.ip_unprivileged_port_start: 0}
     extra_hosts: ["lknpd.nalog.ru:127.0.0.1"]
     environment: {MODE: simulation, DISPLAY: ":99", HOME: /tmp/home, LD_LIBRARY_PATH: /usr/lib/firefox-esr}

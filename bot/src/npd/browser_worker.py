@@ -1,5 +1,6 @@
 """Consume confirmed YooKassa jobs using a private bridge or the test adapter."""
 
+import asyncio
 import os
 import sqlite3
 from typing import Any
@@ -9,6 +10,10 @@ from .bridge import Bridge
 from .browser_preview import PreviewCabinet
 from .issuer import issue_one
 from .recovery import _recheck
+
+# One receipt worker per shop. Queue before selecting the oldest job, so
+# simultaneous callbacks cannot all choose the same payment or burn IPC timeouts.
+_browser = asyncio.Lock()
 
 
 async def browser_step(
@@ -37,6 +42,7 @@ async def browser_step(
     cabinet: PreviewCabinet | Bridge
     if mode == "preview":
         cabinet = PreviewCabinet(exchange, session_active=session_active)
-    else:
-        cabinet = Bridge(db, recheck, mode)
-    return await issue_one(db, cabinet, recheck=recheck)
+        return await issue_one(db, cabinet, recheck=recheck)
+    cabinet = Bridge(db, recheck, mode)
+    async with _browser:
+        return await issue_one(db, cabinet, recheck=recheck)
