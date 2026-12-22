@@ -17,7 +17,7 @@ class SetUserSubscriptionDto:
     duration: int
 
 
-class SetUserSubscription(Interactor[SetUserSubscriptionDto, None]):
+class SetUserSubscription(Interactor[SetUserSubscriptionDto, tuple[UserDto, SubscriptionDto]]):
     required_permission = Permission.USER_SUBSCRIPTION_EDITOR
 
     def __init__(
@@ -34,7 +34,9 @@ class SetUserSubscription(Interactor[SetUserSubscriptionDto, None]):
         self.subscription_dao = subscription_dao
         self.remnawave = remnawave
 
-    async def _execute(self, actor: UserDto, data: SetUserSubscriptionDto) -> None:
+    async def _execute(
+        self, actor: UserDto, data: SetUserSubscriptionDto
+    ) -> tuple[UserDto, SubscriptionDto]:
         async with self.uow:
             target_user = await self.user_dao.get_by_id(data.user_id)
             if not target_user:
@@ -87,3 +89,4 @@ class SetUserSubscription(Interactor[SetUserSubscriptionDto, None]):
             f"{actor.log} Set subscription with plan '{data.plan_id}' duration "
             f"'{data.duration}' for user '{data.user_id}'"
         )
+        return target_user, new_subscription

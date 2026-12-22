@@ -8,7 +8,7 @@ from src.application.common import Interactor, Remnawave
 from src.application.common.dao import SettingsDao, SubscriptionDao, UserDao
 from src.application.common.policy import Permission
 from src.application.common.uow import UnitOfWork
-from src.application.dto import RequirementSettingsDto, SettingsDto, UserDto
+from src.application.dto import RequirementSettingsDto, SettingsDto, SubscriptionDto, UserDto
 from src.core.enums import SubscriptionStatus
 from src.core.utils.time import datetime_now
 
@@ -201,7 +201,9 @@ class AddSubscriptionDurationDto:
     days: int
 
 
-class AddSubscriptionDuration(Interactor[AddSubscriptionDurationDto, None]):
+class AddSubscriptionDuration(
+    Interactor[AddSubscriptionDurationDto, tuple[UserDto, SubscriptionDto]]
+):
     required_permission = Permission.USER_SUBSCRIPTION_EDITOR
 
     def __init__(
@@ -216,7 +218,9 @@ class AddSubscriptionDuration(Interactor[AddSubscriptionDurationDto, None]):
         self.subscription_dao = subscription_dao
         self.remnawave = remnawave
 
-    async def _execute(self, actor: UserDto, data: AddSubscriptionDurationDto) -> None:
+    async def _execute(
+        self, actor: UserDto, data: AddSubscriptionDurationDto
+    ) -> tuple[UserDto, SubscriptionDto]:
         async with self.uow:
             target_user = await self.user_dao.get_by_id(data.user_id)
             subscription = await self.subscription_dao.get_current(data.user_id)
@@ -243,6 +247,7 @@ class AddSubscriptionDuration(Interactor[AddSubscriptionDurationDto, None]):
             f"{actor.log} {'Added' if data.days > 0 else 'Subtracted'} '{abs(data.days)}' "
             f"days to subscription for '{target_user.remna_name}'"
         )
+        return target_user, subscription
 
 
 @dataclass(frozen=True)
