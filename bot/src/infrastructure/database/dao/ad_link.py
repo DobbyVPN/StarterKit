@@ -3,7 +3,7 @@ from typing import Optional
 from adaptix import Retort
 from adaptix.conversion import ConversionRetort
 from loguru import logger
-from sqlalchemy import delete, distinct, func, select
+from sqlalchemy import Numeric, cast, column, delete, func, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao import AdLinkDao
@@ -78,59 +78,51 @@ class AdLinkDaoImpl(AdLinkDao):
         return False
 
     async def get_stats(self, link_id: int) -> AdLinkStatsDto:
-        registrations = (
-            await self.session.scalar(select(func.count(User.id)).where(User.ad_link_id == link_id))
-            or 0
-        )
-
-        trials = (
-            await self.session.scalar(
-                select(func.count(User.id)).where(
-                    User.ad_link_id == link_id,
-                    User.is_trial_available.is_(False),
-                )
-            )
-            or 0
-        )
-
-        # Users with at least one paid purchase (final_amount > 0).
-        paid_buyers_filter = (
-            User.ad_link_id == link_id,
-            Transaction.status == TransactionStatus.COMPLETED,
-            Transaction.pricing["final_amount"].as_float() > 0,
-        )
-
-        buyers = (
-            await self.session.scalar(
-                select(func.count(distinct(User.id)))
-                .join(Transaction, Transaction.user_id == User.id)
-                .where(*paid_buyers_filter)
-            )
-            or 0
-        )
-
-        # Buyers who also activated their trial.
-        trial_buyers = (
-            await self.session.scalar(
-                select(func.count(distinct(User.id)))
-                .join(Transaction, Transaction.user_id == User.id)
-                .where(*paid_buyers_filter, User.is_trial_available.is_(False))
-            )
-            or 0
-        )
-
-        amounts_stmt = (
+        # Trial eligibility also expires on a direct purchase. Only a recorded
+        # activation survives conversion of a trial subscription in place.
+        milestones = table("customer_milestones", column("user_id"), column("trial_at"))
+        amount = cast(Transaction.pricing["final_amount"].as_string(), Numeric)
+        paid = (
             select(
-                Transaction.currency.label("currency"),
-                func.sum(Transaction.pricing["final_amount"].as_float()).label("total"),
+                Transaction.user_id,
+                Transaction.updated_at,
+                Transaction.currency,
+                amount.label("amount"),
             )
             .join(User, User.id == Transaction.user_id)
             .where(
                 User.ad_link_id == link_id,
                 Transaction.status == TransactionStatus.COMPLETED,
-                Transaction.pricing["final_amount"].as_float() > 0,
+                Transaction.is_test.is_(False),
+                amount > 0,
             )
-            .group_by(Transaction.currency)
+            .subquery()
+        )
+
+        # Count each buyer once. Renewals contribute to revenue, not conversions.
+        buyers_by_user = (
+            select(paid.c.user_id, func.min(paid.c.updated_at).label("first_paid_at"))
+            .group_by(paid.c.user_id)
+            .subquery()
+        )
+        trial_at = milestones.c.trial_at
+        first_paid_at = buyers_by_user.c.first_paid_at
+        counts = (
+            select(
+                func.count(User.id),
+                func.count(trial_at),
+                func.count(first_paid_at),
+                func.count().filter(trial_at <= first_paid_at),
+            )
+            .select_from(User)
+            .outerjoin(milestones, milestones.c.user_id == User.id)
+            .outerjoin(buyers_by_user, buyers_by_user.c.user_id == User.id)
+            .where(User.ad_link_id == link_id)
+        )
+        registrations, trials, buyers, trial_buyers = (await self.session.execute(counts)).one()
+
+        amounts_stmt = select(paid.c.currency, func.sum(paid.c.amount).label("total")).group_by(
+            paid.c.currency
         )
         amounts_rows = (await self.session.execute(amounts_stmt)).mappings().all()
 
