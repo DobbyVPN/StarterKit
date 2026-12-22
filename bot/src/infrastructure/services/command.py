@@ -9,6 +9,7 @@ from loguru import logger
 from src.application.common import TranslatorHub
 from src.core.config import AppConfig
 from src.core.enums import Command, Locale
+from src.core.seller import manual, owner_only
 from src.npd import ledger
 
 
@@ -16,6 +17,9 @@ def owner_commands() -> list[BotCommand]:
     items = [BotCommand(command="status", description="📊 Сводка за сегодня")]
     if os.getenv("DOBBY_MONITOR_ENABLED") == "1":
         items.append(BotCommand(command="monitor", description="📡 Состояние подключений"))
+    if manual():
+        items.append(BotCommand(command="add", description="➕ Добавить без Telegram"))
+        return items
     if ledger.enabled():
         items.append(BotCommand(command="receipts", description="🧾 Чеки и налоги"))
     items.append(BotCommand(command="access", description="⚙️ Витрина и продажи"))
@@ -54,10 +58,11 @@ class CommandService:
                     description=i18n.get(cmd.value.description),
                 )
                 for cmd in Command
+                if not manual() or cmd != Command.RULES
             ]
 
             success = await self.bot.set_my_commands(
-                commands=commands,
+                commands=[] if owner_only() else commands,
                 scope=BotCommandScopeAllPrivateChats(),
                 language_code=lang,
             )

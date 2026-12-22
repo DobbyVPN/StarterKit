@@ -1,3 +1,4 @@
+import os
 from typing import Optional
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from src.application.common.referral_bonus import ReferralFriendBonus
 from src.application.common.uow import UnitOfWork
 from src.application.use_cases.gateways.commands.payment import ProcessPayment
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
+from src.core.seller import manual
 
 from .admin import AdminSummaryService, ClientViewStore, RedisClientViewStore
 from .backend import DobbyBackend, ExportTrigger
@@ -75,6 +77,8 @@ class DobbyProvider(Provider):
     def get_exporter(self, config: DobbyConfig) -> UserExporter:
         if not config.sftp_host:
             return FileUserExporter(config.export_path)
+        if manual() and os.getenv("DOBBY_ISOLATED_LIST") != "yes":
+            raise ValueError("Confirm separate SFTP account list before manual export")
         if not config.sftp_host_key:
             raise ValueError("DOBBY_SFTP_HOST_KEY is required with DOBBY_SFTP_HOST")
         return SftpUserExporter(

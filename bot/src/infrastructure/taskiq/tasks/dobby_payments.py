@@ -3,6 +3,7 @@ from uuid import UUID
 
 from dishka.integrations.taskiq import FromDishka, inject
 
+from src.core.seller import manual
 from src.infrastructure.dobby.payment_check import PaymentStatusChecker
 from src.infrastructure.taskiq.broker import broker
 from src.infrastructure.taskiq.schedules import PERIODIC
@@ -16,6 +17,8 @@ from src.infrastructure.taskiq.schedules import PERIODIC
 async def watch_payment_task(
     payment_id: UUID, delay: int, checker: FromDishka[PaymentStatusChecker]
 ) -> None:
+    if manual():
+        return
     await asyncio.sleep(delay)
     next_delay = await checker.fast_check(payment_id)
     if next_delay is not None:
@@ -27,4 +30,6 @@ async def watch_payment_task(
 @broker.task(**PERIODIC["dobby_payments:sweep_pending_payments_task"])
 @inject(patch_module=True)
 async def sweep_pending_payments_task(checker: FromDishka[PaymentStatusChecker]) -> None:
+    if manual():
+        return
     await checker.sweep()

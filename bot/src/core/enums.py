@@ -215,6 +215,7 @@ class OAuthProvider(StrEnum):
 
 
 class AuthType(StrEnum):
+    MANUAL = auto()
     TELEGRAM = auto()
     EMAIL = auto()
     GOOGLE = auto()

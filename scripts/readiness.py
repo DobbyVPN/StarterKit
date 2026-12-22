@@ -15,6 +15,7 @@ from src.monitoring.status import status_key
 
 def check(redis, env):
     complete = True
+    print("Mode", env.get("DOBBY_ACCESS_MODE", "sales"))
     if not redis.get("starterkit:worker:tick"):
         print("Waiting for scheduled worker activity (allow two minutes)")
         complete = False
@@ -106,12 +107,17 @@ if __name__ == "__main__":
                 raise ValueError
         print("Bot HTTP, PostgreSQL and Redis ready")
         stage = "Sales settings. Check database connectivity and migrations"
-        sales = sales_check(asyncio.run(sales_snapshot(os.environ)))
+        if os.getenv("DOBBY_ACCESS_MODE", "sales") == "manual":
+            sales = os.getenv("DOBBY_ISOLATED_LIST") == "yes"
+            if not sales:
+                print("Confirm a separate provider list for manual access")
+        else:
+            sales = sales_check(asyncio.run(sales_snapshot(os.environ)))
         stage = "Worker and monitoring. Check Redis, route and worker logs"
         with Redis.from_url(RedisConfig().dsn,socket_timeout=4) as client:
             services = check(client,os.environ)
         if services and sales:
-            print("Local checks passed. Verify Telegram, provider delivery and checkout separately.")
+            print("Local checks passed. Verify Telegram, provider delivery and any enabled checkout separately.")
         sys.exit(0 if services and sales else 2)
     except Exception:
         sys.exit("Check failed: " + stage + ".")
