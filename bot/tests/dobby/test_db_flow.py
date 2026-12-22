@@ -485,3 +485,95 @@ async def test_seller_alerts_persist_independently(container: AsyncContainer) ->
         async with container(scope=Scope.REQUEST) as request:
             await (await request.get(ToggleNotification)).system(kind)
         assert await flags() == original
+
+
+async def test_ad_link_tracks_activations_and_non_test_sales(container: AsyncContainer) -> None:
+    from decimal import Decimal
+    from uuid import uuid4
+
+    from src.application.common.dao import AdLinkDao, TransactionDao, UserDao
+    from src.application.common.uow import UnitOfWork
+    from src.application.dto import (
+        AdLinkDto,
+        AdLinkStatsDto,
+        PlanSnapshotDto,
+        PriceDetailsDto,
+        TransactionDto,
+        UserDto,
+    )
+    from src.core.enums import Currency, PaymentGatewayType, PurchaseType, TransactionStatus
+
+    base = random.randint(10**12, 10**13)
+    async with container(scope=Scope.REQUEST) as request:
+        links = await request.get(AdLinkDao)
+        users = await request.get(UserDao)
+        uow = await request.get(UnitOfWork)
+        async with uow:
+            link = await links.create(AdLinkDto(name="Campaign", code=f"ad{base}"))
+            customers = [
+                await users.create(
+                    UserDto(
+                        telegram_id=base + i,
+                        name="Customer",
+                        referral_code=f"r{base + i}",
+                        ad_link_id=link.id,
+                    )
+                )
+                for i in range(5)
+            ]
+            await uow.commit()
+    converted, trial_only, direct, pending, tester = customers
+    try:
+        await take_trial(container, converted.id)
+        await take_trial(container, trial_only.id)
+        async with container(scope=Scope.REQUEST) as request:
+            users = await request.get(UserDao)
+            payments = await request.get(TransactionDao)
+            uow = await request.get(UnitOfWork)
+            async with uow:
+                # Direct sales disable eligibility, but never start a trial.
+                await users.set_trial_available(direct.id, False)
+                for customer, price, status, kind, is_test in (
+                    (converted, 300, TransactionStatus.COMPLETED, PurchaseType.NEW, False),
+                    (converted, 400, TransactionStatus.COMPLETED, PurchaseType.RENEW, False),
+                    (direct, 200, TransactionStatus.COMPLETED, PurchaseType.NEW, False),
+                    (pending, 500, TransactionStatus.PENDING, PurchaseType.NEW, False),
+                    (trial_only, 300, TransactionStatus.CANCELED, PurchaseType.NEW, False),
+                    (trial_only, 10, TransactionStatus.COMPLETED, PurchaseType.NEW, True),
+                    (tester, 10, TransactionStatus.COMPLETED, PurchaseType.NEW, True),
+                    (tester, 0, TransactionStatus.COMPLETED, PurchaseType.NEW, False),
+                ):
+                    await payments.create(
+                        TransactionDto(
+                            payment_id=uuid4(),
+                            user_id=customer.id,
+                            status=status,
+                            purchase_type=kind,
+                            gateway_type=PaymentGatewayType.YOOKASSA,
+                            currency=Currency.RUB,
+                            is_test=is_test,
+                            plan_snapshot=PlanSnapshotDto.test(),
+                            pricing=PriceDetailsDto(
+                                original_amount=Decimal(price),
+                                discount_percent=0,
+                                final_amount=Decimal(price),
+                            ),
+                        )
+                    )
+                await uow.commit()
+        async with container(scope=Scope.REQUEST) as request:
+            stats = await (await request.get(AdLinkDao)).get_stats(link.id)
+            assert stats == AdLinkStatsDto(
+                registrations=5, trials=2, buyers=2, trial_buyers=1, revenue={"₽": 900.0}
+            )
+            assert stats.reg_to_buy_rate == 40
+            assert stats.trial_to_buy_rate == 50
+    finally:
+        async with container(scope=Scope.REQUEST) as request:
+            users = await request.get(UserDao)
+            uow = await request.get(UnitOfWork)
+            async with uow:
+                for customer in customers:
+                    await users.delete(customer.id)
+                await (await request.get(AdLinkDao)).delete(link.id)
+                await uow.commit()
