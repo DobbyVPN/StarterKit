@@ -270,7 +270,7 @@ if [ "$MODE" = manual ]; then
     say "Check /start as owner. Run sh scripts/doctor.sh before granting access."
 else
 say "Services started. Check /start and /access as owner. Existing settings are preserved."
-say "After two minutes run sh scripts/doctor.sh and follow docs/seller.md before sales."
+say "After two minutes run sh scripts/doctor.sh and follow docs/admin.md before sales."
 fi
 say ""
 say "The VPN server is set up by the team that runs it, not by you: they install the part"

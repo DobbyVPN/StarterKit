@@ -1,67 +1,27 @@
-# Branding a StarterKit installation
+# Branding
 
-Set `BOT_BRAND_NAME` in the Compose env file to the service name. Default: VPN.
-Set `BOT_APP_NAME` only if you distribute a compatible client. It defaults to DobbyVPN.
-Changing the label does not change the download URLs, client compatibility, or the Telegram profile.
-Configure the app links via the corresponding `DOBBY_DOWNLOAD_URL_*` settings.
-Use BotFather to change the Telegram profile, description and avatar.
+Set these values in [`bot/.env`](admin.md#configuration-files). Recreate the bot, worker and scheduler with the existing Compose project after environment changes. For theme files alone, restart them.
 
-Use plain names of 1–36 letters, numbers, spaces or . _ + ( ) -.
-For an unattended install set `INSTALL_BRAND_NAME`. An empty service name uses VPN.
+| Setting | Default | Use |
+|---|---|---|
+| `BOT_BRAND_NAME` | `VPN` | Service name, 1–36 letters, numbers, spaces or `. _ + ( ) -` |
+| `BOT_APP_NAME` | `DobbyVPN` | Compatible app label. Configure actual links with `DOBBY_DOWNLOAD_URL_*`. |
+| `BOT_THEME` | `cards` | Generated cards or `text` for native messages and buttons |
+| `BOT_PALETTE` | `graphite` | Card colors, also `forest` or `ocean` |
 
-## Menu style
-
-The installer defaults to generated cards. Choose `cards` or `text` interactively, or set
-`INSTALL_THEME` and `INSTALL_PALETTE` for unattended installs. For an existing installation
-edit `BOT_THEME` and `BOT_PALETTE` in the Compose environment file, then recreate the bot,
-worker and scheduler with the existing Compose project. No reinstall is needed.
-
-- `cards` uses PNG photos above native Telegram buttons. Palettes are `graphite` (default),
-  `forest` and `ocean`. Own section banners take precedence. Without fonts, the
-  bot keeps the text and buttons. Container images include DejaVu Sans.
-- `text` uses native messages and buttons without menu banners. This also applies
-  to owner reports. Telegram profile images and files sent as documents are independent.
-- For a custom theme keep the application name consistent with the real download links.
+For unattended setup use `INSTALL_BRAND_NAME`, `INSTALL_THEME` and `INSTALL_PALETTE`. Change the Telegram profile and avatar through BotFather.
 
 ## Optional assets
 
-In the supplied Compose setup place files under `data/assets/brand/` on the host.
-No separate repository is required. Back up the directory before replacing files.
-Do not place tokens, SSH keys, payment settings or customer data there.
+Place customer-facing files in `data/assets/brand/`. Keep credentials and customer records elsewhere.
 
-- `ru/custom.ftl` can override individual Fluent messages. For a message with attributes or variants, copy the complete message including all branches before editing.
-- `[[service]]` is the operator name. `[[app]]` is the client name.
-- Theme translations take precedence over user translations and bundled translations.
-- For optional PNG banners use `banners/none.png`, `active.png`, `expired.png`, `paused.png`, `admin.png`, `guide.png`, `download.png`, `connect.png`, `invite.png`, `users.png` under the same banners directory. The information and terms screens remain text-only for long documents. Existing custom dashboard, referral and owner menu banners still work. The previous bundled logo in persistent storage is ignored without deleting operator files. Enable `BOT_USE_BANNERS` to show the images.
-- Telegram controls native button colors. HTML purchase widgets are opt-in via `DOBBY_PURCHASE_WIDGET=true` only for bots that support them.
-
-Example override for `ru/custom.ftl`:
-
-```ftl
-msg-menu-how-it-works =
-    <b>Как работает [[service]]?</b>
-    Скопируйте ключ из бота и вставьте его в [[app]].
-```
-
-Recreate the bot, worker and scheduler using the existing Compose project after changing environment variables. Restart all three after editing only theme files. Check the welcome, active, expired, owner and client views on a test bot first.
+- `ru/custom.ftl` overrides bundled messages. Copy all variants of each overridden message. Use `[[service]]` and `[[app]]` for names.
+- With `BOT_USE_BANNERS` enabled, custom PNG banners override generated images. Localized files such as `banners/ru/welcome.png` take precedence over generic files.
+- `information.html` supplies the information screen. See [customer documents](admin.md#customer-documents) for terms and privacy.
+- Enable `DOBBY_PURCHASE_WIDGET=true` only for bots supporting HTML purchase widgets.
 
 ## Storefront and tariffs
 
-The owner can turn on **Витрина** under **Режим доступа** in the dashboard.
-This opens registration to everyone and disables payments. Customers can review
-available terms and totals. The preview button shows a notice without creating
-a payment. Trials and promo activations are blocked. Check for pending invoices
-before switching modes because payment processing also pauses. Turning the
-storefront off leaves payments disabled and registration open. Review access,
-trial availability and payment settings before going live.
+**Access mode → Storefront** opens registration and pauses payments, trials and promo activation. Check pending invoices before switching. Leaving preview keeps registration open and payments disabled. Follow the [sales checklist](admin.md#sales).
 
-The default editor supports multiple currencies. To use the simplified ruble
-editor, place `{"currency":"RUB"}` in `tariffs.json` in the theme directory.
-Set prices for each term. The displayed saving compares with the 30-day rate
-and does not change the stored price.
-
-Localized PNG files such as `banners/ru/welcome.png` and
-`banners/ru/subscription.png` take precedence over generic section images.
-For a text-only information screen add `information.html` in the theme directory.
-An optional `terms.html` adds a link from that screen. Use Telegram HTML, up to
-4096 UTF-16 code units per file. Only include text intended for customers.
+For a simplified ruble editor, save `{"currency":"RUB"}` in `tariffs.json` in the theme directory. The default editor supports multiple currencies. Savings compare each term with the 30-day rate.
