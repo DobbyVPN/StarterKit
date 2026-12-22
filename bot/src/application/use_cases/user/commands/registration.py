@@ -11,6 +11,7 @@ from src.application.events import BlacklistRegistrationAttemptEvent, UserRegist
 from src.application.use_cases.referral.commands.attachment import AttachReferral, AttachReferralDto
 from src.core.config import AppConfig
 from src.core.enums import Locale, Role
+from src.core.seller import owner_only
 from src.core.utils.converters import user_name_clean
 
 
@@ -122,6 +123,14 @@ class GetOrCreateUser(Interactor[GetOrCreateUserDto, Optional[UserDto]]):
             )
             return user
 
+        if not (is_owner and owner_only()):
+            await self._announce_registration(user, data, ad_link)
+        logger.info(f"New user {user.log} created")
+        return user
+
+    async def _announce_registration(
+        self, user: UserDto, data: GetOrCreateUserDto, ad_link: Optional[AdLinkDto]
+    ) -> None:
         referrer = None
         if data.referral_code:
             referrer = await self.attach_referral.system(
@@ -145,9 +154,6 @@ class GetOrCreateUser(Interactor[GetOrCreateUserDto, Optional[UserDto]]):
                 ad_link_code=ad_link.code if ad_link else None,
             )
         )
-
-        logger.info(f"New user {user.log} created")
-        return user
 
     async def _resolve_ad_link(self, ad_link_code: Optional[str]) -> Optional[AdLinkDto]:
         if not ad_link_code:

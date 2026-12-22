@@ -164,12 +164,16 @@ async def person(db: AsyncSession, subs: SubscriptionDao, tid: str, live: LiveLi
     return title + f"\nДругой срок в днях — <code>/grant {tid} 45</code>", rows
 
 
-def confirm(tid: str, rev: int, action: str, name: str) -> View:
+def confirm(tid: str, rev: int, action: str, name: str, *, active: bool) -> View:
     verb = {"deny": "Отклонить заявку", "revoke": "Отключить доступ"}.get(action)
     if not verb:
         if not action.isascii() or not action.isdigit() or not 0 <= int(action) <= 3650:
             raise AccessError("Укажите число дней от 1 до 3650 или 0 для бессрочного доступа.")
-        verb = "Предоставить доступ · " + duration(int(action))
+        days = int(action)
+        if days:
+            verb = ("Продлить доступ на " if active else "Выдать доступ на ") + duration(days)
+        else:
+            verb = "Сделать доступ бессрочным" if active else "Выдать бессрочный доступ"
     return f"{verb}\n{escape(name)} · <code>{tid}</code>\nПодтвердить действие?", [
         button("Подтвердить", f"apply:{tid}:{rev}:{action}"),
         button("Отмена", f"person:{tid}"),
@@ -218,7 +222,10 @@ async def owner_page(  # noqa: C901
             rev = (await state(db, record.id))[1]
             if parts[0] == "confirm" and int(parts[2]) != rev:
                 raise AccessError("Карточка устарела. Обновите список.")
-            return confirm(target, rev, days, record.name)
+            current = await subs.get_current(record.id)
+            return confirm(
+                target, rev, days, record.name, active=bool(current and current.is_active)
+            )
         case ["apply", target, revision, action] if action != "request":
             await decide(db, subs, cfg, owner, owner, target, int(revision), action)
             if target.startswith("m") or owner_only():

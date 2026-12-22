@@ -191,7 +191,8 @@ async def test_offline_account(container, monkeypatch):
             await page("add", name.upper())
         _, entries = await page("users", "0")
         assert f"person:{ref}" in [b.callback_data for b in entries]
-        _, choices = await page(*confirm)
+        prompt, choices = await page(*confirm)
+        assert "Выдать доступ на 30 дн." in prompt
         apply = choices[0].callback_data.split(":")
         body, buttons = await page(*apply)
         assert "Готовим ключ" in body and all(not b.copy_text for b in buttons)
@@ -202,7 +203,12 @@ async def test_offline_account(container, monkeypatch):
         live.is_live.return_value = True
         _, buttons = await page("person", ref)
         assert buttons[0].copy_text.text == first.url
-        _, choices = await page("grant", ref, "45")
+        prompt, _ = await page("confirm", ref, "1", "90")
+        assert "Продлить доступ на 90 дн." in prompt
+        prompt, _ = await page("confirm", ref, "1", "0")
+        assert "Сделать доступ бессрочным" in prompt
+        prompt, choices = await page("grant", ref, "45")
+        assert "Продлить доступ на 45 дн." in prompt
         await page(*choices[0].callback_data.split(":"))
         second = await subs.get_current(uid)
         assert second.url == first.url and second.expire_at == first.expire_at + timedelta(days=45)
@@ -277,3 +283,69 @@ async def test_private_gate(monkeypatch):
         owner_only()
     monkeypatch.setenv("DOBBY_ACCESS_MODE", "sales")
     assert not owner_only()
+
+
+def test_manual_startup_summary(monkeypatch):
+    from src.application.dto.settings import AccessSettingsDto
+    from src.telegram.service_status import access_summary
+
+    access = AccessSettingsDto()
+    monkeypatch.setenv("DOBBY_ACCESS_MODE", "manual")
+    monkeypatch.setenv("DOBBY_OWNER_ONLY", "1")
+    monkeypatch.setenv("DOBBY_ACCESS_REQUESTS", "1")
+    message = access_summary(access)
+    assert "только владельцу" in message and "/start" in message
+    assert not any(word in message.lower() for word in ("регистрац", "платеж", "тариф", "заявк"))
+    monkeypatch.setenv("DOBBY_OWNER_ONLY", "0")
+    assert "Заявки открыты" in access_summary(access)
+    monkeypatch.setenv("DOBBY_ACCESS_REQUESTS", "0")
+    assert "Приём заявок отключён" in access_summary(access)
+    monkeypatch.setenv("DOBBY_ACCESS_MODE", "sales")
+    assert "Регистрация" in access_summary(access)
+
+
+async def test_manual_skips_sales_notices(monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    from src.application.events import BotInlineModeDisabledEvent
+    from src.application.events.system import StarterKitWelcomeEvent
+    from src.lifespan import sales_notices
+
+    bot, redis, bus = AsyncMock(), AsyncMock(), AsyncMock()
+    bot.is_inline_enabled.return_value = False
+    redis.get.return_value = None
+    redis.set.return_value = True
+    monkeypatch.setenv("DOBBY_ACCESS_MODE", "manual")
+    await sales_notices(bot, redis, bus, Mock(), "test")
+    bot.is_inline_enabled.assert_not_awaited()
+    redis.set.assert_not_awaited()
+    bus.publish.assert_not_awaited()
+    monkeypatch.setenv("DOBBY_ACCESS_MODE", "sales")
+    await sales_notices(bot, redis, bus, Mock(), "test")
+    assert [type(call.args[0]) for call in bus.publish.await_args_list] == [
+        BotInlineModeDisabledEvent,
+        StarterKitWelcomeEvent,
+    ]
+
+
+async def test_manual_close_before_catch_all(monkeypatch):
+    from unittest.mock import Mock
+
+    from aiogram import Router
+    from aiogram.types import CallbackQuery
+
+    from src.telegram.keyboards import get_close_notification_button
+    from src.telegram.routers import extra, setup_routers
+    from src.telegram.routers.manual import router as access_router
+
+    monkeypatch.setenv("DOBBY_ACCESS_MODE", "manual")
+    monkeypatch.setenv("DOBBY_OWNER_ONLY", "1")
+    root = Mock(spec=Router)
+    setup_routers(root)
+    routers = root.include_routers.call_args.args
+    assert routers.index(extra.notification.router) < routers.index(access_router)
+    callback = Mock(spec=CallbackQuery)
+    callback.data = get_close_notification_button().callback_data
+    handler = extra.notification.router.callback_query.handlers[0]
+    matched, _ = await handler.check(callback)
+    assert matched
