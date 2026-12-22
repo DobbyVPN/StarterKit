@@ -43,6 +43,7 @@ class User(BaseSql, TimestampMixin):
     is_bot_blocked: Mapped[bool]
     is_rules_accepted: Mapped[bool]
     is_trial_available: Mapped[bool]
+    trial_promo_days: Mapped[Optional[int]]
 
     ad_link_id: Mapped[Optional[int]] = mapped_column(
         Integer,

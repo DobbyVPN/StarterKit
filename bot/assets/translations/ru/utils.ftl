@@ -214,6 +214,11 @@ frg-build-info =
     }
 
 frg-promocode-reward = { $promocode_type ->
+    [TRIAL] Пробная подписка на { $reward } { $reward ->
+        [one] день
+        [few] дня
+        *[other] дней
+        }
     [DURATION] { $reward ->
         [0] { unlimited } дней
         [one] { $reward } день
@@ -319,6 +324,7 @@ plan-type = { $plan_type ->
 }
 
 promocode-type = { $promocode_type -> 
+    [TRIAL] Пробная подписка
     [DURATION] Длительность
     [TRAFFIC] Трафик
     [DEVICES] Устройства

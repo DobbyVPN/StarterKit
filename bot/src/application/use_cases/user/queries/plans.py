@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Optional
 
 from loguru import logger
@@ -125,6 +126,15 @@ class GetAvailableTrial(Interactor[UserDto, Optional[PlanDto]]):
             f"{data.log} Selected available trial plan '{available_plan.id}' "
             f"with availability '{available_plan.availability}'"
         )
+        bonus = await self.user_dao.trial_promo_days(data.id)
+        if bonus and available_plan.durations:
+            duration = available_plan.durations[0]
+            if (
+                0 < duration.days < bonus
+                and duration.prices
+                and all(p.price == 0 for p in duration.prices)
+            ):
+                return replace(available_plan, durations=[replace(duration, days=bonus)])
         return available_plan
 
 

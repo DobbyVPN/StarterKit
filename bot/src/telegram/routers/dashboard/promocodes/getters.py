@@ -150,9 +150,18 @@ async def getter_plan_duration_select(
     }
 
 
-async def getter_availability_select(**kwargs: Any) -> dict[str, Any]:
+@inject
+async def getter_availability_select(
+    dialog_manager: DialogManager, retort: FromDishka[Retort], **kwargs: Any
+) -> dict[str, Any]:
+    raw = dialog_manager.dialog_data.get(PromocodeDto.__name__)
+    trial = raw and retort.load(raw, PromocodeDto).reward_type == PromocodeRewardType.TRIAL
     return {
-        "availability_types": [{"value": a.value} for a in PromocodeAvailability],
+        "availability_types": [
+            {"value": a.value}
+            for a in PromocodeAvailability
+            if not (trial and a == PromocodeAvailability.EXISTING)
+        ],
     }
 
 

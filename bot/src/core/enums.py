@@ -126,6 +126,7 @@ class ReferralRewardType(UpperStrEnum):
 
 
 class PromocodeRewardType(UpperStrEnum):
+    TRIAL = auto()
     DURATION = auto()
     TRAFFIC = auto()
     DEVICES = auto()

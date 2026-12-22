@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import timedelta
 
 from loguru import logger
 
@@ -6,6 +7,7 @@ from src.application.common import Interactor
 from src.application.common.dao import PromocodeDao, SubscriptionDao, UserDao
 from src.application.common.policy import Permission
 from src.application.dto import PromocodeDto, SubscriptionDto, UserDto
+from src.application.use_cases.user.queries.plans import GetAvailableTrial
 from src.core.constants import UNLIMITED_EXPIRE_YEAR
 from src.core.enums import PromocodeAvailability, PromocodeRewardType
 from src.core.exceptions import (
@@ -39,10 +41,12 @@ class ValidatePromocode(Interactor[ValidatePromocodeDto, PromocodeDto]):
         promocode_dao: PromocodeDao,
         user_dao: UserDao,
         subscription_dao: SubscriptionDao,
+        get_trial: GetAvailableTrial,
     ) -> None:
         self.promocode_dao = promocode_dao
         self.user_dao = user_dao
         self.subscription_dao = subscription_dao
+        self.get_trial = get_trial
 
     async def _execute(self, actor: UserDto, data: ValidatePromocodeDto) -> PromocodeDto:
         user = data.user
@@ -88,6 +92,37 @@ class ValidatePromocode(Interactor[ValidatePromocodeDto, PromocodeDto]):
         logger.info(f"{actor.log} Promocode '{code}' is valid for user")
         return promo
 
+    async def _check_trial(self, user: UserDto, promo: PromocodeDto) -> None:
+        if await self.user_dao.trial_promo_days(user.id) is not None:
+            raise PromocodeAlreadyActivatedError("Trial promotion already used")
+        if not promo.reward or not 1 <= promo.reward <= 9999:
+            raise PromocodeNotAvailableError("Invalid trial duration")
+        if await self.user_dao.has_paid_purchase(
+            user.id
+        ) or await self.user_dao.has_any_subscription(user.id, include_trial=False):
+            raise PromocodeNotAvailableError("Paid subscription")
+        current = await self.subscription_dao.get_current(user.id)
+        if current:
+            if (
+                not current.is_trial
+                or not current.is_active
+                or not current.created_at
+                or current.created_at + timedelta(days=promo.reward) <= current.expire_at
+            ):
+                raise PromocodeNotAvailableError("No eligible trial to extend")
+            return
+        fresh = await self.user_dao.get_by_id(user.id)
+        plan = await self.get_trial.system(fresh) if fresh else None
+        if not plan or not plan.durations:
+            raise PromocodeNotAvailableError("No available trial")
+        duration = plan.durations[0]
+        if (
+            not 0 < duration.days < promo.reward
+            or not duration.prices
+            or any(p.price != 0 for p in duration.prices)
+        ):
+            raise PromocodeNotAvailableError("Promotion must improve a free trial")
+
     @staticmethod
     def _is_resource_unlimited(
         reward_type: PromocodeRewardType, subscription: SubscriptionDto
@@ -103,6 +138,8 @@ class ValidatePromocode(Interactor[ValidatePromocodeDto, PromocodeDto]):
                 return False
 
     async def _check_availability(self, actor: UserDto, user: UserDto, promo: PromocodeDto) -> None:
+        if promo.reward_type == PromocodeRewardType.TRIAL:
+            await self._check_trial(user, promo)
         match promo.availability:
             case PromocodeAvailability.ALL:
                 return

@@ -36,6 +36,14 @@ def validate_fields(data: CreatePromocodeDto | PromocodeDto) -> None:
         raise InvalidPromocodeError("Invalid code")
     if data.max_activations is not None and not 1 <= data.max_activations <= 2**31 - 1:
         raise InvalidPromocodeError("Invalid activation limit")
+    if data.reward_type == PromocodeRewardType.TRIAL:
+        if (
+            data.is_reusable
+            or data.availability == PromocodeAvailability.EXISTING
+            or not data.reward
+            or not 1 <= data.reward <= 9999
+        ):
+            raise InvalidPromocodeError("Expected a single-use trial with a positive duration")
     if data.reward_type == PromocodeRewardType.SUBSCRIPTION:
         if not data.plan_snapshot or data.plan_snapshot.get("duration") is None:
             raise InvalidPromocodeError("Missing subscription plan")

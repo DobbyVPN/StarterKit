@@ -10,7 +10,7 @@ from loguru import logger
 
 from src.application.common import EventPublisher, Notifier
 from src.application.common.dao import SubscriptionDao
-from src.application.dto import PlanDto, TelegramUserDto
+from src.application.dto import MessagePayloadDto, PlanDto, TelegramUserDto
 from src.application.events import ErrorEvent
 from src.application.use_cases.promocode.commands.activate import (
     ActivatePromocode,
@@ -148,7 +148,17 @@ async def on_promocode_confirm(
     for key in (PENDING_PROMO_KEY, PENDING_PROMO_DTO_KEY, PENDING_PROMO_REPLACE_KEY):
         dialog_manager.dialog_data.pop(key, None)
     logger.info(f"{user.log} Activated promocode '{promo.code}'")
-    await notifier.notify_user(user, i18n_key="ntf-promocode.activated")
+    if promo.reward_type == PromocodeRewardType.TRIAL:
+        key = (
+            "ntf-promocode.trial-ready"
+            if user.is_trial_available
+            else "ntf-promocode.trial-extended"
+        )
+        await notifier.notify_user(
+            user, payload=MessagePayloadDto(i18n_key=key, i18n_kwargs={"value": promo.reward})
+        )
+    else:
+        await notifier.notify_user(user, i18n_key="ntf-promocode.activated")
     await dialog_manager.start(MainMenu.MAIN, mode=StartMode.RESET_STACK)
 
 
