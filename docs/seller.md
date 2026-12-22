@@ -103,3 +103,11 @@ Both types of release notices are sent only between 10:00 inclusive and 22:00 ex
 The database stores each recipient's preference and highest reserved version. To avoid duplicates, a crash or an ambiguous delivery timeout after reservation can result in a missed message. An explicit Telegram rate limit releases the reservation for a later pass. Downgrading the schema to 0042 deletes both notification tables, including opt-outs. Preserve them in backups.
 
 For an upgrade, review the [changelog](../CHANGELOG.md) and release notes, back up configuration, database and current images, and verify recovery before applying migrations. Follow the launch checklist after restarting. Check private owner messages and the customer toggle before announcing availability.
+
+## Diagnosing Telegram startup
+
+Look for entries such as `WARNING | src.startup.commands:… | TelegramNetworkError` in the bot logs. The stage and exception class are recorded without request bodies, chat identifiers, tokens or exception messages. A warning means the bot is waiting to retry. An error marks a failed startup. Check the first startup error before the generic Uvicorn messages.
+
+During startup, temporary network failures, timeouts and Telegram server errors allow three retries after 2, 5 and 10 seconds. A Telegram rate limit can extend the wait. Only the failed request is retried. This covers bot information, command menus, webhook information and webhook changes that preserve pending updates. Notification delivery and payments are outside this policy. Invalid credentials and bad requests do not trigger retries.
+
+In polling mode, startup must remove the webhook with pending updates preserved before the bot reports readiness. If Telegram stays unreachable, the process exits and the container restart policy applies. Check the next startup and HTTP health before intervening.

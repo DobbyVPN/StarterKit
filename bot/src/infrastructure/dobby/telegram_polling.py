@@ -20,7 +20,6 @@ async def run_polling(
 
     Updates go through the same handler as the webhook endpoint.
     """
-    await bot.delete_webhook(drop_pending_updates=False)
     logger.info("Receiving Telegram updates by long polling")
     tasks: set[asyncio.Task[Any]] = set()
     offset = None
