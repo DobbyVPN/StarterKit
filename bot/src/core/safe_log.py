@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from enum import Enum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -10,27 +11,50 @@ if TYPE_CHECKING:
 from collections import deque
 from pathlib import Path
 
+
+class StartupStage(Enum):
+    SERVICES = "services"
+    DEFAULTS = "defaults"
+    DEPENDENCIES = "dependencies"
+    BOT_INFO = "bot_info"
+    SETTINGS = "settings"
+    WEBHOOK = "webhook"
+    COMMANDS = "commands"
+    DISPATCHER = "dispatcher"
+    POLLING = "polling"
+    NOTICES = "notices"
+    EVENTS = "events"
+
+
+KIND = (
+    r"(?:TelegramRetryAfter|TelegramBadRequest|TelegramEntityTooLarge|TelegramMigrateToChat"
+    r"|[A-Za-z_]{1,70}(?:Error|Exception|Timeout))"
+)
 LINE = re.compile(
     rb"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} \| "
     rb"(INFO|SUCCESS|WARNING|ERROR|CRITICAL) \| "
     rb"(?:src(?:\.[a-zA-Z_]\w*)*|external):\d{1,7} \| "
-    rb"(?:event|[A-Za-z_]{1,70}(?:Error|Exception|Timeout))"
+    rb"(?:event|" + KIND.encode("ascii") + rb")"
 )
 
 
 def error_kind(exc: BaseException) -> str:
     name = type(exc).__name__
-    return (
-        name if re.fullmatch(r"[A-Za-z_]{1,70}(?:Error|Exception|Timeout)", name) else "OtherError"
-    )
+    return name if re.fullmatch(KIND, name) else "OtherError"
 
 
 def structural(record: Record) -> None:
     name = record["name"] or ""
     if not re.fullmatch(r"src(?:\.[a-zA-Z_]\w*)*", name, re.ASCII):
         record["name"] = "external"
+    stage = record["extra"].get("startup_stage")
+    if isinstance(stage, StartupStage):
+        record["name"] = f"src.startup.{stage.value}"
     exc = record["exception"]
     record["message"] = error_kind(exc.value) if exc and exc.value else "event"
+    kind = record["extra"].get("startup_kind")
+    if isinstance(stage, StartupStage) and isinstance(kind, str) and re.fullmatch(KIND, kind):
+        record["message"] = kind
     record["exception"] = None
 
 
