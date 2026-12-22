@@ -18,9 +18,9 @@ On a fresh Ubuntu or Debian VPS, follow [host preparation](docs/seller.md#prepar
 git clone https://github.com/DobbyVPN/StarterKit.git && cd StarterKit && sh install.sh
 ```
 
-1. Enter the bot credentials. Set the first plan in days and whole RUB, or skip both fields and create a plan in the admin menu.
-2. New databases start in **preview**. Customers can view offers. Payments and trials are blocked. Existing settings survive reinstall.
-3. Give the VPN team only `data/bot/sftp_key.pub`. Follow the [launch checklist](docs/seller.md#launch-checklist) to configure delivery and verify readiness. Only the owner should open sales.
+1. Enter the bot credentials. Give the VPN team only the public key at `data/bot/sftp_key.pub`.
+2. **Manual mode** — skip pricing and checkout. Follow [owner-managed access](docs/seller.md#owner-managed-access) to issue keys.
+3. **Sales mode** — set the first plan in days and whole RUB, or add it later in the admin menu. New installations start in preview with payments and trials blocked. Reinstalling preserves existing settings. Complete the [launch checklist](docs/seller.md#launch-checklist) before opening sales.
 
 Keep `bot/.env`, private keys and subscription links private. You can [customize the bot](docs/branding.md) without Telegram Premium.
 
@@ -34,9 +34,13 @@ Monitoring is off by default. The [guided setup](docs/seller.md#optional-monitor
 
 ## Receipts for self-employed sellers
 
-The optional [NPD receipt module](docs/npd.md) is off by default. It targets one YooKassa shop accepting RUB payments from individuals. Skip it if you do not use Russia’s self-employed tax regime.
+The [NPD module](docs/npd.md) is off by default. It supports one YooKassa shop receiving RUB payments from individuals.
 
-For the [browser pilot](receipts/README.md), the owner signs in manually to My Tax. The helper restores an encrypted browser profile and checks the owner’s tax ID. Sign-in and renewal have been tested separately from live issuance. Keep automatic submission disabled until you have verified your setup. A real purchase, receipt registration and delivery to Telegram have not been verified end to end.
+The owner signs in to My Tax manually. Firefox starts on demand and closes after 60 seconds of inactivity. [Check available memory](receipts/README.md#запас-оперативной-памяти) and [test the setup](receipts/README.md#проверка-на-mac) before enabling automatic receipts.
+
+## Owner shortcuts
+
+In a private chat, use `/status` for daily sales and service status, `/access` for storefront and payment settings, and `/monitor` or `/receipts` for enabled modules. Monitoring snapshots expire after three minutes.
 
 ## Development
 
@@ -49,7 +53,3 @@ StarterKit is based on remnashop. The DobbyVPN integration in `bot/src/infrastru
 ## License
 
 StarterKit is licensed under [Apache-2.0](LICENSE). The remnashop code in `bot/` retains its [MIT license](bot/LICENSE). See [UPSTREAM.md](bot/UPSTREAM.md) for the source and commit.
-
-## Owner shortcuts
-
-In a private chat, use `/status` for daily sales and service status, `/access` for storefront and payment settings, and `/monitor` or `/receipts` for enabled modules. Monitoring snapshots expire after three minutes.
