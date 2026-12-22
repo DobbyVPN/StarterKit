@@ -23,6 +23,7 @@ from src.application.use_cases.promocode.queries.validate import (
 )
 from src.core.enums import PromocodeRewardType, SubscriptionStatus
 from src.core.exceptions import PromocodeNotAvailableError
+from src.core.seller import require_sales
 from src.core.utils.converters import days_to_datetime
 from src.core.utils.time import datetime_now
 
@@ -68,6 +69,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         self.retort = retort
 
     async def _execute(self, actor: UserDto, data: ActivatePromocodeDto) -> PromocodeDto:
+        require_sales()
         if (await self.settings_dao.get()).access.storefront:
             raise PromocodeNotAvailableError("Storefront is read-only")
         user = data.user

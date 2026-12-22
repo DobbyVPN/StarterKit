@@ -11,6 +11,7 @@ from src.application.dto import PlanSnapshotDto, SubscriptionDto, TransactionDto
 from src.application.events import TrialActivatedEvent
 from src.core.enums import PurchaseType, SubscriptionStatus
 from src.core.exceptions import TrialNotAvailableError
+from src.core.seller import require_sales
 from src.core.types import RemnaUserDto
 from src.core.utils.converters import days_to_datetime
 from src.core.utils.i18n_helpers import (
@@ -47,6 +48,7 @@ class ActivateTrialSubscription(Interactor[ActivateTrialSubscriptionDto, None]):
         self.event_publisher = event_publisher
 
     async def _execute(self, actor: UserDto, data: ActivateTrialSubscriptionDto) -> None:
+        require_sales()
         if (await self.settings_dao.get()).access.storefront:
             raise TrialNotAvailableError("Storefront is read-only")
         user = data.user
@@ -126,6 +128,7 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
         self.remnawave = remnawave
 
     async def _execute(self, actor: UserDto, data: PurchaseSubscriptionDto) -> None:  # noqa: C901
+        require_sales()
         user = data.user
         transaction = data.transaction
         subscription = data.subscription

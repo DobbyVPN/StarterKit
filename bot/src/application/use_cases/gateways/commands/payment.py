@@ -68,6 +68,7 @@ from src.core.enums import (
     TransactionStatus,
 )
 from src.core.exceptions import PurchaseError
+from src.core.seller import require_sales
 from src.core.utils.i18n_helpers import (
     i18n_format_days,
     i18n_format_device_limit,
@@ -171,6 +172,7 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
         self.payment_watcher = payment_watcher
 
     async def _execute(self, actor: UserDto, data: CreatePaymentDto) -> PaymentResultDto:
+        require_sales()
         if (await self.settings_dao.get()).access.storefront:
             raise ValueError("Storefront is read-only")
         gateway_instance = await self.get_payment_gateway_instance.system(data.gateway_type)
@@ -304,6 +306,7 @@ class CreateTestPayment(Interactor[PaymentGatewayType, PaymentResultDto]):
         self.translator_hub = translator_hub
 
     async def _execute(self, actor: UserDto, gateway_type: PaymentGatewayType) -> PaymentResultDto:
+        require_sales()
         gateway_instance = await self.get_payment_gateway_instance.system(gateway_type)
         i18n = self.translator_hub.get_translator_by_locale(actor.language)
 
@@ -394,6 +397,7 @@ class ProcessPayment(Interactor[ProcessPaymentDto, None]):
         self.purchase_subscription = purchase_subscription
 
     async def _execute(self, actor: UserDto, data: ProcessPaymentDto) -> None:
+        require_sales()
         if (await self.settings_dao.get()).access.storefront:
             return
         await self._process(data)

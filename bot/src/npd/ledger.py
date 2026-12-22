@@ -16,7 +16,10 @@ MODE = "self-employed-b2c-yookassa"
 
 
 def enabled() -> bool:
-    return os.getenv("STARTERKIT_RECEIPTS") == MODE
+    return (
+        os.getenv("DOBBY_ACCESS_MODE", "sales") == "sales"
+        and os.getenv("STARTERKIT_RECEIPTS") == MODE
+    )
 
 
 def initialize(root: Path, shop: str) -> None:

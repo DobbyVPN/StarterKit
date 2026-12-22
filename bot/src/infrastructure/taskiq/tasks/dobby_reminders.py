@@ -1,5 +1,6 @@
 from dishka.integrations.taskiq import FromDishka, inject
 
+from src.core.seller import manual
 from src.infrastructure.dobby.reminders import RenewalReminders
 from src.infrastructure.taskiq.broker import broker
 from src.infrastructure.taskiq.schedules import PERIODIC
@@ -10,4 +11,5 @@ from src.infrastructure.taskiq.schedules import PERIODIC
 @broker.task(**PERIODIC["dobby_reminders:renewal_reminders_task"])
 @inject(patch_module=True)
 async def renewal_reminders_task(reminders: FromDishka[RenewalReminders]) -> None:
-    await reminders.run()
+    if not manual():
+        await reminders.run()

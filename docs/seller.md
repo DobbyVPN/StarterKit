@@ -13,6 +13,18 @@ sudo sh scripts/bootstrap.sh --install
 
 This installs host tools and, if absent, Docker Engine and Compose from Docker’s signed apt repository. It starts the new daemon. It does not configure a firewall or grant Docker privileges. Continue as a trusted Docker operator. Existing runtime conflicts require manual review. Monitoring needs Python 3.11+ even if the host ships an older version.
 
+## Owner-managed access
+
+For a separate VPN set without billing, select `manual` during installation. Sales remain the default on ordinary installs.
+
+- New manual setups default to owner-only. Only the configured Telegram owner can use the bot in private. Other accounts cannot register or use buttons. For unattended setup set `INSTALL_MODE=manual` and `INSTALL_OWNER_ONLY=1`.
+- Open **Добавить без Telegram** and send `/add Team A 01` with a unique, non-sensitive label. Pick 30 days, 90 days or unlimited access and confirm. For other periods use the reference on the card, for example `/grant m12 45`.
+- Refresh the card after synchronization. Copy the verified link and deliver it privately. Treat it as a credential. Renewals preserve an active key. Revocation takes effect after the provider applies the next list. Check for a held export before assuming access has ended.
+- Optionally choose `INSTALL_OWNER_ONLY=0` for customer access. Requests are separately opt-in with `INSTALL_REQUESTS=1`. Returning to owner-only does not revoke existing subscriptions.
+- Keep existing accounts on a separate provider-managed list. Confirm isolation with the provider before setting `INSTALL_ISOLATED_LIST=yes`. The bot replaces its own list in full. No access to Salt is required on the bot host.
+
+Skip the first plan, payment and checkout steps below in manual mode.
+
 ## Install
 
 1. Run `sh scripts/preflight.sh fresh` on a new host. Stop if existing data or containers are found. Run `sh install.sh`. Enter the token at the hidden prompt. For automation, pass `INSTALL_BOT_TOKEN`, `INSTALL_OWNER_ID`, and `INSTALL_SUPPORT_USERNAME` via a private launcher. Optional integration variables are listed in install.sh. `INSTALL_NO_START=1` prepares files and keys only.

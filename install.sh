@@ -106,31 +106,50 @@ SUPPORT_USERNAME=${SUPPORT_USERNAME#@}
 printf '%s' "$SUPPORT_USERNAME" | grep -Eq '^[A-Za-z][A-Za-z0-9_]{3,31}$' || fail "invalid Telegram username."
 
 say ""
-if [ ! -f "$ENV_FILE" ]; then
-    say "New databases start in preview. Payments and trials stay blocked."
-    say "First plan: VPN, no traffic or device limits. Leave both blank to skip."
-    ask PLAN_DAYS "Subscription length in days (1-3650)"
-    ask PLAN_RUB "Price in whole RUB"
-    if [ -n "$PLAN_DAYS$PLAN_RUB" ]; then
-        case "$PLAN_DAYS" in ""|0*|*[!0-9]*) fail "Enter whole days from 1 to 3650.";; esac
-        [ "${#PLAN_DAYS}" -le 4 ] && [ "$PLAN_DAYS" -le 3650 ] || fail "Maximum 3650 days."
-        case "$PLAN_RUB" in ""|0*|*[!0-9]*) fail "Enter a positive price in whole RUB.";; esac
-        [ "${#PLAN_RUB}" -le 8 ] || fail "Maximum 99999999 RUB."
+MODE=$(previous DOBBY_ACCESS_MODE)
+ask MODE "Access mode (sales/manual)" "${MODE:-sales}"
+case "$MODE" in sales|manual) ;; *) fail "Use sales or manual";; esac
+REQUESTS=0 OWNER_ONLY=0 PLAN_DAYS="" PLAN_RUB=""
+if [ "$MODE" = manual ]; then
+    prior=""
+    if [ "$(previous DOBBY_ACCESS_MODE)" = manual ]; then prior=$(previous DOBBY_OWNER_ONLY); fi
+    if [ -z "$prior" ] && [ "$(previous DOBBY_ACCESS_MODE)" = manual ]; then prior=0; fi
+    ask OWNER_ONLY "Only the owner can interact with this bot (1/0)" "${prior:-1}"
+    case "$OWNER_ONLY" in 0|1) ;; *) fail "Use 0 or 1";; esac
+    if [ "$OWNER_ONLY" = 0 ]; then
+        prior=$(previous DOBBY_ACCESS_REQUESTS)
+        ask REQUESTS "Allow users to request access (1/0)" "${prior:-0}"
+        case "$REQUESTS" in 0|1) ;; *) fail "Use 0 or 1";; esac
     fi
-elif [ -n "${INSTALL_PLAN_DAYS-}${INSTALL_PLAN_RUB-}" ]; then
-    say "Existing configuration. Manage plans in the bot. First-plan inputs ignored."
-fi
+    YOOKASSA_SHOP_ID=$(previous DOBBY_YOOKASSA_SHOP_ID)
+    YOOKASSA_SECRET_KEY=$(previous DOBBY_YOOKASSA_SECRET_KEY)
+else
+    if [ ! -f "$ENV_FILE" ]; then
+        say "New databases start in preview. Payments and trials stay blocked."
+        say "First plan: VPN, no traffic or device limits. Leave both blank to skip."
+        ask PLAN_DAYS "Subscription length in days (1-3650)"
+        ask PLAN_RUB "Price in whole RUB"
+        if [ -n "$PLAN_DAYS$PLAN_RUB" ]; then
+            case "$PLAN_DAYS" in ""|0*|*[!0-9]*) fail "Enter whole days from 1 to 3650.";; esac
+            [ "${#PLAN_DAYS}" -le 4 ] && [ "$PLAN_DAYS" -le 3650 ] || fail "Maximum 3650 days."
+            case "$PLAN_RUB" in ""|0*|*[!0-9]*) fail "Enter a positive price in whole RUB.";; esac
+            [ "${#PLAN_RUB}" -le 8 ] || fail "Maximum 99999999 RUB."
+        fi
+    elif [ -n "${INSTALL_PLAN_DAYS-}${INSTALL_PLAN_RUB-}" ]; then
+        say "Existing configuration. Manage plans in the bot. First-plan inputs ignored."
+    fi
 
-say "2. YooKassa (leave empty to set it up later in the bot)"
-ask YOOKASSA_SHOP_ID "Shop ID" "$(previous DOBBY_YOOKASSA_SHOP_ID)"
-YOOKASSA_SECRET_KEY=""
-if [ -n "$YOOKASSA_SHOP_ID" ]; then
-    OLD_SECRET=""
-    if [ "$YOOKASSA_SHOP_ID" = "$(previous DOBBY_YOOKASSA_SHOP_ID)" ]; then OLD_SECRET=$(previous DOBBY_YOOKASSA_SECRET_KEY); fi
-    ask YOOKASSA_SECRET_KEY "Secret key (test_... for a test shop, blank keeps current)" "$OLD_SECRET" secret
-    case "$YOOKASSA_SECRET_KEY" in test_*|live_*) ;; *) fail "the secret key starts with test_ or live_." ;; esac
-fi
+    say "2. YooKassa (leave empty to set it up later in the bot)"
+    ask YOOKASSA_SHOP_ID "Shop ID" "$(previous DOBBY_YOOKASSA_SHOP_ID)"
+    YOOKASSA_SECRET_KEY=""
+    if [ -n "$YOOKASSA_SHOP_ID" ]; then
+        OLD_SECRET=""
+        if [ "$YOOKASSA_SHOP_ID" = "$(previous DOBBY_YOOKASSA_SHOP_ID)" ]; then OLD_SECRET=$(previous DOBBY_YOOKASSA_SECRET_KEY); fi
+        ask YOOKASSA_SECRET_KEY "Secret key (test_... for a test shop, blank keeps current)" "$OLD_SECRET" secret
+        case "$YOOKASSA_SECRET_KEY" in test_*|live_*) ;; *) fail "the secret key starts with test_ or live_." ;; esac
+    fi
 
+fi
 say ""
 say "3. The VPN server (from the team; leave the host empty to connect it later)"
 ask SFTP_HOST "SFTP host (from the team)" "$(previous DOBBY_SFTP_HOST)"
@@ -152,6 +171,16 @@ if [ -n "$SFTP_HOST" ]; then
     ask SUBSCRIPTION_URL "Subscription link, {id} is the key (https://.../keys/{id}/dobby.toml)" "$OLD_URL"
     case "$SUBSCRIPTION_URL" in https://*"{id}"*) ;; *) fail "the link must start with https:// and contain {id}." ;; esac
 fi
+
+if [ "$MODE" = manual ] && [ -n "$SFTP_HOST" ]; then
+    prior_confirm=""
+    if [ "$SFTP_HOST" = "$(previous DOBBY_SFTP_HOST)" ] && [ "$SFTP_USER" = "$(previous DOBBY_SFTP_USER)" ] && [ "$SFTP_HOST_KEY" = "$(previous DOBBY_SFTP_HOST_KEY)" ] && [ "$SFTP_PORT" = "$(previous DOBBY_SFTP_PORT)" ]; then
+        prior_confirm=$(previous DOBBY_ISOLATED_LIST)
+    fi
+    ask ISOLATED_LIST "Provider confirmed separate account list (yes/no)" "${prior_confirm:-no}"
+    [ "$ISOLATED_LIST" = yes ] || fail "Provider must isolate this bot's list before SFTP setup"
+fi
+
 
 # Write bot/.env: from the example on the first run, keeping generated secrets on a rerun.
 umask 077
@@ -177,6 +206,10 @@ set_env BOT_THEME "$THEME"
 set_env BOT_PALETTE "$PALETTE"
 set_env BOT_OWNER_ID "$OWNER_ID"
 set_env BOT_SUPPORT_USERNAME "$SUPPORT_USERNAME"
+set_env DOBBY_ACCESS_MODE "$MODE"
+set_env DOBBY_OWNER_ONLY "$OWNER_ONLY"
+set_env DOBBY_ACCESS_REQUESTS "$REQUESTS"
+set_env DOBBY_ISOLATED_LIST "${ISOLATED_LIST:-no}"
 set_env DOBBY_YOOKASSA_SHOP_ID "$YOOKASSA_SHOP_ID"
 set_env DOBBY_YOOKASSA_SECRET_KEY "$YOOKASSA_SECRET_KEY"
 set_env DOBBY_SFTP_HOST "$SFTP_HOST"
@@ -224,8 +257,12 @@ done
 say " started."
 seller_compose up -d --no-build remnashop-taskiq-worker remnashop-taskiq-scheduler
 say ""
+if [ "$MODE" = manual ]; then
+    say "Check /start as owner. Run sh scripts/doctor.sh before granting access."
+else
 say "Services started. Check /start and /access as owner. Existing settings are preserved."
 say "After two minutes run sh scripts/doctor.sh and follow docs/seller.md before sales."
+fi
 say ""
 say "The VPN server is set up by the team that runs it, not by you: they install the part"
 say "that receives the bot's key list. Send them this public key (it is not a secret):"

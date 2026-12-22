@@ -4,7 +4,7 @@ A Telegram bot for selling DobbyVPN subscriptions. Use a separate bot for each V
 
 ## Seller quick start
 
-See the [installation and diagnostics guide](docs/seller.md) or [agent instructions](AGENTS.md).
+Choose sales or owner-approved access during setup. In manual mode the owner can issue keys to people without Telegram. By default only the owner can use a new manual bot. See the [installation and diagnostics guide](docs/seller.md) or [agent instructions](AGENTS.md).
 
 | What you need | How to prepare |
 |---|---|

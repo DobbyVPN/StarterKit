@@ -9,6 +9,7 @@ from src.application.common.uow import UnitOfWork
 from src.application.dto import MessagePayloadDto
 from src.core.constants import GOTO_PREFIX
 from src.core.enums import Role
+from src.core.seller import manual, owner_only
 from src.telegram.states import MainMenu
 
 from .export_job import Held
@@ -30,12 +31,13 @@ def key_ready_keyboard(url: str) -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(
                     text="btn-menu.download",
-                    callback_data=f"{GOTO_PREFIX}{MainMenu.DOWNLOAD.state}",
+                    callback_data="apps" if manual() else f"{GOTO_PREFIX}{MainMenu.DOWNLOAD.state}",
                 )
             ],
             [
                 InlineKeyboardButton(
-                    text="btn-back.menu", callback_data=f"{GOTO_PREFIX}{MainMenu.MAIN.state}"
+                    text="btn-back.menu",
+                    callback_data="me" if manual() else f"{GOTO_PREFIX}{MainMenu.MAIN.state}",
                 )
             ],
         ]
@@ -76,6 +78,14 @@ class KeyDeliveryNotices:
                 await self.subscription_dao.update(subscription)
                 await self.uow.commit()
         user = await self.user_dao.get_by_id(subscription.user_id)
+        if manual() and (
+            owner_only()
+            or not subscription.is_active
+            or not user
+            or user.is_blocked
+            or user.telegram_id is None
+        ):
+            return
         if user is None:
             return
         await self.notifier.notify_user(
