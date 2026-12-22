@@ -1,6 +1,7 @@
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any, Optional
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -8,13 +9,15 @@ from adaptix import Retort
 
 from src.application.dto import PlanSnapshotDto, SubscriptionDto
 from src.application.dto.settings import SettingsDto
+from src.core import branding
 from src.core.config import AppConfig
-from src.core.constants import GOTO_PREFIX, PAYMENT_PREFIX
+from src.core.constants import CONTAINER_KEY, GOTO_PREFIX, PAYMENT_PREFIX, USER_KEY
 from src.core.enums import (
     Currency,
     Locale,
     PurchaseType,
     ReferralRewardStrategy,
+    Role,
     SubscriptionStatus,
 )
 from src.core.utils.time import datetime_now
@@ -23,6 +26,8 @@ from src.infrastructure.dobby.links import is_key_issued
 from src.infrastructure.dobby.reminders import EXPIRED, ReminderRow, build_event
 from src.telegram.keyboards import get_buy_keyboard, get_renew_keyboard
 from src.telegram.routers.extra.goto import on_goto
+from src.telegram.routers.menu.dialog import invite as invite_window
+from src.telegram.routers.menu.dialog import menu
 from src.telegram.routers.menu.getters import (
     SubState,
     referral_reward_days,
@@ -342,3 +347,58 @@ def test_reminders_carry_the_expiry_date() -> None:
     user = SimpleNamespace(id=1)
     assert build_event(EXPIRED, row, user).expire_date == "26.11.2026"  # type: ignore[attr-defined]
     assert build_event("before_72h", row, user).expire_date == "26.11.2026"  # type: ignore[attr-defined]
+
+
+async def test_phone_keyboard_rows_and_action_icons(
+    i18n: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = Mock(
+        middleware_data={
+            USER_KEY: SimpleNamespace(role=Role.OWNER),
+            CONTAINER_KEY: Mock(get=AsyncMock(return_value=i18n)),
+        }
+    )
+    for name in ("renew", "buy"):
+        monkeypatch.setitem(branding.BUTTONS, "btn-menu." + name, name)
+        monkeypatch.setitem(branding.ICONS, name, "123456")
+    data: dict[str, Any] = {
+        "admin_view": False,
+        "client_mode": False,
+        "owner_view": True,
+        "sub_state": "ACTIVE",
+        "key_issued": True,
+        "sub_key": KEY,
+        "is_unlimited": False,
+        "referral_enabled": True,
+        "web_enabled": False,
+        "storefront": False,
+        "support_url": KEY,
+        "row_1_buttons": [],
+        "row_2_buttons": [],
+        "row_3_buttons": [],
+        "referral_url": KEY,
+        "referral_reset_enabled": True,
+        "is_points_reward": False,
+        "trial_available": False,
+        "trial_is_free": False,
+    }
+    for state, action in (("ACTIVE", "renew"), ("EXPIRED", "renew_expired"), ("NONE", "buy")):
+        data.update(sub_state=state, storefront=False)
+        rows = await menu.keyboard.render_keyboard(data, manager)
+        buttons = [b for row in rows for b in row]
+        button = next(b for b in buttons if b.callback_data == action)
+        assert button.icon_custom_emoji_id == "123456"
+        assert "🔄" not in button.text
+        assert sum(b.url == KEY for b in buttons) == 1
+        data.update(storefront=True)
+        rows = await menu.keyboard.render_keyboard(data, manager)
+        assert [b.text for row in rows for b in row].count("Посмотреть тарифы") == 1
+        assert all(b.callback_data != action for row in rows for b in row)
+
+    data.update(admin_view=True, storefront=False)
+    rows = await menu.keyboard.render_keyboard(data, manager)
+    for action in ("admin_catalog", "client_view_on"):
+        assert any(len(row) == 1 and row[0].callback_data == action for row in rows)
+    rows = await invite_window.keyboard.render_keyboard(data, manager)
+    assert len(rows[0]) == 1 and rows[0][0].copy_text.text == KEY
+    assert len(rows[1]) == 1 and rows[1][0].switch_inline_query_chosen_chat
