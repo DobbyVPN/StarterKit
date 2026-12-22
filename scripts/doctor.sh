@@ -13,8 +13,18 @@ compose_seller() {
 }
 compose_seller config -q
 running=$(compose_seller ps --status running --services)
-for unit in remnashop-db remnashop-redis remnashop remnashop-taskiq-worker remnashop-taskiq-scheduler; do
+for unit in remnashop-db remnashop-redis remnashop remnashop-taskiq-worker; do
     echo "$running" | grep -Fxq "$unit" || { echo "Stopped $unit"; exit 1; }
     echo "Running $unit"
 done
+case "$(compose_seller exec -T remnashop-taskiq-worker printenv STARTERKIT_SCHEDULERS || true)" in
+    0) if echo "$running" | grep -Fxq remnashop-taskiq-scheduler; then
+           echo "Both embedded and standalone schedulers are enabled"; exit 1
+       fi
+       echo "Scheduler runs inside worker" ;;
+    1|"") echo "$running" | grep -Fxq remnashop-taskiq-scheduler || {
+              echo "Stopped remnashop-taskiq-scheduler"; exit 1;
+          } ;;
+    *) echo "Invalid STARTERKIT_SCHEDULERS"; exit 1 ;;
+esac
 compose_seller exec -T remnashop python - < scripts/readiness.py

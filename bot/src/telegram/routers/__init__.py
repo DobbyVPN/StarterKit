@@ -1,11 +1,9 @@
 from aiogram import Router
 
 from src.core.seller import manual as manual_enabled
-from src.telegram import receipts
-from src.telegram.purchase_widget import router as purchase_widget_router
 
-from . import dashboard, extra, menu, subscription
-from .extra import monitor, owner
+from . import extra
+from .extra import monitor
 
 
 def setup_routers(router: Router) -> None:
@@ -16,20 +14,36 @@ def setup_routers(router: Router) -> None:
             monitor.router, extra.notification.router, extra.key_list.router, access_router
         )
         return
+    from src.telegram import receipts  # noqa: PLC0415
+    from src.telegram.purchase_widget import router as purchase_widget_router  # noqa: PLC0415
+
+    from . import dashboard, menu, subscription  # noqa: PLC0415
+    from .extra import (  # noqa: PLC0415
+        channel_member,
+        commands,
+        goto,
+        inline,
+        member,
+        owner,
+        payment,
+        payment_check,
+        test,
+    )
+
     # WARNING: The order of router registration matters!
     routers = [
-        extra.payment.router,
+        payment.router,
         extra.notification.router,
-        extra.test.router,
+        test.router,
         monitor.router,
         owner.router,
-        extra.commands.router,
-        extra.member.router,
-        extra.channel_member.router,
-        extra.payment_check.router,
+        commands.router,
+        member.router,
+        channel_member.router,
+        payment_check.router,
         extra.key_list.router,
-        extra.goto.router,
-        extra.inline.router,
+        goto.router,
+        inline.router,
         purchase_widget_router.router,
         #
         receipts.router,

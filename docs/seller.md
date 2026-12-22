@@ -38,6 +38,12 @@ Skip the first plan, payment and checkout steps below in manual mode.
 - Verify provider delivery and expiry with an authorized account. Confirm other users are preserved. Check the gateway mode and receipt requirements separately. Use isolated test credentials for checkout tests. Enable optional monitoring only after confirming inventory.
 - Get owner approval before any launch. In `/access`, disable preview first (configured trials can then become available), then separately enable payments. Run the doctor again. Exit 0 confirms local checks only. It cannot certify Telegram delivery, real billing, tax receipts or a working VPN connection.
 
+## Small VPS
+
+Docker supervises one worker in both modes. Keep the default separate scheduler for independent restarts. To save memory on a single-worker VPS, set `STARTERKIT_SCHEDULERS=0` in the project root `.env`. Use `1` to switch back. Recreate both services with the same Compose files and overlays as the installation. Allow two minutes for the worker heartbeat, then run `sh scripts/doctor.sh`.
+
+When scheduling runs inside the worker, stopping it also pauses scheduling. Missed intervals are not replayed. Valkey suppresses duplicate publication per periodic job per UTC minute. Keep payment and receipt safeguards in place for retries and interrupted work.
+
 ## Optional monitoring
 
 Use an approved local PROBE_BASE image with matching CLI and backend, or prepare one from the provider's trusted Linux package. The build directory must contain only dobbyvpn/bin/dobby-cli, dobbyvpn/bin/dobbyvpn-backend and corresponding libraries under dobbyvpn/lib. No profiles, keys or other data. The build needs package network access.
