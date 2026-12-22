@@ -600,3 +600,5 @@ btn-admin =
     .gift-month = 1 месяц
     .gift-year = 1 год
     .gift-forever = Бессрочно
+
+btn-admin-access-open = 🔑 Моя подписка

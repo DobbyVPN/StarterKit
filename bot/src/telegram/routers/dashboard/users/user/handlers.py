@@ -69,6 +69,8 @@ from src.telegram.keyboards import get_contact_support_keyboard
 from src.telegram.states import DashboardUser, DashboardUsers
 from src.telegram.utils import is_double_click
 
+from .notices import notify_admin_grant
+
 _USER_LIST_STATES = {
     DashboardUsers.RECENT_REGISTERED.state: DashboardUsers.RECENT_REGISTERED,
     DashboardUsers.RECENT_ACTIVITY.state: DashboardUsers.RECENT_ACTIVITY,
@@ -661,7 +663,7 @@ async def on_duration_select(
     target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
 
     try:
-        await add_subscription_duration(
+        target, subscription = await add_subscription_duration(
             user,
             AddSubscriptionDurationDto(user_id=target_user_id, days=selected_duration),
         )
@@ -672,6 +674,10 @@ async def on_duration_select(
                 i18n_key="ntf-user.invalid-expire-time",
                 i18n_kwargs={"operation": "ADD" if selected_duration > 0 else "SUB"},
             ),
+        )
+    else:
+        await notify_admin_grant(
+            notifier, user, target, subscription, selected_duration, extended=True
         )
 
 
@@ -693,7 +699,7 @@ async def on_duration_input(
         return
 
     try:
-        await add_subscription_duration(
+        target, subscription = await add_subscription_duration(
             user,
             AddSubscriptionDurationDto(user_id=target_user_id, days=number),
         )
@@ -705,6 +711,8 @@ async def on_duration_input(
                 i18n_kwargs={"operation": "ADD" if number > 0 else "SUB"},
             ),
         )
+    else:
+        await notify_admin_grant(notifier, user, target, subscription, number, extended=True)
 
 
 @inject
@@ -788,13 +796,17 @@ async def on_subscription_duration_select(
     widget: Select,
     dialog_manager: DialogManager,
     selected_duration: int,
+    notifier: FromDishka[Notifier],
     set_user_subscription: FromDishka[SetUserSubscription],
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
     target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
     plan_id = dialog_manager.dialog_data["selected_plan_id"]
-    await set_user_subscription(
+    target, subscription = await set_user_subscription(
         user,
         SetUserSubscriptionDto(target_user_id, plan_id, selected_duration),
+    )
+    await notify_admin_grant(
+        notifier, user, target, subscription, selected_duration, extended=False
     )
     await dialog_manager.switch_to(state=DashboardUser.MAIN)

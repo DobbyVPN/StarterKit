@@ -229,3 +229,26 @@ ntf-admin =
     .keys-upload-stale = Этот список уже неактуален: бот загрузил более новый.
     .gift-done = ✅ <i>Подписка выдана.</i>
     .gift-no-plan = ❌ <i>Сначала создайте хотя бы один тариф.</i>
+
+ntf-admin-access-duration = { $days } { $days ->
+    [one] день
+    [few] дня
+   *[other] дней
+    }
+
+ntf-admin-access-granted =
+    [[icon:status_check|✅]] <b>Подписка активирована</b>
+
+    Администратор предоставил вам доступ к [[service]] на <b>{ ntf-admin-access-duration }</b>.
+    📅 Действует до { $expiry } года.
+
+ntf-admin-access-extended =
+    [[icon:status_check|✅]] <b>Подписка продлена</b>
+
+    Администратор продлил вашу подписку на <b>{ ntf-admin-access-duration }</b>.
+    📅 Действует до { $expiry } года.
+
+ntf-admin-access-unlimited =
+    [[icon:status_check|✅]] <b>Подписка активирована</b>
+
+    Администратор предоставил вам бессрочный доступ к [[service]].
