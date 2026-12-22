@@ -108,3 +108,32 @@ async def system_default_route_getter(
         "chat_id": route.chat_id or False,
         "thread_id": route.thread_id or False,
     }
+
+
+SELLER_ALERTS = {
+    SystemNotificationType.USER_REGISTERED: "Новые пользователи",
+    SystemNotificationType.TRIAL_ACTIVATED: "Пробные подписки",
+    SystemNotificationType.SUBSCRIPTION: "Оплаты и продления",
+    SystemNotificationType.PROMOCODE_ACTIVATED: "Активации промокодов",
+    SystemNotificationType.BOT_LIFECYCLE: "Запуск и остановка бота",
+}
+
+
+@inject
+async def seller_alerts_getter(
+    dialog_manager: DialogManager,
+    settings_dao: FromDishka[SettingsDao],
+    **kwargs: Any,
+) -> dict[str, Any]:
+    settings = await settings_dao.get()
+    items = []
+    for kind, title in SELLER_ALERTS.items():
+        enabled = settings.notifications.is_enabled(kind)
+        items.append(
+            {
+                "kind": kind.value,
+                "enabled": enabled,
+                "label": f"{title} · {'вкл' if enabled else 'выкл'}",
+            }
+        )
+    return {"alerts": items}

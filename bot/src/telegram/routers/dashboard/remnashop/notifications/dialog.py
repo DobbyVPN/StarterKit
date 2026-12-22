@@ -1,15 +1,17 @@
 from aiogram_dialog import Dialog, Window
 from aiogram_dialog.widgets.input import MessageInput
+from aiogram_dialog.widgets.text import Const, Format
 from magic_filter import F
 
 from src.core.enums import BannerName, SystemNotificationType, UserNotificationType
 from src.telegram.keyboards import main_menu_button
 from src.telegram.states import DashboardRemnashop, RemnashopNotifications
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
-from src.telegram.widgets.kbd import Button, Column, Row, Select, Start, SwitchTo
+from src.telegram.widgets.kbd import Button, Cancel, Column, Row, Select, Start, SwitchTo
 from src.telegram.widgets.setting_style import enabled_style
 
 from .getters import (
+    seller_alerts_getter,
     system_default_route_getter,
     system_route_getter,
     system_type_getter,
@@ -23,6 +25,7 @@ from .handlers import (
     on_route_chat_id_input,
     on_route_clear,
     on_route_thread_id_input,
+    on_seller_alert,
     on_system_type_select,
     on_system_type_toggle,
     on_user_type_select,
@@ -288,8 +291,34 @@ system_default_route_thread_id = Window(
     getter=system_default_route_getter,
 )
 
+seller = Window(
+    Banner(BannerName.DASHBOARD, "notifications"),
+    Const(
+        "<b>Уведомления для администраторов</b>\n\n"
+        "Нажмите на событие, чтобы включить или выключить сообщения о нём "
+        "для всех администраторов и настроенных чатов.\n\n"
+        "Сообщения клиентам, чеки и мониторинг работают независимо."
+    ),
+    Column(
+        Select(
+            text=Format("{item[label]}"),
+            style=enabled_style(F["item"]["enabled"]),
+            id="alert",
+            item_id_getter=lambda item: item["kind"],
+            items="alerts",
+            type_factory=SystemNotificationType,
+            on_click=on_seller_alert,
+        ),
+    ),
+    Row(Cancel(text=I18nFormat("btn-back.general"), id="back"), *main_menu_button),
+    IgnoreUpdate(),
+    state=RemnashopNotifications.SELLER,
+    getter=seller_alerts_getter,
+)
+
 router = Dialog(
     notifications,
+    seller,
     user,
     system,
     system_type,

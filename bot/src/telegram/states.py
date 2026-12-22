@@ -178,6 +178,7 @@ class RemnashopGateways(StatesGroup):
 
 
 class RemnashopNotifications(StatesGroup):
+    SELLER = State()
     MAIN = State()
     USER = State()
     SYSTEM = State()

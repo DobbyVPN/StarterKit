@@ -12,6 +12,7 @@ from src.infrastructure.database.models.subscription import Subscription
 from src.infrastructure.database.models.transaction import Transaction
 from src.infrastructure.database.models.user import User
 from src.infrastructure.dobby.admin import AdminSummaryService
+from src.infrastructure.dobby.milestones import cohort
 
 
 async def snapshot(service: AdminSummaryService, now: datetime) -> str:
@@ -31,8 +32,10 @@ async def snapshot(service: AdminSummaryService, now: datetime) -> str:
         )
     ).one()
     rows = []
+    cohorts = []
     for days in (1, 7, 30):
         since = today - timedelta(days=days - 1)
+        cohorts.append(await cohort(service, since, now))
         new = await db.scalar(select(func.count(User.id)).where(User.created_at >= since))
         amount = cast(Transaction.pricing["final_amount"].as_string(), Numeric(18, 2))
         result = await db.execute(
@@ -63,6 +66,7 @@ async def snapshot(service: AdminSummaryService, now: datetime) -> str:
             "active": active,
             "trial": trial,
             "rows": rows,
+            "cohorts": cohorts,
             "timezone": service.timezone,
         },
         separators=(",", ":"),
