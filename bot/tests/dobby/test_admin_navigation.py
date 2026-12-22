@@ -7,6 +7,7 @@ from aiogram.exceptions import TelegramNetworkError
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram_dialog.api.entities.events import EVENT_CONTEXT_KEY
 
+from src.__version__ import __version__
 from src.application.dto import TelegramUserDto
 from src.application.dto.settings import SettingsDto
 from src.core.branding import ROOT
@@ -17,6 +18,8 @@ from src.infrastructure.services.translator import TranslatorRunnerImpl
 from src.telegram import receipts
 from src.telegram.message_manager import MessageManager, MessageManagerProtocol
 from src.telegram.routers.dashboard.access import dialog, getters
+from src.telegram.routers.dashboard.dialog import dashboard
+from src.telegram.routers.dashboard.remnashop.dialog import remnashop
 from src.telegram.routers.menu import handlers
 from src.telegram.routers.menu.dialog import overview
 from src.telegram.states import MainMenu, Receipts
@@ -133,3 +136,12 @@ async def test_stats_banner_and_receipt_exit():
     rows = await window.keyboard.render_keyboard({"rows": [], "exit": True}, m)
     assert rows[-1][0].callback_data == "leave"
     assert window.find("leave").state == MainMenu.MAIN
+
+
+async def test_admin_windows_show_runtime_version_independently_of_build_tag():
+    m = manager()
+    for tag in (None, "", "v0.1.0", "dev", f"v{__version__}"):
+        m.middleware_data[CONFIG_KEY] = SimpleNamespace(build=SimpleNamespace(tag=tag))
+        for window in (dashboard, remnashop):
+            text = await window.text.render_text({"version": tag}, m)
+            assert text.splitlines()[-1] == f"StarterKit v{__version__}"

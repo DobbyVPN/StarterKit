@@ -171,6 +171,7 @@ msg-invite-reward = { $value }{ $reward_strategy_type ->
 
 # Dashboard
 msg-dashboard-main = <b>🛠 Панель управления</b>
+    StarterKit v{ $version }
 msg-users-main = <b>👥 Пользователи</b>
 msg-broadcast-main = <b>📢 Рассылка</b>
 msg-statistics-main = <b>📊 Статистика</b>
@@ -672,6 +673,7 @@ msg-user-message =
 
 # RemnaShop
 msg-remnashop-main = <b>⚙️ Настройки бота</b>
+    StarterKit v{ $version }
 
 msg-remnashop-transactions = <b>🧾 Последние транзакции</b>
 
