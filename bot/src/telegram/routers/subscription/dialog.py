@@ -10,7 +10,7 @@ from src.core.enums import BannerName, PaymentGatewayType, PurchaseType
 from src.telegram.keyboards import back_main_menu_button, connect_buttons
 from src.telegram.receipts import Waiting, icon
 from src.telegram.routers.extra.payment_check import on_paid_button
-from src.telegram.service_info import TERMS
+from src.telegram.service_info import PRIVACY, TERMS
 from src.telegram.states import MainMenu, Subscription
 from src.telegram.tariff import RUB_EDITOR
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
@@ -205,6 +205,13 @@ payment_method = Window(
     getter=payment_method_getter,
 )
 
+checkout_privacy = Window(
+    Const(PRIVACY or "Политика не опубликована"),
+    SwitchTo(text=Const("К заказу"), id="privacy_back", state=Subscription.CONFIRM),
+    IgnoreUpdate(),
+    state=Subscription.PRIVACY,
+)
+
 checkout_terms = Window(
     Const(TERMS or "Условия не опубликованы"),
     SwitchTo(text=Const("К заказу"), id="terms_back", state=Subscription.CONFIRM),
@@ -225,6 +232,11 @@ confirm = Window(
             )
         ]
         if TERMS
+        else []
+    ),
+    *(
+        [SwitchTo(text=Const("Конфиденциальность"), id="privacy", state=Subscription.PRIVACY)]
+        if PRIVACY
         else []
     ),
     Row(
@@ -373,6 +385,7 @@ router = Dialog(
     payment_method,
     confirm,
     checkout_terms,
+    checkout_privacy,
     success_payment,
     success_trial,
     failed,

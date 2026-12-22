@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+validator="$PWD/bot/src/core/public_docs.py"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/bot"
@@ -54,3 +55,17 @@ cd ..
 if (INSTALL_MODE=manual run_setup) 2>/dev/null; then exit 1; fi
 (INSTALL_MODE=manual INSTALL_ISOLATED_LIST=yes run_setup)
 grep -qx DOBBY_ISOLATED_LIST=yes bot/.env
+
+# Independent new seller, no network or production data.
+mkdir -p "$tmp/seller/bot"; cp install.sh "$tmp/seller"; cp bot/.env.example "$tmp/seller/bot"; cd "$tmp/seller"
+mkdir -p bot/src/core legal
+cp "$validator" bot/src/core/
+export INSTALL_REQUIRE_DOCUMENTS=1 INSTALL_DOCUMENTS_DIR="$PWD/legal"
+if run_setup 2>/dev/null; then exit 1; fi
+echo '<b>Offer</b>' > legal/terms.html
+echo '{{draft}}' > legal/privacy.html
+if run_setup 2>/dev/null; then exit 1; fi
+echo 'Privacy' > legal/privacy.html
+run_setup
+cmp legal/privacy.html data/assets/brand/privacy.html
+cmp legal/terms.html data/assets/brand/terms.html

@@ -27,4 +27,9 @@ case "$(compose_seller exec -T remnashop-taskiq-worker printenv STARTERKIT_SCHED
           } ;;
     *) echo "Invalid STARTERKIT_SCHEDULERS"; exit 1 ;;
 esac
+compose_seller exec -T remnashop sh -c '
+    if [ "${DOBBY_ACCESS_MODE:-sales}" = sales ]; then
+        d=${BOT_THEME_DIR:-assets/brand}
+        python -I src/core/public_docs.py "$d" "$d"
+    fi'
 compose_seller exec -T remnashop python - < scripts/readiness.py

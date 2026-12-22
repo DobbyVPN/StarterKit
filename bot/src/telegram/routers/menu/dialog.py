@@ -12,7 +12,7 @@ from src.core.enums import BannerName
 from src.telegram.keyboards import build_buttons_row
 from src.telegram.receipts import entry
 from src.telegram.routers.dashboard.handlers import on_smart_search, on_transactions_list
-from src.telegram.service_info import INFORMATION, TERMS
+from src.telegram.service_info import INFORMATION, PRIVACY, TERMS
 from src.telegram.states import (
     Dashboard,
     DashboardBroadcast,
@@ -182,7 +182,7 @@ menu = Window(
                 text=Const(personalize("[[icon:info|ℹ️]] Информация")),
                 id="service_info",
                 state=MainMenu.INFORMATION,
-                when=None if INFORMATION else F["has_app_alerts"],
+                when=None if INFORMATION or TERMS or PRIVACY else F["has_app_alerts"],
             ),
         ),
         *custom_buttons,
@@ -552,9 +552,20 @@ information = Window(
         if TERMS
         else []
     ),
+    *(
+        [SwitchTo(text=Const("Конфиденциальность"), id="privacy", state=MainMenu.PRIVACY)]
+        if PRIVACY
+        else []
+    ),
     SwitchTo(text=I18nFormat("btn-back.general"), id="info_back", state=MainMenu.MAIN),
     state=MainMenu.INFORMATION,
     getter=alert_getter,
+)
+
+privacy = Window(
+    Const(PRIVACY or "Политика не опубликована"),
+    SwitchTo(text=I18nFormat("btn-back.general"), id="privacy_back", state=MainMenu.INFORMATION),
+    state=MainMenu.PRIVACY,
 )
 
 terms = Window(
@@ -569,6 +580,7 @@ router = Dialog(
     order_window,
     information,
     terms,
+    privacy,
     connect,
     download,
     mac,

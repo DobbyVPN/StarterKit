@@ -111,3 +111,14 @@ Look for entries such as `WARNING | src.startup.commands:… | TelegramNetworkEr
 During startup, temporary network failures, timeouts and Telegram server errors allow three retries after 2, 5 and 10 seconds. A Telegram rate limit can extend the wait. Only the failed request is retried. This covers bot information, command menus, webhook information and webhook changes that preserve pending updates. Notification delivery and payments are outside this policy. Invalid credentials and bad requests do not trigger retries.
 
 In polling mode, startup must remove the webhook with pending updates preserved before the bot reports readiness. If Telegram stays unreachable, the process exits and the container restart policy applies. Check the next startup and HTTP health before intervening.
+
+## Customer documents
+
+For sales, prepare your own UTF-8 files `terms.html` and `privacy.html` outside Git. Use plain text, balanced b, i, u, s, code, pre tags and links with HTTPS or mailto. Escape ampersands as `&amp;`. Maximum 4096 UTF-16 units per file including markup. Use Python 3.11+.
+
+```sh
+INSTALL_DOCUMENTS_DIR=/private/seller-docs INSTALL_REQUIRE_DOCUMENTS=1 sh install.sh
+sh scripts/doctor.sh
+```
+
+The installer validates both files before replacing the pair in `data/assets/brand`. Omit the source on reruns to preserve installed files. Preview without documents gives a warning. Strict setup and the sales readiness check require both. This does not switch off existing sales. Restart the bot after manual edits. Check the terms and privacy buttons in Information and both checkout flows in private. If using a custom BOT_THEME_DIR, put both files there as well. If the registration rules gate is enabled, verify its separate external URL.

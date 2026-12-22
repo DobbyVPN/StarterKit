@@ -41,6 +41,7 @@ from .model import (
 
 # Callback of the button under the widget: the usual screens, for apps that cannot draw it.
 CALLBACK_TEXT_PURCHASE = "purchase_widget:text"
+CALLBACK_PRIVACY = "purchase_widget:privacy"
 CALLBACK_TERMS = "purchase_widget:terms"
 STATE_TTL = timedelta(days=30)
 
@@ -124,6 +125,10 @@ class PurchaseWidget:
         if service_info.TERMS:
             rows.append(
                 [InlineKeyboardButton(text="Условия и оферта", callback_data=CALLBACK_TERMS)]
+            )
+        if service_info.PRIVACY:
+            rows.append(
+                [InlineKeyboardButton(text="Конфиденциальность", callback_data=CALLBACK_PRIVACY)]
             )
         message = await self.bot.send_widget(
             chat_id=user.telegram_id,

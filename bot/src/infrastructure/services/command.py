@@ -58,7 +58,6 @@ class CommandService:
                     description=i18n.get(cmd.value.description),
                 )
                 for cmd in Command
-                if not manual() or cmd != Command.RULES
             ]
 
             success = await self.bot.set_my_commands(
