@@ -6,7 +6,7 @@
 4. Only with authorization, tag the reviewed main commit with the matching vX.Y.Z and push that tag. Protect release tags and limit creation to maintainers. Tag CI repeats the checks, verifies main ancestry and creates a draft. Never move a published tag.
 5. Check the draft, target commit, migrations and rollback steps. Publish manually as the latest stable release only after approval. Drafts and prereleases do not trigger notices. The owner check uses the public latest release on GitHub and needs a publicly readable repository.
 
-See [seller notifications](seller.md#release-notifications) for timing, delivery limits and preferences.
+See [release notifications](admin.md#release-notifications) for timing, delivery limits and preferences.
 
 ## Recovery after migration 0044
 

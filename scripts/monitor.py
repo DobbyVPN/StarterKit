@@ -112,7 +112,7 @@ if __name__ == "__main__":
         run(parser.parse_args())
     except subprocess.CalledProcessError as exc:
         if exc.cmd[:3] == ["docker","image","inspect"]:
-            sys.exit("Local runtime image missing. Build the trusted base in docs/seller.md.")
+            sys.exit("Local runtime image missing. Build the trusted base in docs/admin.md.")
         if exc.cmd[0] == "sh":
             sys.exit("Monitoring preflight failed. Check dependencies and TUN.")
         sys.exit("Docker monitoring step failed. Check the build, exits and local services.")
