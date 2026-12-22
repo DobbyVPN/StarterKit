@@ -100,9 +100,16 @@ menu = Window(
         ),
         Row(
             Button(
-                text=I18nFormat("btn-menu.buy", when=~F["storefront"])
-                + Const("Посмотреть тарифы", when=F["storefront"]),
+                text=I18nFormat("btn-menu.buy"),
                 id="buy",
+                when=~F["storefront"],
+                style=Style(ButtonStyle.PRIMARY),
+                on_click=on_buy,
+            ),
+            Button(
+                text=Const("Посмотреть тарифы"),
+                id="preview_plans",
+                when=F["storefront"],
                 style=Style(ButtonStyle.PRIMARY),
                 on_click=on_buy,
             ),
@@ -114,7 +121,6 @@ menu = Window(
                 id="how_it_works",
                 state=MainMenu.HOW_IT_WORKS,
             ),
-            support_button,
             when=F["sub_state"] == "NONE",
         ),
         Row(
@@ -132,11 +138,10 @@ menu = Window(
         ),
         Row(
             Button(
-                text=I18nFormat("btn-menu.renew", when=~F["storefront"])
-                + Const("Посмотреть тарифы", when=F["storefront"]),
+                text=I18nFormat("btn-menu.renew"),
                 id="renew",
                 on_click=on_buy,
-                when=~F["is_unlimited"],
+                when=~F["is_unlimited"] & ~F["storefront"],
             ),
             Button(
                 text=I18nFormat("btn-menu.invite"),
@@ -149,17 +154,19 @@ menu = Window(
         # Expired
         Row(
             Button(
-                text=I18nFormat("btn-menu.renew", when=~F["storefront"])
-                + Const("Посмотреть тарифы", when=F["storefront"]),
+                text=I18nFormat("btn-menu.renew"),
                 id="renew_expired",
                 on_click=on_buy,
                 style=Style(ButtonStyle.SUCCESS),
             ),
-            when=F["sub_state"] == "EXPIRED",
+            when=(F["sub_state"] == "EXPIRED") & ~F["storefront"],
+        ),
+        Row(
+            Button(text=Const("Посмотреть тарифы"), id="view_tariffs", on_click=on_buy),
+            when=F["storefront"]
+            & ((F["sub_state"] == "EXPIRED") | ((F["sub_state"] == "ACTIVE") & ~F["is_unlimited"])),
         ),
         Row(entry(False)),
-        # Support for everyone except the "no subscription" state, which has it next to "How"
-        Row(support_button, when=F["sub_state"] != "NONE"),
         Row(
             WebApp(
                 text=I18nFormat("btn-menu.web-cabinet"),
@@ -167,18 +174,19 @@ menu = Window(
             ),
             when=F["web_enabled"],
         ),
-        *(
-            [
-                Row(
+        Row(
+            support_button,
+            *(
+                [
                     SwitchTo(
                         text=Const(personalize("[[icon:info|ℹ️]] Информация")),
                         id="service_info",
                         state=MainMenu.INFORMATION,
                     )
-                )
-            ]
-            if INFORMATION
-            else []
+                ]
+                if INFORMATION
+                else []
+            ),
         ),
         *custom_buttons,
         when=~F["admin_view"],
@@ -219,12 +227,6 @@ menu = Window(
         ),
         Row(entry(True)),
         Row(
-            Start(
-                text=I18nFormat("btn-admin.broadcast"),
-                id="admin_broadcast",
-                state=DashboardBroadcast.MAIN,
-                when=require_permission(Permission.VIEW_BROADCAST),
-            ),
             SwitchTo(
                 text=I18nFormat("btn-admin.catalog"),
                 id="admin_catalog",
@@ -232,6 +234,12 @@ menu = Window(
             ),
         ),
         Row(
+            Start(
+                text=I18nFormat("btn-admin.broadcast"),
+                id="admin_broadcast",
+                state=DashboardBroadcast.MAIN,
+                when=require_permission(Permission.VIEW_BROADCAST),
+            ),
             Start(
                 text=I18nFormat("btn-admin.settings"),
                 id="admin_settings",
@@ -241,6 +249,8 @@ menu = Window(
         ),
         Row(
             SwitchTo(text=I18nFormat("btn-admin.my-vpn"), id="my_vpn", state=MainMenu.MY_VPN),
+        ),
+        Row(
             Button(
                 text=I18nFormat("btn-admin.client-view-on"),
                 id="client_view_on",
@@ -374,6 +384,8 @@ invite = Window(
             text=I18nFormat("btn-invite.copy"),
             copy_text=Format("{referral_url}"),
         ),
+    ),
+    Row(
         SwitchInlineQueryChosenChatButton(
             text=I18nFormat("btn-invite.send"),
             query=Format(INLINE_QUERY_INVITE),
