@@ -14,6 +14,7 @@ from aiogram_dialog.widgets.kbd import Button
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 from loguru import logger
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common import Notifier, Redirect
 from src.application.common.dao import PlanDao, SettingsDao, SubscriptionDao
@@ -39,13 +40,15 @@ from src.application.use_cases.user.commands.profile_edit import ResetOwnReferra
 from src.application.use_cases.user.queries.plans import GetAvailableTrial
 from src.core.branding import personalize
 from src.core.constants import USER_KEY
-from src.core.enums import PurchaseType
+from src.core.enums import PurchaseType, Role
 from src.core.exceptions import CooldownError
 from src.core.utils.i18n_helpers import i18n_format_expire_time
 from src.core.utils.time import datetime_now
 from src.infrastructure.dobby.admin import AdminSummaryService, ClientViewStore, gift_action
 from src.infrastructure.dobby.config import DobbyConfig
 from src.infrastructure.dobby.overview import snapshot
+from src.infrastructure.dobby.release_delivery import set_alerts, subscribed
+from src.infrastructure.dobby.releases import APP
 from src.telegram.keyboards import CALLBACK_CHANNEL_CONFIRM, CALLBACK_RULES_ACCEPT
 from src.telegram.purchase_widget import PurchaseWidget
 from src.telegram.routers.subscription.handlers import PURCHASE_TYPE_KEY
@@ -440,4 +443,58 @@ async def change_period(
         data={"period": int((callback.data or "0")[-1])},
         mode=StartMode.RESET_STACK,
         show_mode=ShowMode.SEND,
+    )
+
+
+@inject
+async def alert_getter(
+    dialog_manager: DialogManager,
+    db: FromDishka[AsyncSession],
+    dobby: FromDishka[DobbyConfig],
+    **kwargs: Any,
+) -> dict[str, Any]:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    if user.role != Role.USER or dobby.releases_repository != APP:
+        return {"app_alerts": False, "app_toggle": ""}
+    enabled = await subscribed(db, user.id)
+    return {
+        "app_alerts": True,
+        "app_toggle": "Обновления приложения · " + ("вкл" if enabled else "выкл"),
+    }
+
+
+def own_chat(callback: CallbackQuery, user: TelegramUserDto) -> bool:
+    return (
+        user.role == Role.USER
+        and not user.is_blocked
+        and isinstance(callback.message, Message)
+        and callback.message.chat.type == "private"
+        and callback.from_user.id == user.telegram_id == callback.message.chat.id
+    )
+
+
+@inject
+async def toggle_app_alerts(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    db: FromDishka[AsyncSession],
+) -> None:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    if own_chat(callback, user):
+        await set_alerts(db, user.id, not await subscribed(db, user.id))
+
+
+@router.callback_query(F.data == "app_releases:off")
+async def mute_release(
+    callback: CallbackQuery,
+    user: TelegramUserDto,
+    db: FromDishka[AsyncSession],
+) -> None:
+    if not own_chat(callback, user):
+        await callback.answer()
+        return
+    await set_alerts(db, user.id, False)
+    await callback.answer(
+        "Уведомления отключены. Включить их можно в разделе «Информация».", show_alert=True
     )

@@ -53,3 +53,5 @@ StarterKit is based on remnashop. The DobbyVPN integration in `bot/src/infrastru
 ## License
 
 StarterKit is licensed under [Apache-2.0](LICENSE). The remnashop code in `bot/` retains its [MIT license](bot/LICENSE). See [UPSTREAM.md](bot/UPSTREAM.md) for the source and commit.
+
+See [release notifications](docs/seller.md#release-notifications), the [changelog](CHANGELOG.md) and [release process](docs/releasing.md).

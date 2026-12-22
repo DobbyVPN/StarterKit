@@ -136,6 +136,8 @@ async def test_manual_menu(container, monkeypatch):
                 AsyncMock(),
                 AsyncMock(),
                 AsyncMock(),
+                AsyncMock(),
+                AsyncMock(),
             )
             assert "Доступ предоставляет" in answer.await_args.args[0]
 

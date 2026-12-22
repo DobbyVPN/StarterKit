@@ -40,6 +40,7 @@ from src.telegram.window import Window
 from .getters import connect_getter, invite_getter, menu_getter
 from .handlers import (
     PERIODS,
+    alert_getter,
     on_buy,
     on_client_view_off,
     on_client_view_on,
@@ -52,6 +53,7 @@ from .handlers import (
     on_withdraw_points,
     overview_getter,
     select_period,
+    toggle_app_alerts,
 )
 from .storefront import catalogue_window, order_window
 
@@ -176,16 +178,11 @@ menu = Window(
         ),
         Row(
             support_button,
-            *(
-                [
-                    SwitchTo(
-                        text=Const(personalize("[[icon:info|ℹ️]] Информация")),
-                        id="service_info",
-                        state=MainMenu.INFORMATION,
-                    )
-                ]
-                if INFORMATION
-                else []
+            SwitchTo(
+                text=Const(personalize("[[icon:info|ℹ️]] Информация")),
+                id="service_info",
+                state=MainMenu.INFORMATION,
+                when=None if INFORMATION else F["has_app_alerts"],
             ),
         ),
         *custom_buttons,
@@ -544,6 +541,12 @@ gift_self = Window(
 
 information = Window(
     Const(INFORMATION or "Информация"),
+    Button(
+        text=Format("{app_toggle}"),
+        id="app_alerts",
+        on_click=toggle_app_alerts,
+        when=F["app_alerts"],
+    ),
     *(
         [SwitchTo(text=Const("Условия и оферта"), id="terms", state=MainMenu.TERMS)]
         if TERMS
@@ -551,6 +554,7 @@ information = Window(
     ),
     SwitchTo(text=I18nFormat("btn-back.general"), id="info_back", state=MainMenu.MAIN),
     state=MainMenu.INFORMATION,
+    getter=alert_getter,
 )
 
 terms = Window(

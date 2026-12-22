@@ -111,6 +111,7 @@ async def system_default_route_getter(
 
 
 SELLER_ALERTS = {
+    SystemNotificationType.BOT_UPDATE: "Версии StarterKit",
     SystemNotificationType.USER_REGISTERED: "Новые пользователи",
     SystemNotificationType.TRIAL_ACTIVATED: "Пробные подписки",
     SystemNotificationType.SUBSCRIPTION: "Оплаты и продления",

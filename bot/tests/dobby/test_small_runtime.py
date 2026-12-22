@@ -39,7 +39,7 @@ async def main():
     def signature(job):
         return job.cron, job.labels, job.args, job.kwargs, job.interval, job.time
     expected = {j.task_name: signature(j) for j in await full.get_schedules()}
-    count = 8 + int(enabled()) + int(os.environ["DOBBY_MONITOR_ENABLED"])
+    count = 11 + int(enabled()) + int(os.environ["DOBBY_MONITOR_ENABLED"])
     assert len(jobs) == len(expected) == count
     assert {j.task_name: signature(j) for j in jobs} == expected
     instance.broker.kick = AsyncMock()
@@ -103,7 +103,7 @@ async def test_periodic_stream(monkeypatch, tmp_path) -> None:
             for job in jobs:
                 await instance.on_ready(source, job)
             rows = await client.xrange(stream)
-            assert len(rows) == len(jobs) == 9
+            assert len(rows) == len(jobs) == 12
             for (_, row), job in zip(rows, jobs, strict=True):
                 msg = broker.formatter.loads(row[b"data"])
                 assert msg.task_name == job.task_name
@@ -120,6 +120,8 @@ def test_manual_schedule_filters_sales_only(monkeypatch):
     monkeypatch.setenv("DOBBY_MONITOR_ENABLED", "0")
     monkeypatch.setenv("STARTERKIT_RECEIPTS", "self-employed-b2c-yookassa")
     names = {job.task_name.split(":")[-1] for job in PeriodicSource().jobs}
+    assert "send_release_alerts" in names
+    assert "check_bot_update" in names and "check_app_update" not in names
     assert {"export_users_task", "watch_links_task", "auto_backup_task"} <= names
     assert not names.intersection(
         {
