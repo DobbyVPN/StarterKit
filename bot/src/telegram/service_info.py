@@ -16,3 +16,4 @@ def public_text(path: Path) -> str:
 
 INFORMATION = public_text(ROOT / "information.html")
 TERMS = public_text(ROOT / "terms.html")
+PRIVACY = public_text(ROOT / "privacy.html")

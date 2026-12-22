@@ -337,8 +337,6 @@ class Currency(UpperStrEnum):
 
 class Command(Enum):
     START = BotCommand(command="start", description="command.start")
-    RULES = BotCommand(command="rules", description="command.rules")
-    HELP = BotCommand(command="help", description="command.help")
 
 
 # https://docs.aiogram.dev/en/latest/api/types/update.html

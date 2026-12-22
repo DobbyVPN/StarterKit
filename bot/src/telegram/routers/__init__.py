@@ -20,7 +20,6 @@ def setup_routers(router: Router) -> None:
     from . import dashboard, menu, subscription  # noqa: PLC0415
     from .extra import (  # noqa: PLC0415
         channel_member,
-        commands,
         goto,
         inline,
         member,
@@ -37,7 +36,6 @@ def setup_routers(router: Router) -> None:
         test.router,
         monitor.router,
         owner.router,
-        commands.router,
         member.router,
         channel_member.router,
         payment_check.router,

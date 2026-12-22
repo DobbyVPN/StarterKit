@@ -184,6 +184,15 @@ fi
 
 # Write bot/.env: from the example on the first run, keeping generated secrets on a rerun.
 umask 077
+if [ "$MODE" = sales ]; then
+    brand=data/assets/brand
+    docs=${INSTALL_DOCUMENTS_DIR:-$brand}
+    if [ -f "$docs/terms.html" ] || [ -f "$docs/privacy.html" ]; then
+        need python3 "Install Python 3 to validate documents."
+        python3 -I bot/src/core/public_docs.py "$docs" "$brand"
+        say "Validated supplied customer documents"
+    fi
+fi
 mkdir -p "$DATA_DIR"
 destination=$ENV_FILE
 ENV_FILE=$(mktemp bot/.env.setup.XXXXXXXX)

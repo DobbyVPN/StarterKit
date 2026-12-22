@@ -7,7 +7,6 @@ if manual():
 else:
     from . import (
         channel_member,
-        commands,
         goto,
         inline,
         key_list,
@@ -20,7 +19,6 @@ else:
 
     __all__ = [
         "channel_member",
-        "commands",
         "goto",
         "inline",
         "key_list",

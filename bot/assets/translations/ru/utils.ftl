@@ -39,8 +39,6 @@ message =
 command =
     .start = Открыть главное меню
     .paysupport = Возврат средств
-    .rules = Условия использования
-    .help = Помощь
 
 hdr-user = <b>👤 Пользователь</b>:
 hdr-user-profile = <b>👤 Профиль</b>:

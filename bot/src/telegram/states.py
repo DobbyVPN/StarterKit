@@ -29,6 +29,7 @@ class MainMenu(StatesGroup):
     HOW_IT_WORKS = State()
     INFORMATION = State()
     TERMS = State()
+    PRIVACY = State()
 
 
 class Notification(StatesGroup):
@@ -38,6 +39,7 @@ class Notification(StatesGroup):
 class Subscription(StatesGroup):
     MAIN = State()
     TERMS = State()
+    PRIVACY = State()
     PROMOCODE = State()
     PLAN = State()
     PLANS = State()

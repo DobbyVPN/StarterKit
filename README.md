@@ -24,6 +24,8 @@ git clone https://github.com/DobbyVPN/StarterKit.git && cd StarterKit && sh inst
 
 Keep `bot/.env`, private keys and subscription links private. You can [customize the bot](docs/branding.md) without Telegram Premium.
 
+Optionally add your own [customer documents](docs/seller.md#customer-documents).
+
 ## Monitoring
 
 Monitoring is off by default. The [guided setup](docs/seller.md#optional-monitoring) discovers profiles and checks each exit twice before approval. A single Linux container with TUN access can [check all profiles in a subscription one at a time](monitoring/README.md#последовательная-проверка). Run it outside the VPN you are checking. Use the bot server if it has enough resources, or a separate server to keep checks independent of the bot's workload.
