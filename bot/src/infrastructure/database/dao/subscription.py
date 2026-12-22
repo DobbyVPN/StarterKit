@@ -89,13 +89,17 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
         logger.debug(f"Retrieved '{len(db_subscriptions)}' subscriptions for user_id='{user_id}'")
         return self._convert_to_dto_list(db_subscriptions)
 
-    async def get_current(self, user_id: int) -> Optional[SubscriptionDto]:
+    async def get_current(
+        self, user_id: int, *, for_update: bool = False
+    ) -> Optional[SubscriptionDto]:
         stmt = (
             select(Subscription)
             .join(User, User.current_subscription_id == Subscription.id)
             .where(User.id == user_id)
             .limit(1)
         )
+        if for_update:
+            stmt = stmt.with_for_update(of=Subscription).execution_options(populate_existing=True)
         db_subscription = await self.session.scalar(stmt)
 
         if db_subscription:

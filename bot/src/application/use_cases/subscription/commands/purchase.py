@@ -63,6 +63,12 @@ class ActivateTrialSubscription(Interactor[ActivateTrialSubscriptionDto, None]):
             # One atomic claim even for concurrent callbacks holding stale user data.
             if not await self.user_dao.claim_trial(user.id):
                 raise TrialNotAvailableError("Trial already claimed")
+            # A promo may have been confirmed after this client rendered its button.
+            bonus = await self.user_dao.trial_promo_days(user.id)
+            if bonus:
+                if 0 < plan.duration < bonus:
+                    plan = replace(plan, duration=bonus)
+                await self.user_dao.set_trial_promo_days(user.id, 0)
             created_user = await self.remnawave.create_user(user, plan=plan)
 
             trial_subscription = SubscriptionDto(

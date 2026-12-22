@@ -21,6 +21,7 @@ from src.telegram.states import (
     MainMenu,
     RemnashopGateways,
     RemnashopPlans,
+    Subscription,
 )
 from src.telegram.utils import require_permission
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
@@ -85,7 +86,7 @@ menu = Window(
         # No subscription
         Row(
             Button(
-                text=I18nFormat("btn-menu.trial"),
+                text=I18nFormat("btn-menu.trial", value=F["free_trial_days"]),
                 id="trial_free",
                 on_click=on_get_trial,
                 when=F["trial_available"] & F["trial_is_free"],
@@ -167,6 +168,18 @@ menu = Window(
             Button(text=Const("Посмотреть тарифы"), id="view_tariffs", on_click=on_buy),
             when=F["storefront"]
             & ((F["sub_state"] == "EXPIRED") | ((F["sub_state"] == "ACTIVE") & ~F["is_unlimited"])),
+        ),
+        Row(
+            Start(
+                text=I18nFormat("btn-subscription.promocode"),
+                id="trial_promo",
+                state=Subscription.PROMOCODE,
+            ),
+            when=~F["storefront"]
+            & (
+                (F["trial_available"] & F["trial_is_free"])
+                | (F["is_trial"] & (F["sub_state"] == "ACTIVE"))
+            ),
         ),
         Row(entry(False)),
         Row(
@@ -347,7 +360,7 @@ how_it_works = Window(
     I18nFormat("msg-menu-how-it-works"),
     Row(
         Button(
-            text=I18nFormat("btn-menu.trial"),
+            text=I18nFormat("btn-menu.trial", value=F["free_trial_days"]),
             id="trial_free",
             on_click=on_get_trial,
             when=F["trial_available"] & F["trial_is_free"],

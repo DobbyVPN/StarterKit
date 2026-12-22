@@ -254,6 +254,10 @@ async def on_type_select(
     reward_type = PromocodeRewardType(dialog_manager.item_id)  # type: ignore[attr-defined]
     promo = _load(dialog_manager, retort)
     promo.reward_type = reward_type
+    if reward_type == PromocodeRewardType.TRIAL:
+        promo.is_reusable = False
+        if promo.availability == PromocodeAvailability.EXISTING:
+            promo.availability = PromocodeAvailability.NEW
     if reward_type == PromocodeRewardType.SUBSCRIPTION:
         promo.reward = None
     else:
@@ -280,6 +284,9 @@ async def on_reward_input(
         return
     promo = _load(dialog_manager, retort)
     reward = int(reward_text)
+    if promo.reward_type == PromocodeRewardType.TRIAL and not 1 <= reward <= 9999:
+        await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
+        return
     if promo.reward_type in _DISCOUNT_TYPES and not 1 <= reward <= 100:
         await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
         return

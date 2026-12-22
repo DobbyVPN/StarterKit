@@ -118,7 +118,7 @@ configurator = Window(
             text=I18nFormat("btn-promocodes.reusable-toggle", is_reusable=F["is_reusable"]),
             id="toggle_reusable",
             on_click=on_toggle_reusable,
-            when=F["can_manage"],
+            when=F["can_manage"] & (F["promocode_type"] != "TRIAL"),
         ),
     ),
     Row(

@@ -11,8 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao import UserDao
 from src.application.dto import UserDto
-from src.core.enums import Role, SubscriptionStatus
-from src.infrastructure.database.models import Referral, Subscription, User
+from src.core.enums import Role, SubscriptionStatus, TransactionStatus
+from src.infrastructure.database.models import Referral, Subscription, Transaction, User
 
 
 class UserDaoImpl(UserDao):
@@ -190,6 +190,23 @@ class UserDaoImpl(UserDao):
 
         logger.debug(f"Filtered '{len(db_users)}' users with role '{role}'")
         return self._convert_to_dto_list(db_users)
+
+    async def has_paid_purchase(self, user_id: int) -> bool:
+        paid = select(Transaction.id).where(
+            Transaction.user_id == user_id,
+            Transaction.status == TransactionStatus.COMPLETED,
+            Transaction.is_test.is_(False),
+            Transaction.pricing["final_amount"].as_float() > 0,
+        )
+        return bool(await self.session.scalar(select(paid.exists())))
+
+    async def trial_promo_days(self, user_id: int) -> Optional[int]:
+        return await self.session.scalar(select(User.trial_promo_days).where(User.id == user_id))
+
+    async def set_trial_promo_days(self, user_id: int, days: int) -> None:
+        await self.session.execute(
+            update(User).where(User.id == user_id).values(trial_promo_days=days)
+        )
 
     async def claim_trial(self, user_id: int) -> bool:
         stmt = (

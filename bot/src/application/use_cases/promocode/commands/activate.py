@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Optional
 
@@ -85,7 +85,9 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
                 validate_fields(promo)
             except InvalidPromocodeError as exc:
                 raise PromocodeNotAvailableError("Invalid reward") from exc
-            subscription = await self.subscription_dao.get_current(user.id)
+            subscription = await self.subscription_dao.get_current(
+                user.id, for_update=promo.reward_type == PromocodeRewardType.TRIAL
+            )
             if (
                 subscription
                 and promo.reward_type == PromocodeRewardType.SUBSCRIPTION
@@ -138,6 +140,8 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         subscription: Optional[SubscriptionDto],
     ) -> _PendingReward:
         match promo.reward_type:
+            case PromocodeRewardType.TRIAL:
+                return await self._apply_trial(user, promo, subscription)
             case PromocodeRewardType.DURATION:
                 return await self._apply_duration(actor, user, promo, subscription)
             case PromocodeRewardType.TRAFFIC:
@@ -170,6 +174,26 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
                 raise
         if pending.user_update is not None:
             await self.user_dao.update(pending.user_update)
+
+    async def _apply_trial(
+        self, user: UserDto, promo: PromocodeDto, subscription: Optional[SubscriptionDto]
+    ) -> _PendingReward:
+        assert promo.reward is not None
+        if subscription is None:
+            await self.user_dao.set_trial_promo_days(user.id, promo.reward)
+            return _PendingReward()
+        if not subscription.is_trial or not subscription.is_active or not subscription.created_at:
+            raise PromocodeNotAvailableError("Trial no longer active")
+        target = subscription.created_at + timedelta(days=promo.reward)
+        if target <= subscription.expire_at:
+            raise PromocodeNotAvailableError("Trial already covers this period")
+        subscription.expire_at = target
+        subscription.plan_snapshot = replace(subscription.plan_snapshot, duration=promo.reward)
+        await self.user_dao.set_trial_promo_days(user.id, 0)
+        await self.remnawave.update_user(
+            user=user, uuid=subscription.user_remna_id, subscription=subscription
+        )
+        return _PendingReward(subscription_update=subscription)
 
     async def _apply_duration(
         self,
