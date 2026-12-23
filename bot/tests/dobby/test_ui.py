@@ -270,17 +270,28 @@ def test_defaults_sell_in_roubles() -> None:
     assert SettingsDto().default_currency == Currency.RUB
 
 
-def test_expiry_notices_say_why_the_vpn_stopped(i18n: Any) -> None:
+def test_expiry_notices(i18n: Any) -> None:
     expired = str(i18n.get("event-subscription.expired", is_trial=0, expire_date="26.11.2026"))
-    assert expired.startswith("<b>⏳ Подписка закончилась 26.11.2026")
-    assert "ключ останется тем же" in expired
+    assert expired.startswith("<b>⌛ Подписка закончилась</b>")
+    assert "Ключ останется прежним." in expired
     trial = str(i18n.get("event-subscription.expired", is_trial=1, expire_date="26.11.2026"))
-    assert "Пробный период закончился 26.11.2026" in trial
-    expiring = str(
-        i18n.get("event-subscription.expiring", is_trial=0, value=3, expire_date="26.11.2026")
+    assert trial == (
+        "<b>⌛ Пробный период закончился</b>\n\nОформите подписку, чтобы возобновить доступ."
     )
-    assert "Осталось 3 дня" in expiring
-    assert "активна до 26.11.2026" in expiring
+    for days, heading in [(1, "Остался 1 день"), (2, "Осталось 2 дня"), (3, "Осталось 3 дня")]:
+        for is_trial in (0, 1):
+            text = str(
+                i18n.get(
+                    "event-subscription.expiring",
+                    is_trial=is_trial,
+                    value=days,
+                    expire_date="26.11.2026",
+                )
+            )
+            period = "пробного периода" if is_trial else "подписки"
+            assert text.startswith(f"<b>⏳ {heading} {period}</b>")
+            assert "до 26.11.2026." in text
+            assert ("ключ останется прежним" in text) == (not is_trial)
 
 
 def test_choosing_a_term_does_not_repeat_the_buttons(i18n: Any) -> None:
