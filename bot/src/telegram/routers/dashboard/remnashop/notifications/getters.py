@@ -134,7 +134,7 @@ async def seller_alerts_getter(
             {
                 "kind": kind.value,
                 "enabled": enabled,
-                "label": f"{title} · {'вкл' if enabled else 'выкл'}",
+                "label": f"{title} — {'вкл' if enabled else 'выкл'}",
             }
         )
     return {"alerts": items}

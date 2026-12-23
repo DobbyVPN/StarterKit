@@ -106,7 +106,7 @@ async def directory(db: AsyncSession, pending: bool, offset: int) -> View:
             {"offset": offset, "private": owner_only()},
         )
     ).all()
-    buttons = [button(f"{name[:22]} · {tid}", f"person:{tid}") for tid, name in rows[:8]]
+    buttons = [button(f"{name[:22]} — {tid}", f"person:{tid}") for tid, name in rows[:8]]
     page = "pending" if pending else "users"
     if offset:
         buttons.append(button("← Предыдущие", f"{page}:{offset - 8}"))
@@ -123,7 +123,7 @@ async def person(db: AsyncSession, subs: SubscriptionDao, tid: str, live: LiveLi
     local = record.telegram_id is None
     status, rev = await state(db, record.id)
     sub = await subs.get_current(record.id)
-    title = f"<b>{escape(record.name)}</b> · <code>{tid}</code>"
+    title = f"<b>{escape(record.name)}</b>\n<code>{tid}</code>"
     if local:
         title += " (без Telegram)"
     prefix = f"confirm:{tid}:{rev}:"
@@ -175,7 +175,7 @@ def confirm(tid: str, rev: int, action: str, name: str, *, active: bool) -> View
             verb = ("Продлить доступ на " if active else "Выдать доступ на ") + duration(days)
         else:
             verb = "Сделать доступ бессрочным" if active else "Выдать бессрочный доступ"
-    return f"{verb}\n{escape(name)} · <code>{tid}</code>\nПодтвердить действие?", [
+    return f"{verb}\n{escape(name)}\n<code>{tid}</code>\nПодтвердить действие?", [
         button("Подтвердить", f"apply:{tid}:{rev}:{action}"),
         button("Отмена", f"person:{tid}"),
     ]
@@ -317,7 +317,7 @@ async def handle(  # noqa: C901
         elif parts and parts[0] == "request" and len(parts) == 2:
             await decide(db, subs, cfg, owner, sender.id, sender.id, int(parts[1]), "request")
             warning = await notify(
-                bot, owner, f"📩 Новая заявка · {sender.id}", f"person:{sender.id}"
+                bot, owner, f"📩 Новая заявка — {sender.id}", f"person:{sender.id}"
             )
             body, rows = "Заявка сохранена." + warning, [button("Мой доступ", "me")]
         elif not admin or parts == ["me"]:
@@ -334,7 +334,7 @@ async def handle(  # noqa: C901
                     SystemNotificationType.BOT_UPDATE
                 )
                 label = "вкл" if enabled else "выкл"
-                rows.append(button(f"Уведомления о версиях StarterKit · {label}", "updates"))
+                rows.append(button(f"Уведомления о версиях StarterKit — {label}", "updates"))
     except (ValueError, PermissionError) as error:
         body, rows = (
             escape(str(error)) if isinstance(error, AccessError) else "Действие недоступно.",

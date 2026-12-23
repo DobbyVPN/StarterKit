@@ -345,7 +345,7 @@ def overview_content(raw: str, index: int) -> str:
             f"Зарегистрировались — {customers}\n"
             f"Получили пробный доступ — {trials}\n"
             f"{activity}"
-            f"Оплатили — {buyers} · Продлили — {renewals}\n"
+            f"Оплатили — {buyers}\nПродлили — {renewals}\n"
             "<i>Каждый клиент учтён один раз на каждом этапе.</i>\n\n"
         )
     zone = details["timezone"]
@@ -364,8 +364,7 @@ def overview_content(raw: str, index: int) -> str:
         f"[[icon:clock|🕓]] Ожидают оплаты — {pending}\n"
         f"[[icon:warn|⚠️]] Неуспешных платежей — {failed}\n\n"
         f"{funnel}"
-        "<i>Только реальные платежи в рублях по дате смены статуса. "
-        "Возвраты из выручки не вычтены.</i>"
+        "<i>Только реальные платежи в рублях по дате смены статуса.</i>"
     )
 
 
@@ -459,7 +458,7 @@ async def alert_getter(
     enabled = await subscribed(db, user.id)
     return {
         "app_alerts": True,
-        "app_toggle": "Обновления приложения · " + ("вкл" if enabled else "выкл"),
+        "app_toggle": "Обновления приложения — " + ("вкл" if enabled else "выкл"),
     }
 
 

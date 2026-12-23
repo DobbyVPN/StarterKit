@@ -143,7 +143,7 @@ def _validation_details(response: httpx.Response) -> str:
             if tokens & markers:
                 tags.append(label)
         result.append(field + " — " + (", ".join(tags) or "нет знакомых слов"))
-    return " · ".join(result)
+    return "\n".join(result)
 
 
 def rejection_hint(response: httpx.Response) -> str:
@@ -219,9 +219,9 @@ async def request_sms(client: httpx.AsyncClient, phone: str) -> str:
         hint = rejection_hint(exc.response) or " Причина не распознана."
         if status == 422:
             label, _ = _diagnostic_parts(exc.response)
-            hint += f"\nДиагностика СМС · {label}."
+            hint += f"\nДиагностика СМС — {label}."
             if label.startswith("JSON") and (details := _validation_details(exc.response)):
-                hint += "\nПризнаки · " + details
+                hint += "\nПризнаки\n" + details
             if "retry-after" in exc.response.headers:
                 hint += " Сервис просит подождать перед повтором."
         raise SmsError(f"Запрос СМС отклонён (HTTP {status})." + hint) from None

@@ -104,8 +104,8 @@ def installers(release: Release) -> dict[str, str]:
     files = {
         "Android": f"DobbyVPN-{release.tag}-sign.apk",
         "Windows": "dobbyVPN-windows-amd64.msi",
-        "macOS · Apple Silicon": "dobbyVPN-macos-aarch64.pkg",
-        "macOS · Intel": "dobbyVPN-macos-amd64.pkg",
+        "macOS (Apple Silicon)": "dobbyVPN-macos-aarch64.pkg",
+        "macOS (Intel)": "dobbyVPN-macos-amd64.pkg",
         "Linux": "dobbyVPN-linux.deb",
     }
     return {name: filename for name, filename in files.items() if filename in release.assets}
@@ -117,9 +117,9 @@ def app_notice(release: Release) -> tuple[str, InlineKeyboardMarkup]:
         InlineKeyboardButton(text=platform, url=prefix + filename)
         for platform, filename in installers(release).items()
     ]
-    buttons.append(InlineKeyboardButton(text="iOS · App Store", url=IOS))
+    buttons.append(InlineKeyboardButton(text="iOS — App Store", url=IOS))
     rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
-    rows.append([InlineKeyboardButton(text="Обновить · все файлы релиза", url=release.url)])
+    rows.append([InlineKeyboardButton(text="Обновить — все файлы релиза", url=release.url)])
     rows.append(
         [InlineKeyboardButton(text="Отключить уведомления", callback_data="app_releases:off")]
     )
