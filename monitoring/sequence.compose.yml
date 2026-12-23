@@ -26,6 +26,7 @@ services:
       - /var/log:size=16m
     environment:
       UPLINK_DNS: ${UPLINK_DNS:?}
+      CONTROL_BACKUP_URL: ${CONTROL_BACKUP_URL-https://checkip.amazonaws.com/}
       CONTROL_URL: ${CONTROL_URL:?}
       SEQUENCE_FILE: /run/secrets/sequence.json
       CHECK_SECONDS: ${CHECK_SECONDS:-120}

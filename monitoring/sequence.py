@@ -7,6 +7,7 @@ import time
 from ipaddress import ip_address
 from pathlib import Path
 
+import ip_check
 import probe
 
 
@@ -47,9 +48,6 @@ def load(path):
 
 def cycle(jobs, folder, read, call=probe.cli, clock=time.time):
     def guarded(action, *args):
-        nonlocal attempted
-        if action == "start":
-            attempted = True
         reply = call(action, *args)
         if action == "configure":
             if len(reply.get("profiles", [])) != len(jobs):
@@ -69,11 +67,11 @@ def cycle(jobs, folder, read, call=probe.cli, clock=time.time):
         tmp.write_text(names[(start + i + 1) % len(names)])
         tmp.replace(cursor)
         protocol, expected, pin = jobs[stream]
-        attempted = False
-        result = probe.checked_result(protocol, expected, read, guarded, pin)
+        measure = read[ip_address(expected).version] if isinstance(read, dict) else read
+        result = probe.checked_result(protocol, expected, measure, guarded, pin)
         # A failed start with confirmed cleanup and restored direct IP is safe to reuse.
-        probe.emit(folder / stream, int(clock()), "checker" if result == "runtime" else result)
-        if result == "checker" or (attempted and result == "control"):
+        probe.emit(folder / stream, int(clock()), result)
+        if result.unsafe:
             return False
     return True
 
@@ -88,10 +86,11 @@ def run(path, folder, interval, url):
             target.mkdir(exist_ok=True)
     except Exception:
         raise probe.Fault("Invalid sequence or output directory") from None
+    read = {v: ip_check.reader(url, v) for v in (4, 6)}
     backend = probe.Backend()
     while True:
         started = time.monotonic()
-        if not cycle(jobs, folder, lambda: probe.observe(url)):
+        if not cycle(jobs, folder, read):
             time.sleep(interval)
             return
         backend.between_cycles()

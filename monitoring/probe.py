@@ -1,5 +1,6 @@
 """Isolated single-profile or sequential VPN checks. No Telegram credentials."""
 
+from dataclasses import dataclass, field
 import fcntl
 import http.client
 import json
@@ -11,6 +12,8 @@ import time
 from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlsplit
+
+import ip_check
 
 PROFILE = "/run/secrets/service.toml"
 PROTOCOLS = ("OUTLINE", "XRAY", "TRUST_TUNNEL")
@@ -233,34 +236,82 @@ def connect(call, read, protocol, expected, selector):
             raise Fault
 
 
+@dataclass
+class Report:
+    result: str = "checker"
+    issues: dict = field(default_factory=dict)
+    unsafe: bool = False
+
+    def observe(self, read, stage):
+        try:
+            values = read()
+        except (OSError, ValueError, http.client.HTTPException):
+            values = "unknown"
+        if not isinstance(values, dict):
+            values = {"primary": values}
+        valid = {}
+        for source in ("primary", "backup"):
+            if source not in values:
+                continue
+            value = values[source]
+            if isinstance(value, str) or value is None:
+                cause = value if value and re.fullmatch(
+                    r"dns|dns_timeout|tcp|tls|response_timeout|http_[1-5][0-9]{2}|invalid", value
+                ) else "unknown"
+                self.issues.setdefault(source, [stage, cause])
+            else:
+                valid[source] = value
+        return valid
+
+
 def check(protocol, expected, read, call=cli, selector=None):
-    result = checked_result(protocol, expected, read, call, selector)
-    return "checker" if result == "runtime" else result
+    return checked_result(protocol, expected, read, call, selector).result
 
 
 def checked_result(protocol, expected, read, call, selector):
+    report = Report()
     try:
         if protocol not in PROTOCOLS or not idle(call("snapshot")):
-            return "checker"
+            return Report(unsafe=True)
         expected = ip_address(expected)
-        try:
-            before = read()
-        except (OSError, ValueError, http.client.HTTPException):
-            return "control"
-        if before == expected:
-            return "checker"
-        result = connect(call, read, protocol, expected, selector)
-        try:
-            if read() != before:
-                return "control"
-        except (OSError, ValueError, http.client.HTTPException):
-            return "control"
-        return result
+        before = report.observe(read, "before")
+        if not before:
+            report.result = "control"
+            return report
+        if expected in before.values():
+            return Report(unsafe=True)
+        tunnel = {}
+        attempted = False
+
+        def through_vpn():
+            nonlocal attempted
+            attempted = True
+            tunnel.update(report.observe(read, "vpn"))
+            return next(iter(tunnel.values()), None)
+
+        result = connect(call, through_vpn, protocol, expected, selector)
+        after = report.observe(read, "after")
+        stable = before.keys() & after.keys()
+        changed = {key for key in stable if before[key] != after[key]}
+        for key in changed:
+            report.issues[key] = ["after", "changed"]
+        report.unsafe = bool(changed or not stable)
+        # A failed CLI probe and any observed mismatch take precedence over fallback.
+        if result == "runtime":
+            report.result = "checker"
+        elif any(value != expected for value in tunnel.values()):
+            report.result = "exit"
+        elif result == "down" and not attempted:
+            report.result = "down"
+        elif report.unsafe or not stable.intersection(tunnel):
+            report.result = "control"
+        else:
+            report.result = "ok"
+        return report
     except SelectionError:
-        return "selection"
+        return Report("selection")
     except Exception:
-        # CLI output and exceptions may contain credentials, IPs or subscription URLs.
-        return "checker"
+        return Report(unsafe=True)
 
 
 LOG_DIR = Path("/var/log/monitor")
@@ -291,7 +342,14 @@ def trim_logs(directory):
 
 def emit(folder, at, result):
     temp = folder / ".next"
-    temp.write_text(json.dumps({"at": at, "result": result}))
+    row = {"at": at, "result": result}
+    if isinstance(result, Report):
+        row["result"] = result.result
+        if result.issues:
+            row["issues"] = result.issues
+            if result.unsafe and result.result in ("exit", "down"):
+                row["unverified"] = True
+    temp.write_text(json.dumps(row))
     temp.replace(folder / f"{at}.json")
     reports = sorted(
         (int(item.stem), item) for item in folder.glob("*.json") if item.stem.isdecimal()
@@ -311,7 +369,7 @@ def main():
     interval = int(os.environ.get("CHECK_SECONDS", "120"))
     if not 30 <= interval <= 600:
         raise Fault
-    url = os.environ["CONTROL_URL"]
+    read = ip_check.reader(os.environ["CONTROL_URL"], ip_address(os.environ["EXPECTED_EXIT"]).version)
     pins = tuple(
         os.environ.get(key, "") for key in ("PROFILE_INDEX", "CONFIG_SHA256", "PROFILE_DESCRIPTION")
     )
@@ -319,14 +377,14 @@ def main():
     backend = Backend()
     while True:
         started = time.monotonic()
-        result = check(
+        result = checked_result(
             os.environ["PROTOCOL"],
             os.environ["EXPECTED_EXIT"],
-            lambda: observe(url),
+            read, cli,
             selector=selector,
         )
         emit(folder, int(time.time()), result)
-        if result == "checker":
+        if result.result == "checker" or result.unsafe:
             # Never reuse a possibly dirty network namespace.
             time.sleep(interval)
             return

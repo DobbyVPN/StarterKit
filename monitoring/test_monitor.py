@@ -105,7 +105,7 @@ class ProbeTests(unittest.TestCase):
     def test_control_brackets_tunnel(self):
         self.assertEqual(self.run_probe(None), "control")
         self.assertEqual(self.run_probe(HOST, None, None), "control")
-        self.assertEqual(self.run_probe(HOST, None, HOST), "down")
+        self.assertEqual(self.run_probe(HOST, None, HOST), "control")
         self.assertFalse(self.call.live)
 
     def test_cleanup_failure_overrides_success(self):
@@ -218,7 +218,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.store = Path(tmp.name)
         self.inbox = self.store / "in"
         self.events = []
-        self.fail = False
+        self.delivery_failed = False
         self.setup_plan({"XRAY": 30})
 
     def setup_plan(self, sources):
@@ -228,7 +228,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
 
     async def publish(self, chat, topic, body, mid):
         self.assertEqual((chat, topic), (ROUTE["chat"], 42))
-        if self.fail:
+        if self.delivery_failed:
             raise TimeoutError
         self.events.append((body, mid))
         return mid or len(self.events)
@@ -272,7 +272,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.setup_plan(sources)
         await self.step(0, **dict.fromkeys(sources, "ok"))
         for fail in (True, False, False):
-            self.fail = fail
+            self.delivery_failed = fail
             errors = await tick(self.plan, self.inbox, self.store, NOW, self.publish, session="one")
             self.assertEqual(errors, int(fail))
         self.assertEqual(len(self.events), 1)
@@ -326,6 +326,66 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(mid is None for _, mid in self.events), 2)
         self.assertIn("восстановлено", self.events[-1][0])
 
+    async def test_control_history_survives_partial_recovery_and_delayed_delivery(self):
+        names = [f"XRAY.{c}" for c in "abcdef"]
+        self.setup_plan(dict.fromkeys(names, 30))
+        def failure(t):
+            return dict(at=NOW + t, result="control",
+                        issues={"primary": ["vpn","dns_timeout"], "backup": ["vpn","http_503"]})
+        for t in (0, 30):
+            await self.step(t, **dict.fromkeys(names, failure(t)))
+        await self.step(60, **{names[0]: "ok"})
+        await self.step(90, **{names[0]: "ok"})
+        self.assertEqual(self.events[-1][1], 1)
+        self.assertIn("Затронутые профили</b>\nXRAY.a", self.events[-1][0])
+        self.assertIn("через VPN", self.events[-1][0])
+        self.assertIn("HTTP 503", self.events[-1][0])
+        self.assertIn("DNS", self.events[-1][0])
+        for t in (100, 120):
+            await self.step(t, **dict.fromkeys(names[1:], "exit"))
+        recovery, = [body for body, _ in self.events if "Проверка внешнего IP снова работает" in body]
+        self.assertIn("1 из 6", recovery)
+        self.assertIn("Сбой длился 2 минуты", recovery)
+        self.assertIn("11:02 МСК", recovery)
+        self.assertFalse(any("Все подключения работают" in body for body, _ in self.events))
+        for key in names:
+            self.assertIn(key, recovery)
+
+    async def test_unknown_does_not_close_or_trigger_vpn_alarm(self):
+        for t in (0, 30):
+            await self.step(t, XRAY="control")
+        self.assertIn("Этап и причина неизвестны", self.events[0][0])
+        for t, result in [(60,"ok"), (90,"checker"), (120,"ok")]:
+            await self.step(t, XRAY=result)
+        self.assertFalse(any("Восстановлено —" in body for body, _ in self.events))
+        await self.step(150, XRAY="ok")
+        self.assertIn("Проверка внешнего IP снова работает", self.events[-1][0])
+
+    async def test_fallback_is_not_an_outage(self):
+        for t in (0, 30):
+            await self.step(t, XRAY=dict(at=NOW+t, result="ok", issues={"primary":["vpn","tcp"]}))
+        self.assertEqual(self.events, [])
+
+    async def test_delayed_edit_uses_measurement_time_and_survives_retry(self):
+        await self.step(0, XRAY="control")
+        await self.step(60, XRAY="control")
+        self.delivery_failed = True
+        await self.step(120, XRAY="control")
+        self.delivery_failed = False
+        await self.step(180)
+        body, mid = self.events[-1]
+        self.assertEqual(mid, 1)
+        self.assertIn("11:02 МСК", body)
+        self.assertNotIn("11:03 МСК", body)
+        await self.step(190)
+        self.assertEqual(len(self.events), 2)
+
+    async def test_no_control_recovery_on_failed_start_or_missing_feed(self):
+        for i, result in enumerate(["control", "control", "down", "down"]):
+            await self.step(30*i, XRAY=result)
+        await self.step(300)
+        self.assertFalse(any("Восстановлено —" in body for body, _ in self.events))
+
     async def test_no_false_vpn_recovery(self):
         await self.step(0, XRAY="down")
         await self.step(30, XRAY="down")
@@ -346,10 +406,10 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("восстановлено", self.events[-1][0])
 
     async def test_failed_delivery_and_unapproved_change(self):
-        self.fail = True
+        self.delivery_failed = True
         await self.step(0, XRAY="down")
         self.assertEqual(await self.step(30, XRAY="down"), 1)
-        self.fail = False
+        self.delivery_failed = False
         await self.step(60)
         self.assertEqual(len(self.events), 1)
         self.plan = Plan.load(ROUTE | {"nodes": self.plan.nodes, "topic": 101}, 10, 20)

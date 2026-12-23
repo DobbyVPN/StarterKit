@@ -1,6 +1,7 @@
 """Six synthetic profiles. No network, Telegram or credentials."""
 
 import json
+import re
 import tempfile
 import unittest
 from ipaddress import ip_address
@@ -37,7 +38,7 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
         if not self.backend.live:
             return HOST
         if self.backend.index == self.failed:
-            raise OSError
+            return HOST
         return self.exits[self.backend.index]
 
     def cycle(self, at=NOW):
@@ -134,7 +135,64 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 sequence.load(path)
 
-    async def test_one_outage_and_recovery(self):
+    async def test_grouped_incident_and_five_clean_cycles(self):
+        spec = dict(roles=["vpn-path"], streams=dict.fromkeys(self.jobs, 120))
+        plan = Plan.load(ROUTE | {"nodes": {"lab": spec}}, 10, 20)
+        events = []
+
+        async def send(chat, topic, body, mid):
+            events.append((body, mid))
+            return mid or 42
+
+        # Synthetic 49 failed observations across six streams, then 30 successes.
+        for cycle in range(14):
+            at = NOW + 120 * cycle
+            for i, key in enumerate(self.jobs):
+                if cycle == 8 and i:
+                    continue
+                if cycle < 9:
+                    failed = {"primary": "dns_timeout", "backup": "http_503"}
+                    row = probe.checked_result("XRAY", str(self.exits[0]), lambda: failed,
+                                               self.backend, None)
+                else:
+                    row = "ok"
+                probe.emit(self.out / key, at, row)
+            await tick(plan, self.out.parent, self.root, at + 10, send)
+        self.assertEqual(sum(mid is None for _, mid in events), 2)
+        self.assertEqual(events[0][0].count("DNS"), 1)
+        from src.core.branding import personalize
+        cards = [re.sub(r"<[^>]*>", "", personalize(body)) for body, _ in events]
+        self.assertNotIn("[[icon:", "".join(cards))
+        self.assertIn("⚠️ Не удалось проверить внешний IP", cards[0])
+        self.assertIn("🔍 До подключения к VPN", cards[0])
+        self.assertIn("🔍 Внешний IP снова виден", cards[-2])
+        self.assertIn("✅ Проверка внешнего IP снова работает", cards[-1])
+        self.assertNotIn("Узел", "".join(cards))
+        self.assertNotIn("Начало сбоя", "".join(cards[-2:]))
+        self.assertIn("Начало сбоя — 📅 15.01.2027   🕓 11:00 МСК", cards[0])
+        self.assertIn("Проверка — 📅 15.01.2027   🕓 11:18 МСК", cards[-2])
+        self.assertIn("Сбой длился 20 минут", cards[-1])
+        self.assertIn("Восстановлено — 📅 15.01.2027   🕓 11:20 МСК", cards[-1])
+        self.assertIn("IP получен", events[-2][0])
+        self.assertNotIn("DNS", events[-2][0])
+        self.assertIn("6 из 6", events[-1][0])
+        for key in self.jobs:
+            self.assertIn(key, events[-1][0])
+        self.assertNotIn(str(HOST), str(events))
+        self.assertNotIn("Сбой подключения", str(events))
+
+    def test_tunnel_observation_timeout_keeps_safe_sequence_running(self):
+        def read():
+            if self.backend.live:
+                raise TimeoutError("sensitive exception")
+            return HOST
+
+        self.assertTrue(sequence.cycle(self.jobs, self.out, read, self.backend, lambda: NOW))
+        for name in self.jobs:
+            row = json.loads((self.out / name / f"{NOW}.json").read_text())
+            self.assertEqual(row, {"result":"control", "at":NOW, "issues":{"primary":["vpn","unknown"]}})
+
+    async def test_one_exit_mismatch_and_recovery(self):
         spec = dict(roles=["vpn-path"], streams=dict.fromkeys(self.jobs, 120))
         plan = Plan.load(ROUTE | {"nodes": {"lab": spec}}, 10, 20)
         events = []

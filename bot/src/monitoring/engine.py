@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from typing import Any
 
+from .ip_status import explain, valid_issues
 from .metrics import label, measure, symptom, valid_value
 
 State = dict[str, Any]
@@ -16,7 +17,8 @@ KINDS = {
     "https": "Внешний HTTPS-сервис",
     "checker": "Проверяющий",
     "selection": "Выбор профиля",
-    "control": "Контрольная цель",
+    "control": "Не удалось проверить внешний IP",
+    "reference": "Не удалось проверить контрольный HTTPS-сервис",
     CT: "Conntrack",
     "metrics": "Доставка метрик",
 }
@@ -41,7 +43,16 @@ def valid(stream: str, record: State) -> bool:
     if external(stream):
         if stream == "HTTPS" and record.get("result") in ("exit", "selection"):
             return False
-        return set(record) == {"at", "result"} and record["result"] in (
+        if "issues" in record:
+            if stream == "HTTPS" or not valid_issues(record["issues"]):
+                return False
+        if "unverified" in record and not (
+            record["unverified"] is True
+            and "issues" in record
+            and record.get("result") in ("down", "exit")
+        ):
+            return False
+        return set(record) - {"issues", "unverified"} == {"at", "result"} and record["result"] in (
             "ok",
             "down",
             "exit",
@@ -129,6 +140,21 @@ def sample(s: State, key: str, row: State, rule: dict[str, int]) -> None:
     streak(s, "bad", fault)
 
 
+def update_control(s: State, stream: str, record: State) -> None:
+    result = record["result"]
+    if stream == "HTTPS":
+        streak(s, "control", None if result == "checker" else result == "control")
+        return
+    if record.get("unverified"):
+        result = "control"
+    if result == "control":
+        if not s.get("control") and s.get("control_n", 0) <= 0:
+            s["ip_start"] = record["at"]
+        s["ip_reason"] = explain(record.get("issues", {}))
+    # A CLI start failure does not exercise the tunneled IP service.
+    streak(s, "control", result == "control" if result in ("control", "ok", "exit") else None)
+
+
 def accept(
     s: State, stream: str, record: State, timeout: int, rule: dict[str, int] | None = None
 ) -> None:
@@ -152,7 +178,7 @@ def accept(
             streak(
                 s, "selection", None if result in ("checker", "control") else result == "selection"
             )
-        streak(s, "control", None if result in ("checker", "selection") else result == "control")
+        update_control(s, stream, record)
         failure = result in ("down", "exit")
         kind = "https" if stream == "HTTPS" else "vpn"
         streak(s, kind, failure if failure or result == "ok" else None)
@@ -212,18 +238,18 @@ def probe_problems(streams: State) -> dict[str, str]:
     selection = sorted(p for p, s in probes.items() if s.get("selection"))
     if selection:
         result["selection"] = "Проверьте выбор профиля — " + ", ".join(selection)
-    for kind in ("checker", "control"):
-        affected = [p for p, s in probes.items() if s.get(kind)]
-        if affected:
-            result[kind] = ", ".join(
-                p
-                + (
-                    " (нет данных)"
-                    if kind == "checker" and probes[p].get("result") == "missing"
-                    else " (ошибка)"
-                )
-                for p in sorted(affected)
-            )
+    checker = sorted(k for k, s in probes.items() if s.get("checker"))
+    if checker:
+        result["checker"] = ", ".join(
+            k
+            + (" (нет данных)" if probes[k].get("result") == "missing" else " (проверка прервана)")
+            for k in checker
+        )
+    affected = sorted(k for k, s in probes.items() if profile(k) and s.get("control"))
+    if affected:
+        result["control"] = ", ".join(affected)
+    if streams.get("HTTPS", {}).get("control"):
+        result["reference"] = "Статус HTTPS-сервиса неизвестен."
     https = streams.get("HTTPS", {})
     if https.get("https"):
         result["https"] = (
