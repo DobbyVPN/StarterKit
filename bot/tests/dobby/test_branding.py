@@ -102,8 +102,10 @@ def test_overview_customer_periods() -> None:
     )
     today = overview_content(raw, 0)
     assert "Подключились" not in today and "Загрузили" not in today
+    assert "Оплатили — 0\nПродлили — 0" in today
+    assert "Возвраты из выручки не вычтены" not in today
     assert "Получили пробный доступ — 1" in today
     week = overview_content(raw, 1)
     assert "Подключились к VPN — 4" in week
-    assert "Оплатили — 3 · Продлили — 2" in week
+    assert "Оплатили — 3\nПродлили — 2" in week
     assert "Получили пробный доступ — 8" in overview_content(raw, 2)

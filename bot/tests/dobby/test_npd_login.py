@@ -232,7 +232,7 @@ def test_only_static_diagnostic_words():
         json={"code": "DEVICE_REQUIRED", "message": f"missing header {INN} {PHONE} secret 123456"},
     )
     assert login._validation_details(response) == (
-        "code — обязательный, устройство · message — заполнение, заголовок"
+        "code — обязательный, устройство\nmessage — заполнение, заголовок"
     )
     assert login._validation_details(httpx.Response(422, json={"code": "secret"})) == (
         "code — нет знакомых слов"
