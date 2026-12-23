@@ -3,6 +3,6 @@
 ARG PROBE_BASE
 FROM ${PROBE_BASE}
 ENV LD_LIBRARY_PATH=/opt/dobbyvpn/lib
-COPY start.sh probe.py sequence.py discover.py /
+COPY start.sh ip_check.py probe.py sequence.py discover.py /
 RUN command -v timeout && command -v dobby-cli && command -v python3 && command -v dbus-daemon && command -v resolvectl && test -x /usr/lib/systemd/systemd-resolved && test -x /opt/dobbyvpn/bin/dobbyvpn-backend
 ENTRYPOINT ["/bin/sh", "/start.sh"]

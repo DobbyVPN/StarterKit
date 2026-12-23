@@ -11,7 +11,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .engine import CT, State, accept, connected, external, problems, text, valid, watchdog
+from .engine import (
+    CT,
+    State,
+    accept,
+    connected,
+    external,
+    problems,
+    profile,
+    text,
+    valid,
+    watchdog,
+)
+from .ip_status import incident, ip_card, remember
 from .metrics import validate_rule
 
 Publish = Callable[[int, int | None, str, int | None], Awaitable[int]]
@@ -122,9 +134,30 @@ def timeout_for(key: str, spec: Any) -> int:
     return 40 if key == CT else 2 * int(spec) + 90
 
 
+def reduce_batch(node: State, sources: State, batch: list[tuple[int, str, State]]) -> None:
+    streams, pending = node["streams"], node["pending"]
+    # Fold in event-time order. A failure followed by recovery in the same
+    # minute must still be observable even though only one summary is sent.
+    for at, key, row in sorted(batch, key=lambda event: event[0]):
+        spec = sources[key]
+        rule = spec if isinstance(spec, dict) else None
+        accept(streams[key], key, row, timeout_for(key, spec), rule)
+        if profile(key):
+            remember(node, key)
+            if "ip_history" in node and streams[key].get("control"):
+                pending["control"] = [incident(node, False), at]
+        for kind, detail in problems(streams).items():
+            if kind == "control":
+                continue
+            if kind in ("vpn", "https") and kind in pending and row.get("result") != "down":
+                # Preserve the symptom if recovery also arrives in this batch.
+                continue
+            pending[kind] = [detail, pending.get(kind, [None, at])[1]]
+
+
 def observe(node: State, sources: State, folder: Path, now: int) -> None:
     streams = node.setdefault("streams", {})
-    pending = node.setdefault("pending", {})
+    node.setdefault("pending", {})
     if set(streams) - sources.keys():
         # Removing a source is not proof of recovery.
         raise ValueError("Monitoring inventory changed; review active incidents")
@@ -135,20 +168,14 @@ def observe(node: State, sources: State, folder: Path, now: int) -> None:
         since = max(s.get("at", 0), now - max(timeout, 120))
         for row in records(folder / key, key, now, since):
             batch.append((row["at"], key, row))
-    # Fold in event-time order. A failure followed by recovery in the same
-    # minute must still be observable even though only one summary is sent.
-    for at, key, row in sorted(batch, key=lambda event: event[0]):
-        spec = sources[key]
-        rule = spec if isinstance(spec, dict) else None
-        accept(streams[key], key, row, timeout_for(key, spec), rule)
-        for kind, detail in problems(streams).items():
-            if kind in ("vpn", "https") and kind in pending and row.get("result") != "down":
-                # Preserve the symptom if recovery also arrives in this batch.
-                continue
-            pending[kind] = [detail, pending.get(kind, [None, at])[1]]
+    reduce_batch(node, sources, batch)
     for key, spec in sources.items():
         watchdog(streams[key], key, now, timeout_for(key, spec))
     node["current"] = problems(streams)
+    if "ip_history" in node:
+        members = node["ip_history"]["profiles"]
+        if any(streams[k].get("control_n") != -2 for k in members):
+            node["current"]["control"] = incident(node, False)
     # A missing feed never closes an incident on stale good samples.
     for key, old in node.get("sent", {}).items():
         if streams.get(key, {}).get("metrics"):
@@ -164,6 +191,12 @@ def save(path: Path, state: State) -> None:
     tmp.replace(path)
 
 
+def message(node: State, name: str, kind: str, detail: str, at: int) -> str:
+    if kind == "control" and "ip_history" in node:
+        return ip_card(node, detail, at)
+    return text(name, kind, detail, at, node["streams"])
+
+
 async def deliver(
     node: State, name: str, plan: Plan, publish: Publish, now: int, commit: Callable[[], None]
 ) -> int:
@@ -176,10 +209,13 @@ async def deliver(
         if kind in node["pending"] and not old:
             previous, at = node["pending"][kind]
             detail = detail or previous
-        if detail == old.get("detail", ""):
+        if kind == "control" and kind in node["current"] and "ip_history" in node:
+            at = node["ip_history"]["last"]
+        refresh = kind == "control" and detail and at // 60 != old.get("minute")
+        if detail == old.get("detail", "") and not refresh:
             node["pending"].pop(kind, None)
             continue
-        body = text(name, kind, detail, at, node["streams"])
+        body = message(node, name, kind, detail, at)
         try:
             mid = await publish(
                 plan.chat,
@@ -191,9 +227,11 @@ async def deliver(
             errors += 1
             continue
         if detail:
-            sent[kind] = {"id": mid, "detail": detail}
+            sent[kind] = {"id": mid, "detail": detail, "minute": at // 60}
         else:
             sent.pop(kind, None)
+            if kind == "control":
+                node.pop("ip_history", None)
         node["pending"].pop(kind, None)
         commit()
     return errors
