@@ -276,8 +276,7 @@ def test_expiry_notices(i18n: Any) -> None:
     assert "Ключ останется прежним." in expired
     trial = str(i18n.get("event-subscription.expired", is_trial=1, expire_date="26.11.2026"))
     assert trial == (
-        "<b>⌛ Пробный период закончился</b>\n\n"
-        "Оформите подписку, чтобы возобновить доступ."
+        "<b>⌛ Пробный период закончился</b>\n\nОформите подписку, чтобы возобновить доступ."
     )
     for days, heading in [(1, "Остался 1 день"), (2, "Осталось 2 дня"), (3, "Осталось 3 дня")]:
         for is_trial in (0, 1):
