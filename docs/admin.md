@@ -97,7 +97,7 @@ docker compose stop remnashop-taskiq-worker remnashop-taskiq-scheduler &&
 docker compose up -d --no-deps --no-build remnashop
 ```
 
-The bot runs migrations on startup. Wait up to three minutes for a healthy response and verify schema `0045`.
+The bot runs migrations on startup. Wait up to three minutes for a healthy response and verify schema `0046`.
 
 ```sh
 docker compose exec -T remnashop python -c 'import os, urllib.request; print(urllib.request.urlopen("http://127.0.0.1:" + os.getenv("APP_PORT", "5000") + "/health", timeout=4).read().decode())'
@@ -210,3 +210,13 @@ Send `/monitor_on CHAT_ID` privately, adding the topic ID if needed. Verify aler
 Set `DOBBY_KEY_DELAY_COMPENSATION=true` on the worker to enable customer notices and compensation (off by default). From the first failed link check, the watcher warns after two minutes and promises an extra day after ten minutes if the key still isn't ready. At the first successful check after ten minutes, the worker extends the current finite subscription by 24 hours once, even if the check skipped the promise. The key message confirms the credit. Checks run periodically. Delivery does not require a Telegram read receipt.
 
 Migration 0045 stores notice attempts and credits per subscription. Back up the database before upgrading. Keep this table on rollback to avoid duplicate credits.
+
+### Operational alerts
+
+After migration 0046 set `DOBBY_OPERATIONS_ALERTS=1` on **both** the polling/webhook bot and worker. The bot checks every 30 seconds. Only the configured owner receives operational details privately. Existing developer/admin stuck-link notices remain enabled. Disable on both processes to resume legacy owner notifications.
+
+- One editable card covers failed exports (5 minutes) and waiting links (1 minute). Separate reminders at 15, 30 and 60 minutes and hourly thereafter. An empty queue does not prove receipt. Telegram acceptance is counted separately from unconfirmed sends.
+- Missing scheduled export, link, reminder or payment checks for 150 seconds and missing polling responses for 120 seconds are reported by the bot process. The worker cannot report a total host outage. No external monitoring is configured.
+- A newly confirmed real payment still awaiting application after 60 seconds is identified by internal transaction number. Check billing and subscription history before intervening. Applying the purchase clears the marker atomically with the subscription change. A refund also closes it. Never replay a payment based solely on a warning.
+- Failed payment sweeps, key delay processing errors and unconfirmed notifications have separate alerts. Notification failures are grouped over five minutes. Owner delivery failures are retried. A Telegram timeout can leave delivery uncertain. Customer messages are not blindly resent.
+- Redis holds incident and delivery counters. Keep it across restarts. Confirm no outstanding payments before downgrading the schema. Back up the database and preserve migration 0046 if reverting images.

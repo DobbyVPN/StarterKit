@@ -9,6 +9,7 @@ from dishka import AsyncContainer, Scope
 from fastapi import FastAPI
 from loguru import logger
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.application.common import BotService, Remnawave
 from src.application.common.dao import SettingsDao
@@ -28,6 +29,8 @@ from src.core.seller import manual
 from src.core.utils.i18n_helpers import i18n_format_seconds
 from src.core.utils.time import get_uptime
 from src.infrastructure.dobby.config import DobbyConfig
+from src.infrastructure.dobby.operations import supervise
+from src.infrastructure.dobby.signals import enabled
 from src.infrastructure.dobby.telegram_polling import run_polling
 from src.infrastructure.dobby.telegram_startup import startup_checks
 from src.infrastructure.redis.keys import WelcomedVersionKey
@@ -187,12 +190,24 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             await event_bus.publish(remnawave_error_event)
 
     polling_task = (
-        asyncio.create_task(run_polling(bot, telegram_webhook_endpoint, allowed_updates))
+        asyncio.create_task(run_polling(bot, telegram_webhook_endpoint, allowed_updates, redis))
         if use_polling
         else None
     )
 
-    yield
+    supervisor = None
+    if enabled() and config.bot.owner_id > 0:
+        supervisor = asyncio.create_task(
+            supervise(
+                bot, config.bot.owner_id, redis, await container.get(AsyncEngine), use_polling
+            )
+        )
+    try:
+        yield
+    finally:
+        if supervisor:
+            supervisor.cancel()
+            await asyncio.gather(supervisor, return_exceptions=True)
 
     bot_shutdown_event = BotShutdownEvent(
         **config.build.data,

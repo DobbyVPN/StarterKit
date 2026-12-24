@@ -127,9 +127,9 @@ class PaymentStatusChecker:
         try:
             if await self.check(transaction) is not None:
                 return None
-        except Exception as e:
+        except Exception:
             # A dropped connection must not end the checks: try again on the next step.
-            logger.warning(f"Failed to check payment '{payment_id}': {e}")
+            logger.warning("Fast payment check failed, will retry")
         if not transaction.created_at:
             return None
         return next_fast_poll_delay((self.now() - transaction.created_at).total_seconds())
@@ -196,8 +196,9 @@ class PaymentStatusChecker:
         )
         return status
 
-    async def sweep(self) -> None:
+    async def sweep(self) -> int:
         """Every minute: check pending payments, give up on those older than GIVE_UP_AFTER."""
+        failures = 0
         now = self.now()
         for transaction in await self.transaction_dao.get_by_status(TransactionStatus.PENDING):
             if transaction.is_test or not transaction.created_at:
@@ -205,5 +206,7 @@ class PaymentStatusChecker:
             give_up = now - transaction.created_at >= GIVE_UP_AFTER
             try:
                 await self.check(transaction, give_up=give_up)
-            except Exception as e:
-                logger.warning(f"Failed to check payment '{transaction.payment_id}': {e}")
+            except Exception:
+                failures += 1
+                logger.warning("Payment status check failed")
+        return failures

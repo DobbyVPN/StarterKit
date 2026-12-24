@@ -287,20 +287,23 @@ async def test_owner_snapshot_database(container: AsyncContainer) -> None:
 @pytest.mark.parametrize("remaining_hours", [37, -1])
 async def test_trial_conversion(container: AsyncContainer, remaining_hours: int) -> None:
     from dataclasses import replace
-    from unittest.mock import Mock
 
-    from src.application.common.dao import SubscriptionDao, UserDao
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from src.application.common.dao import SubscriptionDao, TransactionDao, UserDao
     from src.application.common.uow import UnitOfWork
-    from src.application.dto import TransactionDto, UserDto
+    from src.application.dto import UserDto
     from src.application.use_cases.subscription.commands.purchase import (
         ActivateTrialSubscription,
         ActivateTrialSubscriptionDto,
         PurchaseSubscription,
         PurchaseSubscriptionDto,
     )
-    from src.core.enums import PurchaseType
+    from src.core.enums import TransactionStatus
     from src.core.exceptions import TrialNotAvailableError
     from src.core.utils.time import datetime_now
+    from tests.dobby.test_payment_check import make_tx
 
     telegram_id = random.randint(10**12, 10**13)
     async with container(scope=Scope.REQUEST) as request:
@@ -327,10 +330,21 @@ async def test_trial_conversion(container: AsyncContainer, remaining_hours: int)
         sub.expire_at = now + timedelta(hours=remaining_hours)
         expected = max(now, sub.expire_at) + timedelta(days=30)
         plan = replace(sub.plan_snapshot, is_trial=False, duration=30, device_limit=4)
-        txn = Mock(spec=TransactionDto, purchase_type=PurchaseType.NEW, plan_snapshot=plan, id=1)
+        payments = await request.get(TransactionDao)
+        session = await request.get(AsyncSession)
+        txn = await payments.create(
+            replace(make_tx(user_id=user.id), plan_snapshot=plan, created_at=now)
+        )
+        await payments.transition_status(
+            txn.payment_id, TransactionStatus.COMPLETED, [TransactionStatus.PENDING]
+        )
+        await session.commit()
+        check = text("SELECT awaiting_access_at FROM transactions WHERE payment_id=:id")
+        assert await session.scalar(check, {"id": txn.payment_id}) is not None
         await (await request.get(PurchaseSubscription)).system(
             PurchaseSubscriptionDto(user, txn, sub)
         )
+        assert await session.scalar(check, {"id": txn.payment_id}) is None
         paid = await dao.get_current(user.id)
         assert paid and not paid.is_trial and paid.device_limit == 4
         assert paid.url == sub.url and paid.user_remna_id == sub.user_remna_id

@@ -122,6 +122,7 @@ class WatchResult:
     newly_live: list[UUID] = field(default_factory=list)
     pending: int = 0
     alerted: bool = False
+    delay_errors: int = 0
 
 
 class LinkWatcher:
@@ -175,6 +176,7 @@ class LinkWatcher:
                     if await self.on_wait(login, elapsed, is_open):
                         credited.add(login)
                 except Exception:
+                    result.delay_errors += 1
                     logger.warning("Key delay processing failed, will retry next pass")
                     continue
             if is_open:

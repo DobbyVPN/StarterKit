@@ -16,6 +16,7 @@ from src.telegram.states import MainMenu
 from .export_job import Held
 from .key_delay import Action, advance
 from .links import SubscriptionLinkProvider
+from .signals import enabled
 
 # Callback of the owner's "upload anyway" button on a held key list: prefix + list digest.
 CONFIRM_UPLOAD_PREFIX = "dobby_keys_confirm:"
@@ -108,7 +109,7 @@ class KeyDeliveryNotices:
             return
         if user is None:
             return
-        await self.notifier.notify_user(
+        sent = await self.notifier.notify_user(
             user,
             payload=MessagePayloadDto(
                 i18n_key="ntf-key-credited" if credited else "ntf-subscription.key-ready",
@@ -117,7 +118,8 @@ class KeyDeliveryNotices:
                 delete_after=None,
             ),
         )
-        logger.info(f"{user.log} Subscription link opens, key sent")
+        if sent is not None:
+            logger.info("Key message accepted by Telegram")
 
     async def on_stuck(self, count: int) -> None:
         await self.notifier.notify_admins(
@@ -125,7 +127,8 @@ class KeyDeliveryNotices:
                 i18n_key="ntf-admin.keys-not-live",
                 i18n_kwargs={"count": count},
                 delete_after=None,
-            )
+            ),
+            roles=[Role.DEV, Role.ADMIN] if enabled() else [Role.OWNER, Role.DEV, Role.ADMIN],
         )
 
     async def on_upload_outage(self, minutes: int) -> None:

@@ -3,8 +3,11 @@ from typing import Any, Sequence
 
 from aiogram import Bot
 from loguru import logger
+from redis.asyncio import Redis
 
 from src.web.endpoints.telegram import TelegramWebhookEndpoint
+
+from .signals import signal
 
 POLL_TIMEOUT_SECONDS = 30
 # getUpdates must answer within its own timeout; a request hanging longer than this is dropped
@@ -14,7 +17,7 @@ RETRY_DELAYS_SECONDS = (1, 2, 5, 10, 30)
 
 
 async def run_polling(
-    bot: Bot, endpoint: TelegramWebhookEndpoint, allowed_updates: Sequence[str]
+    bot: Bot, endpoint: TelegramWebhookEndpoint, allowed_updates: Sequence[str], redis: Redis
 ) -> None:
     """Receives Telegram updates with getUpdates: no domain, no inbound connections.
 
@@ -45,6 +48,7 @@ async def run_polling(
             continue
 
         failures = 0
+        await signal(redis, "polling")
         for update in updates:
             offset = update.update_id + 1
             task = asyncio.create_task(endpoint._feed_update(bot, update))
