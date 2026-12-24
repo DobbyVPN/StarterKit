@@ -8,6 +8,7 @@ from src.application.common.dao import SettingsDao
 from src.application.common.policy import Permission
 from src.application.common.uow import UnitOfWork
 from src.application.dto import SettingsDto, UserDto
+from src.application.dto.durations import validate_buttons
 
 COOLDOWN_MIN = 0
 COOLDOWN_MAX = 8760  # 1 year in hours
@@ -102,3 +103,29 @@ class UpdateResetCooldown(Interactor[UpdateResetCooldownDto, Optional[SettingsDt
 
         logger.info(f"{actor.log} Set {data.feature}.cooldown_hours: {hours}")
         return updated
+
+
+@dataclass(frozen=True)
+class DurationButtonsChange:
+    original: list[str]
+    buttons: list[str]
+
+
+class UpdateDurationButtons(Interactor[DurationButtonsChange, None]):
+    required_permission = Permission.SETTINGS_EXTRA
+
+    def __init__(self, uow: UnitOfWork, settings_dao: SettingsDao) -> None:
+        self.uow = uow
+        self.settings_dao = settings_dao
+
+    async def _execute(self, actor: UserDto, data: DurationButtonsChange) -> None:
+        buttons = validate_buttons(data.buttons)
+        async with self.uow:
+            settings = await self.settings_dao.get()
+            if settings.extra.duration_buttons != data.original:
+                raise ValueError("Кнопки уже изменены. Откройте настройки заново.")
+            if buttons != data.original:
+                settings.extra.duration_buttons = buttons
+                if await self.settings_dao.update(settings) is None:
+                    raise RuntimeError("Failed to update duration buttons")
+                await self.uow.commit()

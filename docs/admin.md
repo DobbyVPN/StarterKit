@@ -112,6 +112,18 @@ docker compose up -d --no-deps --no-build remnashop-taskiq-worker remnashop-task
 
 Repeat the [launch checks](#launch-checklist) before resuming operations. In sales mode verify the version under **Settings → Bot settings**.
 
+## Subscription duration buttons
+
+Open a user's current subscription and select **Change expiry**. A shortcut immediately
+adds or subtracts days. You can also send a signed day count manually. Check prior grants
+before applying a review bonus, as shortcuts can be used repeatedly.
+
+Owners and developers can select **Настроить кнопки** to edit the shared list.
+Select a button to move, remove or replace it, or add one by sending a signed number
+and an optional caption, for example `+9 за отзыв`. Use up to 24 buttons with captions
+of up to 32 characters. **Сохранить** applies the draft to all user cards without
+changing any subscription. **Отмена** discards it. Restoring defaults also requires saving.
+
 ## Campaigns and trial codes
 
 Create one active link per placement under **Settings → Bot settings → Advertising**. Copy the generated URL. Only registration through the link sets the source. Select the saved link and open **Statistics** to check results.

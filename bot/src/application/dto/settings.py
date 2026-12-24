@@ -21,6 +21,7 @@ from src.core.enums import (
 from src.core.types import NotificationType
 
 from .base import BaseDto, TimestampMixin, TrackableMixin
+from .durations import DEFAULT_BUTTONS
 
 
 def get_default_notifications() -> dict[str, bool]:
@@ -232,6 +233,7 @@ class ExtraSettingsDto(TrackableMixin):
     referral_reset: ResetFeatureSettingsDto = field(default_factory=ResetFeatureSettingsDto)
     trial_channel_guard: bool = False
     mini_app_reserve: bool = False
+    duration_buttons: list[str] = field(default_factory=lambda: list(DEFAULT_BUTTONS))
 
 
 @dataclass(kw_only=True)
