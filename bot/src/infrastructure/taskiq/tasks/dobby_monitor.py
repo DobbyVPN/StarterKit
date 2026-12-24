@@ -14,6 +14,7 @@ from redis.asyncio import Redis
 
 from src.core.branding import personalize
 from src.core.config import AppConfig
+from src.infrastructure.dobby.signals import signal
 from src.infrastructure.taskiq.broker import broker
 from src.infrastructure.taskiq.schedules import MONITOR_LABELS
 from src.monitoring.observer import Plan, tick
@@ -104,10 +105,12 @@ async def monitor_task(
             delivery_chat=destination(plan, session).chat,
         )
         if failures:
+            await signal(redis, "monitor", failure=True)
             logger.error("Monitor delivery failed. No alternative destination used")
         report = await asyncio.to_thread(snapshot, plan, ROOT / "state", int(time.time()))
         if failures:
             report += "\nОшибка доставки уведомлений"
         await redis.set(status_key(plan, session), report, ex=180)
     except Exception:
+        await signal(redis, "monitor", failure=True)
         logger.error("Monitor unavailable. Check owner route, inbox and persistent state")

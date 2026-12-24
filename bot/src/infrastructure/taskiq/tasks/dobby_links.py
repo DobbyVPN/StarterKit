@@ -5,6 +5,7 @@ from redis.asyncio import Redis
 
 from src.infrastructure.dobby.export_job import UserExportJob
 from src.infrastructure.dobby.live_links import LinkWatcher
+from src.infrastructure.dobby.signals import signal
 from src.infrastructure.taskiq.broker import broker
 from src.infrastructure.taskiq.schedules import PERIODIC
 
@@ -42,6 +43,8 @@ async def watch_new_links_task(
 @broker.task(**PERIODIC["dobby_links:watch_links_task"])
 @inject(patch_module=True)
 async def watch_links_task(
-    job: FromDishka[UserExportJob], watcher: FromDishka[LinkWatcher]
+    job: FromDishka[UserExportJob], watcher: FromDishka[LinkWatcher], redis: FromDishka[Redis]
 ) -> None:
-    await watcher.run(await job.load_users())
+    result = await watcher.run(await job.load_users())
+    await signal(redis, "links")
+    await signal(redis, "delay_error" if result.delay_errors else "delay_ok")

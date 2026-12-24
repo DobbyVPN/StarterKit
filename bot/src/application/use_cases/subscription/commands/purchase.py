@@ -5,7 +5,7 @@ from typing import Optional
 from loguru import logger
 
 from src.application.common import EventPublisher, Interactor, Remnawave
-from src.application.common.dao import SettingsDao, SubscriptionDao, UserDao
+from src.application.common.dao import SettingsDao, SubscriptionDao, TransactionDao, UserDao
 from src.application.common.uow import UnitOfWork
 from src.application.dto import PlanSnapshotDto, SubscriptionDto, TransactionDto, UserDto
 from src.application.events import TrialActivatedEvent
@@ -127,11 +127,13 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
         user_dao: UserDao,
         subscription_dao: SubscriptionDao,
         remnawave: Remnawave,
+        transaction_dao: TransactionDao,
     ) -> None:
         self.uow = uow
         self.user_dao = user_dao
         self.subscription_dao = subscription_dao
         self.remnawave = remnawave
+        self.transaction_dao = transaction_dao
 
     async def _execute(self, actor: UserDto, data: PurchaseSubscriptionDto) -> None:  # noqa: C901
         require_sales()
@@ -164,7 +166,6 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 if user.purchase_discount:
                     user.purchase_discount = 0
                     await self.user_dao.update(user)
-                await self.uow.commit()
 
                 logger.debug(f"{actor.log} Created new subscription for user '{user.id}'")
 
@@ -203,7 +204,6 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 if user.purchase_discount:
                     user.purchase_discount = 0
                     await self.user_dao.update(user)
-                await self.uow.commit()
                 logger.debug(f"{actor.log} Renewed subscription for user '{user.id}'")
 
             # 3. CHANGE OR CONVERT FROM TRIAL
@@ -255,13 +255,16 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 if user.purchase_discount:
                     user.purchase_discount = 0
                     await self.user_dao.update(user)
-                await self.uow.commit()
                 logger.debug(f"{actor.log} Changed subscription for user '{user.id}'")
 
             else:
                 raise ValueError(
                     f"Unknown purchase type '{purchase_type}' for user '{user.remna_name}'"
                 )
+
+            # Same commit as the new access or extension. Never replay a payment here.
+            await self.transaction_dao.access_applied(transaction.payment_id)
+            await self.uow.commit()
 
         logger.info(f"{actor.log} Purchase subscription completed for user '{user.id}'")
 

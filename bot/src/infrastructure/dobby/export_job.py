@@ -34,6 +34,7 @@ class Outage:
 
     since: float
     alerted_at: Optional[float] = None
+    attempts: int = 0
 
 
 class ExportState(Protocol):
@@ -104,12 +105,18 @@ class RedisExportState(ExportState):
         if not raw:
             return None
         data = json.loads(raw)
-        return Outage(float(data["since"]), data.get("alerted_at"))
+        return Outage(float(data["since"]), data.get("alerted_at"), data.get("attempts", 0))
 
     async def set_outage(self, outage: Optional[Outage]) -> None:
         value = None
         if outage is not None:
-            value = json.dumps({"since": outage.since, "alerted_at": outage.alerted_at})
+            value = json.dumps(
+                {
+                    "since": outage.since,
+                    "alerted_at": outage.alerted_at,
+                    "attempts": outage.attempts,
+                }
+            )
         await self._set(self.OUTAGE_KEY, value)
 
     def lock(self) -> AbstractAsyncContextManager[object]:
@@ -206,17 +213,17 @@ class UserExportJob:
     async def _upload_failed(self, error: Exception, now: float) -> None:
         """Not recorded as uploaded, so the next run retries. The owner is told rarely."""
         outage = await self.state.get_outage() or Outage(since=now)
-        logger.warning(f"Key list upload failed since {outage.since:.0f}: {error!r}")
+        outage = Outage(outage.since, outage.alerted_at, outage.attempts + 1)
+        logger.warning("Key list upload failed")
         last_told = outage.alerted_at
         due = (
             now - outage.since >= OUTAGE_ALERT_AFTER_SECONDS
             if last_told is None
             else now - last_told >= OUTAGE_REPEAT_SECONDS
         )
-        if due:
-            outage = Outage(outage.since, alerted_at=now)
-            if self.on_outage:
-                await self.on_outage(int((now - outage.since) // 60))
+        if due and self.on_outage:
+            outage = Outage(outage.since, alerted_at=now, attempts=outage.attempts)
+            await self.on_outage(int((now - outage.since) // 60))
         await self.state.set_outage(outage)
 
     async def _upload_succeeded(self, now: float) -> None:

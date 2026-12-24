@@ -65,6 +65,7 @@ from src.core.enums import Locale, Role
 from src.core.logger import log_buffer
 from src.core.safe_log import error_kind
 from src.core.types import AnyKeyboard, NotificationType
+from src.infrastructure.dobby.signals import signal
 from src.infrastructure.services import owner_notices
 from src.infrastructure.services.event_bus import on_event
 from src.infrastructure.services.notification_queue import NotificationWorker
@@ -115,7 +116,23 @@ class NotificationService(Notifier):
                 f"Failed to notify user '{user.telegram_id}' because no payload or key provided"
             )
 
-        return await self._send_message(user, payload)
+        category = {
+            "ntf-key-delayed": "notice",
+            "ntf-key-promised": "notice",
+            "ntf-key-credited": "key",
+            "ntf-subscription.key-ready": "key",
+            "event-subscription.expired": "reminder",
+            "event-subscription.expiring": "reminder",
+        }.get(payload.i18n_key or "")
+        result = None
+        try:
+            result = await self._send_message(user, payload)
+            return result
+        finally:
+            if category == "key" and result is not None:
+                await signal(self.redis, "key_ok", failure=True)
+            if category and result is None and user.telegram_id is not None:
+                await signal(self.redis, category, failure=True)
 
     async def notify_admins(
         self,
@@ -315,6 +332,8 @@ class NotificationService(Notifier):
     async def _process_task(self, task: NotificationTaskDto) -> None:
         users = await self.user_dao.filter_by_role(task.roles)
 
+        if not users and Role.OWNER not in task.roles:
+            return
         if not users:
             temp_owner = [TempUserDto.as_temp_owner(telegram_id=self.config.bot.owner_id)]
 
@@ -333,8 +352,9 @@ class NotificationService(Notifier):
         )
 
         for user, result in zip(users, results):
-            if isinstance(result, Exception):
-                logger.error(f"Broadcast failed for user {user.log}: {result}")
+            if (result is None or isinstance(result, Exception)) and user.telegram_id is not None:
+                await signal(self.redis, "admin", failure=True)
+                logger.warning("Admin notification not confirmed")
 
     async def _send_message(
         self,

@@ -27,6 +27,7 @@ from .live_links import HttpLinkProbe, LinkProbe, LinkWatcher, LiveLinkStore, Re
 from .payment_check import FAST_POLL_SCHEDULE, CheckThrottle, PaymentStatusChecker
 from .reminders import RedisReminderLog, RenewalReminders, load_reminder_rows
 from .sftp_exporter import SftpUserExporter
+from .signals import enabled
 from .snapshot import has_subscriptions, load_snapshot
 
 
@@ -186,8 +187,8 @@ class DobbyProvider(Provider):
             force_interval_seconds=config.force_export_interval_seconds,
             on_hold=notices.on_hold,
             has_history=lambda: has_subscriptions(session),
-            on_outage=notices.on_upload_outage,
-            on_recovered=notices.on_upload_recovered,
+            on_outage=None if enabled() else notices.on_upload_outage,
+            on_recovered=None if enabled() else notices.on_upload_recovered,
         )
 
     @provide(scope=Scope.REQUEST)

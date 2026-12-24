@@ -7,7 +7,7 @@ from adaptix import Retort
 from adaptix.conversion import ConversionRetort
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import and_, case, func, select, update
+from sqlalchemy import and_, case, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao import TransactionDao
@@ -34,6 +34,12 @@ class TransactionDaoImpl(TransactionDao):
         self._convert_to_dto_list = self.conversion_retort.get_converter(
             list[Transaction],
             list[TransactionDto],
+        )
+
+    async def access_applied(self, payment_id: UUID) -> None:
+        await self.session.execute(
+            text("UPDATE transactions SET awaiting_access_at=NULL WHERE payment_id=:payment"),
+            {"payment": payment_id},
         )
 
     async def create(self, transaction: TransactionDto) -> TransactionDto:
@@ -150,6 +156,15 @@ class TransactionDaoImpl(TransactionDao):
         )
         db_transaction = await self.session.scalar(stmt)
         if db_transaction:
+            if new_status == TransactionStatus.COMPLETED and not db_transaction.is_test:
+                await self.session.execute(
+                    text(
+                        "UPDATE transactions SET awaiting_access_at=now() WHERE payment_id=:payment"
+                    ),
+                    {"payment": payment_id},
+                )
+            elif new_status == TransactionStatus.REFUNDED:
+                await self.access_applied(payment_id)
             logger.debug(f"Transaction '{payment_id}' transitioned to '{new_status}'")
             return self._convert_to_dto(db_transaction)
         logger.info(f"Transaction '{payment_id}' transition to '{new_status}' did not match")

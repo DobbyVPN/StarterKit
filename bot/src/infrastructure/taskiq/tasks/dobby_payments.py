@@ -2,9 +2,11 @@ import asyncio
 from uuid import UUID
 
 from dishka.integrations.taskiq import FromDishka, inject
+from redis.asyncio import Redis
 
 from src.core.seller import manual
 from src.infrastructure.dobby.payment_check import PaymentStatusChecker
+from src.infrastructure.dobby.signals import signal
 from src.infrastructure.taskiq.broker import broker
 from src.infrastructure.taskiq.schedules import PERIODIC
 
@@ -29,7 +31,11 @@ async def watch_payment_task(
 # restart. Gives up on payments older than GIVE_UP_AFTER.
 @broker.task(**PERIODIC["dobby_payments:sweep_pending_payments_task"])
 @inject(patch_module=True)
-async def sweep_pending_payments_task(checker: FromDishka[PaymentStatusChecker]) -> None:
+async def sweep_pending_payments_task(
+    checker: FromDishka[PaymentStatusChecker], redis: FromDishka[Redis]
+) -> None:
     if manual():
         return
-    await checker.sweep()
+    failures = await checker.sweep()
+    await signal(redis, "payments")
+    await signal(redis, "gateway_error" if failures else "gateway_ok")
