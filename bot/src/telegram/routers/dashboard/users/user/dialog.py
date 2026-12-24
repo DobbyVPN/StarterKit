@@ -24,6 +24,7 @@ from src.telegram.widgets.kbd import (
 )
 from src.telegram.widgets.setting_style import enabled_style
 
+from . import presets
 from .getters import (
     device_limit_getter,
     devices_getter,
@@ -318,17 +319,15 @@ device_limit = Window(
 expire_time = Window(
     Banner(BannerName.DASHBOARD, "user", screen="profile"),
     I18nFormat("msg-user-subscription-expire-time"),
-    Group(
-        Select(
-            text=Format("{item[operation]}{item[duration]}"),
-            id="duration_select",
-            item_id_getter=lambda item: item["days"],
-            items="durations",
-            type_factory=int,
-            on_click=on_duration_select,
-        ),
-        width=2,
+    presets.DurationSelect(
+        text=Format("{item[label]}"),
+        id="duration_select",
+        item_id_getter=lambda item: item["days"],
+        items="durations",
+        type_factory=int,
+        on_click=on_duration_select,
     ),
+    presets.settings_button,
     Row(
         SwitchTo(
             text=I18nFormat("btn-back.general"),
@@ -739,6 +738,8 @@ router = Dialog(
     traffic_limit,
     device_limit,
     expire_time,
+    presets.editor,
+    presets.edit,
     devices_list,
     give_subscription,
     subscription_duration,

@@ -10,6 +10,7 @@ from src.application.common import TranslatorRunner
 from src.application.common.dao import (
     PlanDao,
     ReferralDao,
+    SettingsDao,
     SubscriptionDao,
     TransactionDao,
     UserDao,
@@ -43,6 +44,8 @@ from src.core.utils.i18n_helpers import (
 from src.core.utils.i18n_keys import ByteUnitKey
 from src.infrastructure.dobby.admin import AdminSummaryService
 from src.infrastructure.dobby.milestones import first_connection
+
+from .presets import can_edit, render_buttons
 
 
 @inject
@@ -237,6 +240,7 @@ async def device_limit_getter(dialog_manager: DialogManager, **kwargs: Any) -> d
 
 @inject
 async def expire_time_getter(
+    settings_dao: FromDishka[SettingsDao],
     dialog_manager: DialogManager,
     i18n: FromDishka[TranslatorRunner],
     user_dao: FromDishka[UserDao],
@@ -254,21 +258,11 @@ async def expire_time_getter(
     if not subscription:
         raise ValueError(f"Current subscription for user '{target_user_id}' not found")
 
-    formatted_durations = []
-    for value in [1, -1, 3, -3, 7, -7, 14, -14, 30, -30]:
-        key, kw = i18n_format_days(value)
-        key2, kw2 = i18n_format_days(-value)
-        formatted_durations.append(
-            {
-                "operation": "+" if value > 0 else "-",
-                "duration": i18n.get(key, **kw) if value > 0 else i18n.get(key2, **kw2),
-                "days": value,
-            }
-        )
-
+    buttons = (await settings_dao.get()).extra.duration_buttons
     return {
         "expire_time": i18n_format_expire_time(subscription.expire_at),
-        "durations": formatted_durations,
+        "durations": render_buttons(buttons, i18n),
+        "can_edit": can_edit(dialog_manager),
     }
 
 

@@ -115,6 +115,8 @@ class DashboardUser(StatesGroup):
     TRAFFIC_LIMIT = State()
     DEVICE_LIMIT = State()
     EXPIRE_TIME = State()
+    DURATION_BUTTONS = State()
+    DURATION_EDIT = State()
     DEVICES_LIST = State()
     DISCOUNT = State()
     PERSONAL_DISCOUNT = State()

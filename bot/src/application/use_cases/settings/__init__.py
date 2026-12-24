@@ -15,6 +15,7 @@ from .commands.extra import (
     ToggleMiniAppReserve,
     ToggleResetFeature,
     ToggleTrialChannelGuard,
+    UpdateDurationButtons,
     UpdateResetCooldown,
 )
 from .commands.notifications import (
@@ -61,5 +62,6 @@ SETTINGS_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     ToggleResetFeature,
     ToggleTrialChannelGuard,
     ToggleMiniAppReserve,
+    UpdateDurationButtons,
     UpdateResetCooldown,
 )
