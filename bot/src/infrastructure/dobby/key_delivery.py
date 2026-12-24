@@ -2,6 +2,7 @@ from uuid import UUID
 
 from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
 from loguru import logger
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common import Notifier
 from src.application.common.dao import SubscriptionDao, UserDao
@@ -13,6 +14,7 @@ from src.core.seller import manual, owner_only
 from src.telegram.states import MainMenu
 
 from .export_job import Held
+from .key_delay import Action, advance
 from .links import SubscriptionLinkProvider
 
 # Callback of the owner's "upload anyway" button on a held key list: prefix + list digest.
@@ -61,7 +63,25 @@ class KeyDeliveryNotices:
         self.links = links
         self.notifier = notifier
 
-    async def on_live(self, login: UUID) -> None:
+    async def on_wait(
+        self, session: AsyncSession, login: UUID, elapsed: float, ready: bool
+    ) -> bool:
+        if manual() and owner_only():
+            return False
+        action, user_id = await advance(session, login, elapsed, ready)
+        if user_id is not None and action in (Action.WARN, Action.PROMISE):
+            user = await self.user_dao.get_by_id(user_id)
+            if user:
+                await self.notifier.notify_user(
+                    user,
+                    payload=MessagePayloadDto(
+                        i18n_key="ntf-key-delayed" if action == Action.WARN else "ntf-key-promised",
+                        delete_after=None,
+                    ),
+                )
+        return action == Action.CREDIT
+
+    async def on_live(self, login: UUID, credited: bool = False) -> None:
         # The login stays the same across a user's subscriptions: find the user, then the
         # current subscription, and give its link.
         any_subscription = await self.subscription_dao.get_by_remna_id(login)
@@ -91,7 +111,7 @@ class KeyDeliveryNotices:
         await self.notifier.notify_user(
             user,
             payload=MessagePayloadDto(
-                i18n_key="ntf-subscription.key-ready",
+                i18n_key="ntf-key-credited" if credited else "ntf-subscription.key-ready",
                 i18n_kwargs={"sub_key": url},
                 reply_markup=key_ready_keyboard(url),
                 delete_after=None,

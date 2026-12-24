@@ -366,7 +366,7 @@ class NotificationService(Notifier):
     async def _send_text(
         self, chat_id: int, locale: Locale, key: str, text: str, kwargs: dict[str, Any]
     ) -> Message:
-        if key == "ntf-subscription.key-ready" and len(text) <= 1024:
+        if key in ("ntf-subscription.key-ready", "ntf-key-credited") and len(text) <= 1024:
             banner = checkout_banner("ready", locale, self.config.bot.use_banners)
             if banner:
                 try:

@@ -11,6 +11,8 @@ DEFAULT_REMINDER_HOURS_BEFORE: tuple[int, ...] = (72, 24)
 
 
 class DobbyConfig(BaseConfig, env_prefix="DOBBY_"):
+    key_delay_compensation: bool = False
+
     # Where the key list goes when no SFTP server is set: a local file (development).
     export_path: Path = Path("/opt/remnashop/data/users.sls")
 

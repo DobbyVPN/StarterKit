@@ -18,6 +18,7 @@ from loguru import logger
 from redis.asyncio import Redis
 
 from .exporter import ExportedUser
+from .key_delay import WARN_SECONDS
 from .links import SubscriptionLinkProvider, is_key_issued
 
 # The server must make a new key work within a minute (agreed 27.11).
@@ -129,10 +130,11 @@ class LinkWatcher:
         store: LiveLinkStore,
         probe: LinkProbe,
         links: SubscriptionLinkProvider,
-        on_live: Callable[[UUID], Awaitable[None]],
+        on_live: Callable[[UUID, bool], Awaitable[None]],
         on_stuck: Callable[[int], Awaitable[None]],
         alert_after_seconds: int = ALERT_AFTER_SECONDS,
         clock: Callable[[], float] = time.time,
+        on_wait: Optional[Callable[[UUID, float, bool], Awaitable[bool]]] = None,
     ) -> None:
         self.store = store
         self.probe = probe
@@ -141,6 +143,7 @@ class LinkWatcher:
         self.on_stuck = on_stuck
         self.alert_after_seconds = alert_after_seconds
         self.clock = clock
+        self.on_wait = on_wait
 
     async def run(self, active: Sequence[ExportedUser]) -> WatchResult:
         """One pass: probe the active links not yet live, forget links no longer active."""
@@ -164,7 +167,16 @@ class LinkWatcher:
                 return await self.probe.opens(url)
 
         opened = await asyncio.gather(*(probe(url) for _, url in to_probe))
+        credited: set[UUID] = set()
         for (login, url), is_open in zip(to_probe, opened):
+            elapsed = now - pending.get(url, now)
+            if self.on_wait and elapsed >= WARN_SECONDS:
+                try:
+                    if await self.on_wait(login, elapsed, is_open):
+                        credited.add(login)
+                except Exception:
+                    logger.warning("Key delay processing failed, will retry next pass")
+                    continue
             if is_open:
                 live.add(url)
                 pending.pop(url, None)
@@ -175,12 +187,7 @@ class LinkWatcher:
         # Store first: a failed notification must not make the link "not live" again.
         await self.store.set_live(live)
         await self.store.set_pending_since(pending)
-        for login in result.newly_live:
-            try:
-                await self.on_live(login)
-            except Exception as e:
-                logger.warning(f"Failed to tell the user their key is ready: {e}")
-
+        await self._notify_ready(result, credited)
         result.pending = len(pending)
         stuck = [url for url, since in pending.items() if now - since >= self.alert_after_seconds]
         if stuck and not await self.store.alerted():
@@ -191,6 +198,13 @@ class LinkWatcher:
         elif not stuck and await self.store.alerted():
             await self.store.set_alerted(False)
         return result
+
+    async def _notify_ready(self, result: WatchResult, credited: set[UUID]) -> None:
+        for login in result.newly_live:
+            try:
+                await self.on_live(login, login in credited)
+            except Exception:
+                logger.warning("Failed to tell the user their key is ready")
 
 
 async def key_ready(url: Optional[str], store: LiveLinkStore) -> bool:
