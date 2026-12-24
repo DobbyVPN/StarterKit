@@ -200,6 +200,8 @@ class DobbyProvider(Provider):
         subscription_dao: SubscriptionDao,
         user_dao: UserDao,
         notifier: Notifier,
+        session: AsyncSession,
+        config: DobbyConfig,
     ) -> LinkWatcher:
         notices = KeyDeliveryNotices(uow, subscription_dao, user_dao, links, notifier)
         return LinkWatcher(
@@ -207,5 +209,8 @@ class DobbyProvider(Provider):
             probe=probe,
             links=links,
             on_live=notices.on_live,
+            on_wait=(lambda login, elapsed, ready: notices.on_wait(session, login, elapsed, ready))
+            if config.key_delay_compensation
+            else None,
             on_stuck=notices.on_stuck,
         )

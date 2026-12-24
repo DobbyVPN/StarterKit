@@ -68,7 +68,7 @@ def make(server: Server, clock: Clock) -> tuple[LinkWatcher, MemoryStore, list, 
     ready: list[UUID] = []
     alerts: list[int] = []
 
-    async def on_live(login: UUID) -> None:
+    async def on_live(login: UUID, credited: bool) -> None:
         ready.append(login)
 
     async def on_stuck(count: int) -> None:
@@ -176,7 +176,7 @@ async def test_links_that_hang_do_not_hold_up_the_ones_that_open() -> None:
             await asyncio.sleep(0.2)  # a probe that times out
             return False
 
-    async def on_live(login: UUID) -> None:
+    async def on_live(login: UUID, credited: bool) -> None:
         ready.append(login)
 
     async def nothing(*args: object) -> None: ...
@@ -187,3 +187,33 @@ async def test_links_that_hang_do_not_hold_up_the_ones_that_open() -> None:
     took = asyncio.get_running_loop().time() - started
     assert ready == [logins[-1]]
     assert took < 1.0  # 19 hanging probes, 10 at a time: two rounds, not 19 in a row
+
+
+async def test_delay_only_for_pending_and_retry_on_failed_commit() -> None:
+    server, clock = Server(), Clock()
+    watcher, store, ready, _ = make(server, clock)
+    calls = []
+
+    async def delay(login: UUID, elapsed: float, opened: bool) -> bool:
+        calls.append((login, elapsed, opened))
+        if len(calls) == 2:
+            raise RuntimeError
+        return opened
+
+    watcher.on_wait = delay
+    active = [ExportedUser(A)]
+    await watcher.run(active)
+    clock.now += 119
+    await watcher.run(active)
+    assert not calls
+    clock.now += 1
+    await watcher.run(active)
+    assert calls == [(A, 120, False)]
+    clock.now += 480
+    server.serving.add(LINKS.url_for(A))
+    await watcher.run(active)
+    assert ready == [] and await store.pending_since()
+    await watcher.run(active)
+    await watcher.run(active)
+    assert calls[1:] == [(A, 600, True)] * 2
+    assert ready == [A]
