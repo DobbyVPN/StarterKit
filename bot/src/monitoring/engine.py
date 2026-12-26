@@ -7,6 +7,7 @@ from typing import Any
 
 from .ip_status import explain, valid_issues
 from .metrics import label, measure, symptom, valid_value
+from .quality import record_quality
 
 State = dict[str, Any]
 PROTOCOLS = ("OUTLINE", "XRAY", "TRUST_TUNNEL")
@@ -14,6 +15,7 @@ CT = "conntrack"
 MSK = timezone(timedelta(hours=3))
 KINDS = {
     "vpn": "VPN",
+    "slow": "Медленная проверка VPN",
     "https": "Внешний HTTPS-сервис",
     "checker": "Проверяющий",
     "selection": "Выбор профиля",
@@ -52,7 +54,19 @@ def valid(stream: str, record: State) -> bool:
             and record.get("result") in ("down", "exit")
         ):
             return False
-        return set(record) - {"issues", "unverified"} == {"at", "result"} and record["result"] in (
+        if "timing" in record:
+            data = record["timing"]
+            if not (
+                profile(stream)
+                and isinstance(data, list)
+                and len(data) == 3
+                and all(natural(v) and v <= 120000 for v in data)
+                and data[2] <= 1
+            ):
+                return False
+        return set(record) - {"issues", "unverified", "timing"} == {"at", "result"} and record[
+            "result"
+        ] in (
             "ok",
             "down",
             "exit",
@@ -155,6 +169,16 @@ def update_control(s: State, stream: str, record: State) -> None:
     streak(s, "control", result == "control" if result in ("control", "ok", "exit") else None)
 
 
+def slow_check(row: State) -> bool | None:
+    if row["result"] == "ok" and "timing" in row:
+        connect, response, _ = row["timing"]
+        if connect >= 10000 or response >= 4500:
+            return True
+        if connect < 8000 and response < 3500:
+            return False
+    return None
+
+
 def accept(
     s: State, stream: str, record: State, timeout: int, rule: dict[str, int] | None = None
 ) -> None:
@@ -171,10 +195,12 @@ def accept(
     else:
         result = record["result"]
         if at - s.get("at", at) > timeout:
-            for kind in ("vpn", "https", "control", "checker", "selection"):
+            for kind in ("vpn", "https", "control", "checker", "selection", "slow"):
                 s[kind + "_n"] = 0
         streak(s, "checker", result == "checker")
         if profile(stream):
+            record_quality(s, record)
+            streak(s, "slow", slow_check(record), 3)
             streak(
                 s, "selection", None if result in ("checker", "control") else result == "selection"
             )
@@ -195,6 +221,7 @@ def watchdog(s: State, stream: str, now: int, timeout: int) -> None:
     s[kind] = True
     s[kind + "_n"] = 0
     if external(stream):
+        s["slow_n"] = 0
         s["result"] = "missing"
         s["selection_n"] = s["vpn_n"] = s["https_n"] = s["control_n"] = 0
     else:
@@ -266,6 +293,13 @@ def problems(streams: State) -> dict[str, str]:
     if ct.get(CT):
         why = "переполнение" if ct["overflow"] else "высокая загрузка"
         result[CT] = f"{why}, максимум {ct['peak']}%"
+    slow_count = sum(bool(s.get("slow")) for k, s in streams.items() if profile(k))
+    if slow_count:
+        result["slow"] = (
+            f"Профилей с задержкой — {slow_count}. "
+            "Трижды подряд подключение заняло от 10 с или проверка IP через VPN — от 4,5 с. "
+            "Возможна задержка контрольного сервиса."
+        )
     missing = []
     for key, state in streams.items():
         if external(key):
@@ -281,7 +315,7 @@ def problems(streams: State) -> dict[str, str]:
 
 def timestamp(at: int) -> str:
     stamp = datetime.fromtimestamp(at, MSK)
-    date = f"[[icon:renew|📅]] <i>{stamp:%d.%m}</i>"
+    date = f"[[icon:renew|📅]] <i>{stamp:%d.%m.%Y}</i>"
     clock = f"[[icon:clock|🕓]] <i>{stamp:%H:%M} МСК</i>"
     return f"{date}   {clock}"
 
@@ -335,6 +369,9 @@ def text(node: str, kind: str, detail: str, at: int, streams: State) -> str:
     icon = "[[icon:status_warn|⚠️]]" if detail else "[[icon:shield|🛡️]]"
     title = heading if detail else f"{heading} — восстановлено"
     profiles = [key for key in streams if profile(key)]
+    if kind == "slow" and not detail:
+        title = "Время проверки VPN вернулось в норму"
+        detail = "Две успешные проверки подряд без задержки."
     if kind == "vpn":
         title = "Сбой подключения к VPN"
         if len(profiles) == 1:

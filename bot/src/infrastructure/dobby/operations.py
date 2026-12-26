@@ -16,7 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from src.core.branding import personalize
 from src.core.seller import manual
 
+from .config import DobbyConfig
 from .export_job import RedisExportState
+from .health import HEALTH, Load, extended, key_stats, pressure, resources, uploaded_pending
 from .live_links import RedisLiveLinks
 from .signals import PREFIX
 
@@ -189,6 +191,50 @@ class Alerts:
             await self.redis.set(PREFIX + "reported", json.dumps({**snapshot, "next": now + 300}))
 
 
+async def describe_keys(
+    alerts: Alerts, now: int, pending: dict[str, float], outage: bool, title: str, lines: list[str]
+) -> str:
+    try:
+        async with asyncio.timeout(3):
+            state = RedisExportState(alerts.redis)
+            upload = await state.get_last()
+            held = await state.get_held()
+            checked = int(await alerts.redis.get(PREFIX + "tick:links") or 0)
+            export_live = await alerts.redis.exists("starterkit:worker:tick")
+            status = (
+                "ошибка"
+                if outage
+                else "приостановлена"
+                if held
+                else "нет свежих данных"
+                if not export_live
+                else "успешно"
+                if upload
+                else "нет выгрузок"
+            )
+            if pending:
+                oldest = int(min(pending.values()))
+                lines.append(f"Дольше всего ждут — {max(0, now - oldest)} с")
+            if pending and upload and not outage and not held and export_live:
+                stuck = uploaded_pending(
+                    upload.keys,
+                    DobbyConfig().subscription_url_template,
+                    pending,
+                    upload.exported_at,
+                    checked,
+                    now,
+                )
+                if stuck:
+                    title = "Список передан, но новые ссылки не открываются"
+                    lines.append(f"Не открываются после выгрузки — {stuck}")
+            queue = "\n".join(lines) if 0 <= now - checked < 150 else "Очередь — нет свежих данных"
+            await alerts.redis.set(HEALTH + "keys", f"Выгрузка — {status}\n{queue}", ex=120)
+            await alerts.redis.set(HEALTH + "delivery", await key_stats(alerts.redis, now), ex=120)
+    except Exception:
+        logger.warning("Key summary unavailable")
+    return title
+
+
 async def check_keys(alerts: Alerts, now: int, engine: AsyncEngine) -> None:
     store = RedisLiveLinks(alerts.redis)
     async with store.lock():
@@ -200,6 +246,8 @@ async def check_keys(alerts: Alerts, now: int, engine: AsyncEngine) -> None:
         since = min(oldest, since)
     title = "Не удаётся выгрузить список ключей" if outage else "Задерживается выдача ключей"
     lines = [f"Ожидают ключ — {len(pending)}"]
+    if extended():
+        title = await describe_keys(alerts, now, pending, bool(outage), title, lines)
     if outage:
         lines.extend(
             [
@@ -250,6 +298,12 @@ async def payments(alerts: Alerts, now: int, engine: AsyncEngine) -> None:
         ).all()
     ids = ", ".join(f"№{r.id}" for r in rows[:5])
     renew = sum(r.purchase_type == "RENEW" for r in rows)
+    if extended():
+        await alerts.redis.set(
+            HEALTH + "renew",
+            f"Оплаченные продления без подтверждения более минуты — {renew}",
+            ex=120,
+        )
     await alerts.report(
         "paid",
         now,
@@ -280,6 +334,13 @@ async def watchdog(alerts: Alerts, now: int, started: int, polling: bool) -> Non
             value = await redis.get(PREFIX + "tick:" + job)
             if now - int(value or 0) >= 150:
                 stale.append(JOBS[job])
+        if extended():
+            job_status = ", ".join(stale) if stale else "выполняются"
+            await redis.set(
+                HEALTH + "jobs",
+                ("Нет отметок — " if stale else "Фоновые задачи — ") + job_status,
+                ex=120,
+            )
         await alerts.report(
             "worker",
             now,
@@ -318,8 +379,12 @@ async def watchdog(alerts: Alerts, now: int, started: int, polling: bool) -> Non
 async def supervise(bot: Bot, owner: int, redis: Redis, engine: AsyncEngine, polling: bool) -> None:
     alerts = Alerts(bot, owner, redis)
     started = int(time.time())
+    health = LocalHealth()
     while True:
         try:
+            if extended() and not await health.cache(alerts, int(time.time())):
+                await asyncio.sleep(30)
+                continue
             async with redis.lock(PREFIX + "lock", timeout=120, blocking_timeout=1):
                 now = int(time.time())
                 await watchdog(alerts, now, started, polling)
@@ -330,6 +395,87 @@ async def supervise(bot: Bot, owner: int, redis: Redis, engine: AsyncEngine, pol
                     except Exception:
                         logger.warning("Operational database or queue check unavailable")
                 await alerts.events(now)
+                if extended():
+                    await health.check(alerts, engine, now)
         except Exception:
             logger.warning("Operational checks incomplete")
         await asyncio.sleep(30)
+
+
+class LocalHealth:
+    def __init__(self) -> None:
+        self.load = Load()
+        self.samples: dict[str, dict[str, int]] = {}
+        self.redis_since = 0
+        self.redis_sent = False
+        self.retry = 0
+
+    async def cache(self, alerts: Alerts, now: int) -> bool:
+        # Redis cannot store or coordinate its own outage. One bot process per set.
+        try:
+            async with asyncio.timeout(3):
+                await alerts.redis.ping()  # type: ignore[misc]
+            ok = True
+        except Exception:
+            ok = False
+            self.redis_since = self.redis_since or now
+        if ok and not self.redis_sent:
+            self.redis_since = self.retry = 0
+        if now >= self.retry and (
+            (not ok and now - self.redis_since >= 60 and not self.redis_sent)
+            or (ok and self.redis_sent)
+        ):
+            body = (
+                "[[icon:status_check|✅]] Redis снова доступен"
+                if ok
+                else "[[icon:status_warn|⚠️]] Бот не получает ответ от Redis"
+            )
+            self.retry = now + 120
+            try:
+                await alerts.send(body + "\n" + stamp(now))
+                self.redis_sent = not ok
+                self.retry = 0
+                if ok:
+                    self.redis_since = 0
+            except Exception:
+                logger.warning("Redis alert delivery unconfirmed")
+        return ok
+
+    async def check(self, alerts: Alerts, engine: AsyncEngine, now: int) -> None:
+        try:
+            async with asyncio.timeout(4), engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+            db = True
+        except Exception:
+            db = False
+        await alerts.redis.set(
+            HEALTH + "db", "PostgreSQL — " + ("доступен" if db else "нет ответа"), ex=120
+        )
+        await alerts.report(
+            "postgres",
+            now,
+            0 if db else now,
+            "PostgreSQL не отвечает",
+            "Бот не смог выполнить проверочный запрос.",
+            "PostgreSQL снова отвечает",
+            60,
+        )
+        try:
+            host, values = self.load.sample(now, await asyncio.to_thread(resources))
+        except (OSError, ValueError, KeyError, IndexError, ZeroDivisionError):
+            return
+        await alerts.redis.set(HEALTH + "host", host, ex=120)
+        for label, value in values.items():
+            state = self.samples.setdefault(label, {})
+            high = 85 if label == "Память" else 90
+            bad = pressure(state, value, high, now)
+            if bad is None:
+                continue
+            await alerts.report(
+                "local-" + label,
+                now,
+                state["start"] if bad else 0,
+                f"Сервер бота. {label} — высокая загрузка",
+                f"Занято — {value}%\nПорог — {high}% в течение трёх минут.",
+                f"Сервер бота. {label} — загрузка снизилась до {value}%",
+            )

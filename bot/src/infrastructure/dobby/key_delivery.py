@@ -1,7 +1,9 @@
+import time
 from uuid import UUID
 
 from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
 from loguru import logger
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common import Notifier
@@ -14,6 +16,7 @@ from src.core.seller import manual, owner_only
 from src.telegram.states import MainMenu
 
 from .export_job import Held
+from .health import ready_sample
 from .key_delay import Action, advance
 from .links import SubscriptionLinkProvider
 from .signals import enabled
@@ -57,12 +60,14 @@ class KeyDeliveryNotices:
         user_dao: UserDao,
         links: SubscriptionLinkProvider,
         notifier: Notifier,
+        metrics: Redis | None = None,
     ) -> None:
         self.uow = uow
         self.subscription_dao = subscription_dao
         self.user_dao = user_dao
         self.links = links
         self.notifier = notifier
+        self.metrics = metrics
 
     async def on_wait(
         self, session: AsyncSession, login: UUID, elapsed: float, ready: bool
@@ -83,6 +88,7 @@ class KeyDeliveryNotices:
         return action == Action.CREDIT
 
     async def on_live(self, login: UUID, credited: bool = False) -> None:
+        ready_at = time.time()
         # The login stays the same across a user's subscriptions: find the user, then the
         # current subscription, and give its link.
         any_subscription = await self.subscription_dao.get_by_remna_id(login)
@@ -109,6 +115,8 @@ class KeyDeliveryNotices:
             return
         if user is None:
             return
+        if self.metrics is not None:
+            await ready_sample(self.metrics, subscription.created_at, ready_at)
         sent = await self.notifier.notify_user(
             user,
             payload=MessagePayloadDto(

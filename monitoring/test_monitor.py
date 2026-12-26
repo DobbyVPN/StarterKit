@@ -289,7 +289,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("edge", body)
             self.assertNotIn("XRAY.a", body)
             self.assertNotIn("·", body)
-            self.assertRegex(body, r"📅\]\] <i>\d\d\.\d\d</i> +\[\[icon:clock\|🕓\]\] <i>\d\d:\d\d МСК</i>$")
+            self.assertRegex(body, r"📅\]\] <i>\d\d\.\d\d\.\d{4}</i> +\[\[icon:clock\|🕓\]\] <i>\d\d:\d\d МСК</i>$")
 
     async def test_selection_incident(self):
         self.assertFalse(valid("HTTPS", {"at": NOW, "result": "selection"}))
