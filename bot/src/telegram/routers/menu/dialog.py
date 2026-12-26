@@ -48,6 +48,7 @@ from .handlers import (
     on_get_trial,
     on_gift_self,
     on_invite,
+    on_monitor,
     on_overview,
     on_reset_referral_code,
     on_text_button_click,
@@ -234,6 +235,14 @@ menu = Window(
                 state=MainMenu.ADMIN_PAYMENTS,
                 when=require_permission(Permission.VIEW_STATISTICS),
             ),
+        ),
+        Row(
+            Button(
+                text=Const(personalize("[[icon:net|🌐]] Мониторинг")),
+                id="open_monitor",
+                on_click=on_monitor,
+            ),
+            when=F["owner_view"] & F["monitor_line"],
         ),
         Row(entry(True)),
         Row(

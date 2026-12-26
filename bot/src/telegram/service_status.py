@@ -9,9 +9,10 @@ from src.application.dto.settings import AccessSettingsDto
 from src.core.branding import personalize
 from src.core.enums import AccessMode
 from src.core.seller import manual, owner_only, requests_enabled
-from src.infrastructure.dobby.health import dashboard, extended
+from src.infrastructure.dobby.health import extended
 from src.monitoring.route import activation, approval_key, configured
 from src.monitoring.status import status_key
+from src.telegram.monitor_panels import load_panel
 
 
 def access_summary(access: AccessSettingsDto) -> str:
@@ -51,6 +52,8 @@ def access_summary(access: AccessSettingsDto) -> str:
 async def monitor_status(redis: Redis, bot_id: int, owner: int) -> str:
     if os.getenv("DOBBY_MONITOR_ENABLED") != "1":
         return "Модуль отключён"
+    if extended():
+        return personalize((await load_panel(redis, bot_id, owner)).summary())
     try:
         plan = configured(owner, bot_id)
         session = activation(plan, await redis.get(approval_key(bot_id)))
@@ -60,11 +63,6 @@ async def monitor_status(redis: Redis, bot_id: int, owner: int) -> str:
         if not data:
             data = "Маршрут подтверждён. Свежей сводки пока нет."
         report = data.decode() if isinstance(data, bytes) else data
-        if extended():
-            try:
-                report += "\n" + await dashboard(redis)
-            except Exception:
-                report += "\nСводка по выдаче и серверу временно недоступна"
         return escape(report)
     except Exception:
         return "Не удалось получить состояние мониторинга"

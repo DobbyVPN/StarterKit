@@ -14,6 +14,7 @@ from aiogram_dialog.widgets.kbd import Button
 from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 from loguru import logger
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common import Notifier, Redirect
@@ -39,6 +40,7 @@ from src.application.use_cases.subscription.commands.set_plan import (
 from src.application.use_cases.user.commands.profile_edit import ResetOwnReferralCode
 from src.application.use_cases.user.queries.plans import GetAvailableTrial
 from src.core.branding import personalize
+from src.core.config import AppConfig
 from src.core.constants import USER_KEY
 from src.core.enums import PurchaseType, Role
 from src.core.exceptions import CooldownError
@@ -50,6 +52,7 @@ from src.infrastructure.dobby.overview import snapshot
 from src.infrastructure.dobby.release_delivery import set_alerts, subscribed
 from src.infrastructure.dobby.releases import APP
 from src.telegram.keyboards import CALLBACK_CHANNEL_CONFIRM, CALLBACK_RULES_ACCEPT
+from src.telegram.monitor_panels import load_panel
 from src.telegram.purchase_widget import PurchaseWidget
 from src.telegram.routers.subscription.handlers import PURCHASE_TYPE_KEY
 from src.telegram.states import MainMenu, Subscription
@@ -496,4 +499,31 @@ async def mute_release(
     await set_alerts(db, user.id, False)
     await callback.answer(
         "Уведомления отключены. Включить их можно в разделе «Информация».", show_alert=True
+    )
+
+
+@inject
+async def on_monitor(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    redis: FromDishka[Redis],
+    config: FromDishka[AppConfig],
+    client_view: FromDishka[ClientViewStore],
+) -> None:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    if (
+        not owner_chat(callback, user)
+        or not isinstance(callback.message, Message)
+        or not callback.bot
+        or user.telegram_id != config.bot.owner_id
+        or user.is_blocked
+        or await client_view.is_on(user.id)
+    ):
+        return
+    panel = await load_panel(redis, callback.bot.id, config.bot.owner_id)
+    body, keyboard = panel.render("monitor")
+    dialog_manager.show_mode = ShowMode.NO_UPDATE
+    await callback.message.answer(
+        body, reply_markup=keyboard, parse_mode="HTML", protect_content=True
     )

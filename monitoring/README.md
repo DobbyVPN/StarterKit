@@ -105,3 +105,22 @@ The host timer runs a short local command every 30 seconds. It uses Docker's loc
 4. Recreate the bot and check `/monitor` as the owner. The dashboard flags missing or invalid snapshots and snapshots older than 90 seconds. To disable the feature remove the flag and mount, recreate the bot and run `systemctl disable --now starterkit-memory.timer`.
 
 Host RAM usage is total minus available. Service estimates use memory.current minus inactive_file. The worker and scheduler are combined, as are the receipt services. Unrecognized containers are combined without exposing their identities. The estimated remainder includes system processes, kernel memory and differences in cache accounting. It is omitted if negative. Disk usage is filesystem space used on the data volume. Available space excludes reserved blocks, preserving the existing low-space alert threshold.
+
+### Owner monitoring pages
+
+In a private chat, open Monitoring from the owner's home or use `/monitor`.
+Refresh and navigation edit the same message. The VPN page uses the last
+probe time. A successful IP check is distinct from a confirmed VPN recovery.
+With seller health enabled, the keys and host pages show queue, delivery and
+resource details. The memory page requires the service memory report.
+
+Optionally set `DOBBY_MONITOR_LABELS` on the bot to a JSON object mapping
+stream names to short, public display names, e.g. `{"XRAY.a":"VLESS XHTTP"}`.
+Keep credentials, endpoints and subscription data out of labels.
+
+The worker retains active incidents and the latest 30 recoveries per monitored
+node in the existing state volume. The bot retains the latest 30 operational
+recoveries and active alerts in Redis. Both start at upgrade time. Redis
+outages can only be recorded on recovery if the bot stayed running.
+Notification edits do not create new incidents. The history is not a delivery
+receipt, an audit log or a reconstruction of past Telegram messages.
