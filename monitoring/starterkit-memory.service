@@ -1,0 +1,22 @@
+[Unit]
+Description=Publish local StarterKit service memory totals
+After=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/starterkit-memory.conf
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/starterkit-memory.py
+TimeoutStartSec=15
+RuntimeDirectory=starterkit-memory
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

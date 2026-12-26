@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh StarterKit service memory totals
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=30s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

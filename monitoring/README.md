@@ -73,3 +73,35 @@ sh -n monitoring/start.sh
 - При задержке бот уточняет в личной карточке владельца, сколько ожидающих ссылок из последней успешной выгрузки не открылось спустя две минуты. Нужна свежая проверка после выгрузки. Причина на стороне провайдера неизвестна. Отдельно видны оплаченные продления без подтверждения доступа более минуты.
 - CPU и память читаются из /proc/stat и /proc/meminfo среды бота. Диск измеряется для /opt/remnashop/data. Сверьте область видимости с хостом. Порог памяти по MemAvailable — 85% занято, CPU и диска — 90%. Предупреждение владельцу после трёх минут, восстановление после двух замеров на пять процентных пунктов ниже порога или лучше. Пропуски не подтверждают восстановление.
 - PostgreSQL проверяется запросом SELECT 1, Redis командой PING. Через минуту сбоя бот пытается предупредить владельца. Состояние предупреждения о Redis хранится в процессе и теряется при перезапуске. При полном отключении VDS или отсутствии связи с Telegram уведомление может не дойти.
+
+## Optional service memory breakdown on the bot host
+
+Enable the existing health dashboard first. This extension targets a Linux bot host with systemd, Python 3, rootful Docker and cgroup v2. It also works when Docker uses the cgroupfs driver. No changes are needed on the VPN provider's servers.
+
+The host timer runs a short local command every 30 seconds. It uses Docker's local socket to list running container IDs and two Compose labels, reads cgroup counters, and publishes only fixed categories, byte totals and a timestamp. The bot only needs the snapshot directory mounted read-only. Never mount the Docker socket in the bot, worker or probe. Install the script and service files as root-owned files from a trusted checkout. Access to the Docker socket is privileged.
+
+1. Find the seller and probe Compose project names with `docker compose ls`. Set `SELLER_PROJECT` and `PROBE_PROJECT` in `/etc/starterkit-memory.conf`, one assignment per line. Use the actual project names, not container names. For a remote probe, set `PROBE_PROJECT` to an unused name. Only local containers are counted.
+2. On the bot host, from the repository root, run
+
+   ```sh
+   install -D -m 0644 monitoring/service_memory.py /usr/local/libexec/starterkit-memory.py
+   install -m 0644 monitoring/starterkit-memory.service monitoring/starterkit-memory.timer /etc/systemd/system/
+   systemctl daemon-reload
+   systemctl start starterkit-memory.service
+   systemctl enable --now starterkit-memory.timer
+   ```
+
+3. Merge these entries into the existing bot service. Keep existing volumes and environment settings.
+
+   ```yaml
+   services:
+     remnashop:
+       environment:
+         DOBBY_SERVICE_MEMORY: "1"
+       volumes:
+         - /run/starterkit-memory:/run/starterkit-memory:ro
+   ```
+
+4. Recreate the bot and check `/monitor` as the owner. The dashboard flags missing or invalid snapshots and snapshots older than 90 seconds. To disable the feature remove the flag and mount, recreate the bot and run `systemctl disable --now starterkit-memory.timer`.
+
+Host RAM usage is total minus available. Service estimates use memory.current minus inactive_file. The worker and scheduler are combined, as are the receipt services. Unrecognized containers are combined without exposing their identities. The estimated remainder includes system processes, kernel memory and differences in cache accounting. It is omitted if negative. Disk usage is filesystem space used on the data volume. Available space excludes reserved blocks, preserving the existing low-space alert threshold.
