@@ -30,7 +30,7 @@ from src.infrastructure.dobby.manual import (
     recipient_filter,
     state,
 )
-from src.telegram.service_status import monitor_status
+from src.telegram.monitor_panels import allowed, load_panel
 
 router = Router(name=__name__)
 View = tuple[str, list[Button]]
@@ -237,8 +237,6 @@ async def owner_page(  # noqa: C901
             )
             warning = await notify(bot, tid, note, "me")
             return "✅ Решение сохранено." + warning, [button("К пользователю", f"person:{tid}")]
-        case ["monitor"]:
-            return await monitor_status(redis, bot.id, owner), []
         case _:
             counts = (
                 await db.execute(
@@ -300,6 +298,20 @@ async def handle(  # noqa: C901
         parts = (event.text or "").lstrip("/").split()
         if parts and parts[0] not in ("add", "grant", "start", "status", "monitor", "help"):
             parts = ["start"]
+    if admin and len(parts) == 1 and allowed(parts[0]):
+        panel = await load_panel(redis, bot.id, owner)
+        content, keys = panel.render(parts[0], manual=True)
+        if isinstance(event, CallbackQuery):
+            try:
+                await message.edit_text(content, reply_markup=keys, parse_mode="HTML")
+            except TelegramBadRequest as exc:
+                if "message is not modified" not in str(exc):
+                    raise
+        else:
+            await message.answer(
+                content, reply_markup=keys, parse_mode="HTML", protect_content=True
+            )
+        return
     try:
         if owner_only() and parts and parts[0] in ("apps", "me", "request"):
             raise PermissionError

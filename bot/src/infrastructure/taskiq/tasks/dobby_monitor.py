@@ -1,10 +1,11 @@
 """Optional monitor. Only the worker gets the read-only, sanitized inbox."""
 
 import asyncio
+import json
 import os
 import time
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Any, TypedDict
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
@@ -107,10 +108,15 @@ async def monitor_task(
         if failures:
             await signal(redis, "monitor", failure=True)
             logger.error("Monitor delivery failed. No alternative destination used")
-        report = await asyncio.to_thread(snapshot, plan, ROOT / "state", int(time.time()))
+        panel: dict[str, Any] = {}
+        report = await asyncio.to_thread(snapshot, plan, ROOT / "state", int(time.time()), panel)
         if failures:
             report += "\nОшибка доставки уведомлений"
-        await redis.set(status_key(plan, session), report, ex=180)
+        key = status_key(plan, session)
+        async with redis.pipeline(transaction=True) as pipe:
+            pipe.set(key, report, ex=180)
+            pipe.set(key + ":panel", json.dumps(panel), ex=180)
+            await pipe.execute()
     except Exception:
         await signal(redis, "monitor", failure=True)
         logger.error("Monitor unavailable. Check owner route, inbox and persistent state")

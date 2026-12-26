@@ -22,6 +22,7 @@ from src.core.utils.time import datetime_now
 from src.infrastructure.dobby.admin import AdminSummaryService, format_amounts
 from src.monitoring.route import owner_request
 from src.npd import ledger
+from src.telegram.monitor_panels import allowed, load_panel
 from src.telegram.receipts import icon, problem
 from src.telegram.service_status import access_summary, monitor_status
 from src.telegram.states import DashboardAccess, Receipts
@@ -43,14 +44,6 @@ def button(action: str, title: str, role: str) -> InlineKeyboardButton:
     return InlineKeyboardButton(
         text=title, icon_custom_emoji_id=ICONS.get(role), callback_data=f"owner:{action}"
     )
-
-
-def monitor_actions(status: str) -> list[str]:
-    if os.getenv("DOBBY_MONITOR_ENABLED") != "1":
-        return []
-    if status == "Уведомления отключены":
-        return ["Для подключения отправьте /monitor_on с ID группы."]
-    return ["Отключить уведомления — /monitor_off"]
 
 
 def receipt_status() -> str:
@@ -104,13 +97,15 @@ async def show(
             "",
             access_summary(access),
         ]
-    if page == "monitor" or os.getenv("DOBBY_MONITOR_ENABLED") == "1":
+    if allowed(page):
+        panel = await load_panel(redis, bot.id, config.bot.owner_id)
+        text, keyboard = panel.render(page)
+        await render(message, text, keyboard, edit)
+        return
+    if os.getenv("DOBBY_MONITOR_ENABLED") == "1":
         status = await monitor_status(redis, bot.id, config.bot.owner_id)
-        lines.append(f"\n<b>{icon('net', '🌐')} Мониторинг</b>\n<blockquote>{status}</blockquote>")
-        if page == "status":
-            links.append(button("monitor", "Мониторинг", "net"))
-        else:
-            lines.extend(monitor_actions(status))
+        lines.extend(["", status.partition("\n")[0]])
+        links.append(button("monitor", "Мониторинг", "net"))
     if page == "status" and ledger.enabled():
         state = await asyncio.to_thread(receipt_status)
         lines.append(f"{icon('store', '🧾')} Чеки — {state}")
@@ -157,9 +152,7 @@ async def shortcut(
     )
 
 
-@router.callback_query(
-    F.data.in_({"owner:status", "owner:access", "owner:monitor", "owner:receipts"})
-)
+@router.callback_query(F.data.startswith("owner:"))
 async def navigate(
     callback: CallbackQuery,
     user: TelegramUserDto,
@@ -177,4 +170,6 @@ async def navigate(
     ):
         return
     page = (callback.data or "").removeprefix("owner:")
+    if page not in ("status", "access", "receipts") and not allowed(page):
+        return
     await show(message, page, dialog_manager, bot, config, redis, summary, settings, True)

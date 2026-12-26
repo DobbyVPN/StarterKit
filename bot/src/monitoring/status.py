@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .engine import MSK, State, profile, summary
+from .history import entries
 from .observer import Plan
 from .quality import quality
 from .route import fingerprint
@@ -14,7 +15,7 @@ def status_key(plan: Plan, session: str) -> str:
     return f"monitor:status:{fingerprint(plan).decode()}:{session}"
 
 
-def snapshot(plan: Plan, store: Path, now: int) -> str:
+def snapshot(plan: Plan, store: Path, now: int, panel: State | None = None) -> str:
     state = json.loads((store / "monitor.json").read_text())
     if state["route"] != plan.route or state["nodes"].keys() != plan.nodes.keys():
         raise ValueError
@@ -25,6 +26,20 @@ def snapshot(plan: Plan, store: Path, now: int) -> str:
             raise ValueError
         issues += len(node["current"])
         streams.extend(s for k, s in node["streams"].items() if profile(k))
+    if panel is not None:
+        panel.update(
+            at=now,
+            last=max((s.get("at", 0) for s in streams), default=0) or now,
+            profiles=[
+                [key, s.get("result"), bool(s.get("vpn"))]
+                for node in state["nodes"].values()
+                for key, s in node["streams"].items()
+                if profile(key)
+            ],
+            incidents=[
+                row for node in state["nodes"].values() for row in entries(node.get("history", {}))
+            ],
+        )
     lines = []
     if streams:
         lines.append(summary(streams))

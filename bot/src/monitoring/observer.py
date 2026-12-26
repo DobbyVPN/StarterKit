@@ -13,6 +13,7 @@ from typing import Any
 
 from .engine import (
     CT,
+    KINDS,
     State,
     accept,
     connected,
@@ -23,8 +24,9 @@ from .engine import (
     valid,
     watchdog,
 )
+from .history import transition
 from .ip_status import incident, ip_card, remember
-from .metrics import validate_rule
+from .metrics import label, validate_rule
 
 Publish = Callable[[int, int | None, str, int | None], Awaitable[int]]
 
@@ -180,6 +182,29 @@ def observe(node: State, sources: State, folder: Path, now: int) -> None:
     for key, old in node.get("sent", {}).items():
         if streams.get(key, {}).get("metrics"):
             node["current"].setdefault(key, old["detail"])
+
+    track_incidents(node, now)
+
+
+def track_incidents(node: State, now: int) -> None:
+    book = node.setdefault("history", {})
+    current = node["current"]
+    pending = node["pending"]
+    for key in current.keys() | pending.keys() | book.get("active", {}).keys():
+        title = KINDS.get(key) or label(key)
+        if key == "vpn":
+            title = "Сбой VPN"
+        if key in current or key in pending:
+            start = pending[key][1] if key in pending else now
+            if key == "control":
+                start = node.get("ip_history", {}).get("start", start)
+            # A failed Telegram send can leave a transient symptom pending for many ticks.
+            if key in current or not any(
+                row[:2] == [title, start] for row in book.get("closed", [])
+            ):
+                transition(book, key, title, start)
+        if key not in current:
+            transition(book, key, title, now, now)
 
 
 def save(path: Path, state: State) -> None:

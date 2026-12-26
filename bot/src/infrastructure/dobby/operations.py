@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.core.branding import personalize
 from src.core.seller import manual
+from src.monitoring.history import HISTORY, transition
 
 from .config import DobbyConfig
 from .export_job import RedisExportState
@@ -121,6 +122,7 @@ class Alerts:
             recovery += await self.delivery_totals(state, not raw)
         if not raw:
             await self.redis.set(key, json.dumps(asdict(state)))
+        await track_alert(self.redis, name, title, state, now, since, delay)
         if now < state.retry:
             return
         try:
@@ -419,6 +421,9 @@ class LocalHealth:
         except Exception:
             ok = False
             self.redis_since = self.redis_since or now
+        if ok and self.redis_since and now - self.redis_since >= 60 and extended():
+            await record(alerts.redis, "redis", "Redis не отвечает", self.redis_since, now)
+            self.redis_since = 0
         if ok and not self.redis_sent:
             self.redis_since = self.retry = 0
         if now >= self.retry and (
@@ -479,3 +484,27 @@ class LocalHealth:
                 f"Занято — {value}%\nПорог — {high}% в течение трёх минут.",
                 f"Сервер бота. {label} — загрузка снизилась до {value}%",
             )
+
+
+async def track_alert(
+    redis: Redis, name: str, title: str, state: State, now: int, since: int, delay: int
+) -> None:
+    if extended() and (not since or now - state.since >= delay or state.mid):
+        await record(redis, name, title, state.since, 0 if since else now)
+
+
+async def record(redis: Redis, key: str, title: str, start: int, end: int = 0) -> None:
+    # Single writer: the seller bot's sequential operational watchdog.
+    try:
+        async with asyncio.timeout(1):
+            book = json.loads(await redis.get(HISTORY) or "{}")
+            before = book.get("active", {}).get(key)
+            if key == "redis" and end and not before:
+                transition(book, key, title, start)
+                before = True
+            if (not end and before and before[0] == title) or (end and not before):
+                return
+            transition(book, key, title, start, end)
+            await redis.set(HISTORY, json.dumps(book))
+    except Exception:
+        logger.warning("Cannot update incident history")
