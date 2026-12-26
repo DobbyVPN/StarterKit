@@ -9,6 +9,7 @@ from src.application.dto.settings import AccessSettingsDto
 from src.core.branding import personalize
 from src.core.enums import AccessMode
 from src.core.seller import manual, owner_only, requests_enabled
+from src.infrastructure.dobby.health import dashboard, extended
 from src.monitoring.route import activation, approval_key, configured
 from src.monitoring.status import status_key
 
@@ -57,7 +58,13 @@ async def monitor_status(redis: Redis, bot_id: int, owner: int) -> str:
             return "Уведомления отключены"
         data = await redis.get(status_key(plan, session))
         if not data:
-            return "Маршрут подтверждён. Свежей сводки пока нет."
-        return escape(data.decode() if isinstance(data, bytes) else data)
+            data = "Маршрут подтверждён. Свежей сводки пока нет."
+        report = data.decode() if isinstance(data, bytes) else data
+        if extended():
+            try:
+                report += "\n" + await dashboard(redis)
+            except Exception:
+                report += "\nСводка по выдаче и серверу временно недоступна"
+        return escape(report)
     except Exception:
         return "Не удалось получить состояние мониторинга"

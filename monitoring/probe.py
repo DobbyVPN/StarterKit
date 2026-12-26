@@ -185,7 +185,7 @@ def verify(snapshot, cfg, chosen):
         raise Fault
 
 
-def connect(call, read, protocol, expected, selector):
+def connect(call, read, protocol, expected, selector, report=None):
     cfg = call("configure", PROFILE)
     chosen = choose(cfg, protocol, selector)
     if not cfg.get("session_id") or not cfg.get("digest"):
@@ -193,6 +193,7 @@ def connect(call, read, protocol, expected, selector):
     session = cfg["session_id"]
     started = None
     try:
+        begin = time.monotonic()
         started = call(
             "start",
             "--profile",
@@ -203,6 +204,8 @@ def connect(call, read, protocol, expected, selector):
             cfg["digest"],
         )
         verify(started, cfg, chosen)
+        if report is not None:
+            report.connect_ms = round((time.monotonic() - begin) * 1000)
         try:
             seen = read()
         except (OSError, ValueError, http.client.HTTPException):
@@ -241,6 +244,9 @@ class Report:
     result: str = "checker"
     issues: dict = field(default_factory=dict)
     unsafe: bool = False
+    connect_ms: int = 0
+    response_ms: int | None = None
+    dns_error: bool = False
 
     def observe(self, read, stage):
         try:
@@ -258,6 +264,8 @@ class Report:
                 cause = value if value and re.fullmatch(
                     r"dns|dns_timeout|tcp|tls|response_timeout|http_[1-5][0-9]{2}|invalid", value
                 ) else "unknown"
+                if stage == "vpn" and cause in ("dns", "dns_timeout"):
+                    self.dns_error = True
                 self.issues.setdefault(source, [stage, cause])
             else:
                 valid[source] = value
@@ -286,10 +294,12 @@ def checked_result(protocol, expected, read, call, selector):
         def through_vpn():
             nonlocal attempted
             attempted = True
+            begin = time.monotonic()
             tunnel.update(report.observe(read, "vpn"))
+            report.response_ms = round((time.monotonic() - begin) * 1000)
             return next(iter(tunnel.values()), None)
 
-        result = connect(call, through_vpn, protocol, expected, selector)
+        result = connect(call, through_vpn, protocol, expected, selector, report)
         after = report.observe(read, "after")
         stable = before.keys() & after.keys()
         changed = {key for key in stable if before[key] != after[key]}
@@ -345,6 +355,8 @@ def emit(folder, at, result):
     row = {"at": at, "result": result}
     if isinstance(result, Report):
         row["result"] = result.result
+        if os.getenv("DOBBY_PROBE_TIMING") == "1" and result.response_ms is not None:
+            row["timing"] = [result.connect_ms, result.response_ms, int(result.dns_error)]
         if result.issues:
             row["issues"] = result.issues
             if result.unsafe and result.result in ("exit", "down"):

@@ -195,6 +195,7 @@ class DobbyProvider(Provider):
     def get_link_watcher(
         self,
         store: LiveLinkStore,
+        redis: Redis,
         probe: LinkProbe,
         links: SubscriptionLinkProvider,
         uow: UnitOfWork,
@@ -204,7 +205,7 @@ class DobbyProvider(Provider):
         session: AsyncSession,
         config: DobbyConfig,
     ) -> LinkWatcher:
-        notices = KeyDeliveryNotices(uow, subscription_dao, user_dao, links, notifier)
+        notices = KeyDeliveryNotices(uow, subscription_dao, user_dao, links, notifier, redis)
         return LinkWatcher(
             store=store,
             probe=probe,

@@ -9,6 +9,7 @@ from loguru import logger
 from redis.asyncio import Redis
 
 from .exporter import ExportedUser, UserExporter, key_for, serialize_users
+from .health import UPLOAD_ERRORS, sample_event
 
 # A list that would revoke this many keys at once, and more than this share of the last upload,
 # is held until the owner confirms. Both must hold, so a small seller never sees it: 2 of 3
@@ -118,6 +119,8 @@ class RedisExportState(ExportState):
                 }
             )
         await self._set(self.OUTAGE_KEY, value)
+        if outage is not None:
+            await sample_event(self.redis, UPLOAD_ERRORS, time.time())
 
     def lock(self) -> AbstractAsyncContextManager[object]:
         return self.redis.lock(self.LOCK_KEY, timeout=120, blocking_timeout=60)

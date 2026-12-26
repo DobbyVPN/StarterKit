@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .engine import MSK, State, profile, summary
 from .observer import Plan
+from .quality import quality
 from .route import fingerprint
 
 
@@ -30,10 +31,11 @@ def snapshot(plan: Plan, store: Path, now: int) -> str:
         missing = sum(s.get("result") in (None, "missing") for s in streams)
         if missing:
             lines.append(f"Без свежих данных — {missing}")
+        lines.extend(quality(streams, now))
         last = max(s.get("at", 0) for s in streams)
         if last:
             lines.append(
-                f"Последний отчёт VPN — {datetime.fromtimestamp(last, MSK):%d.%m %H:%M} МСК"
+                f"Последний отчёт VPN — {datetime.fromtimestamp(last, MSK):%d.%m.%Y %H:%M} МСК"
             )
     lines.append(f"Открытых инцидентов — {issues}")
     lines.append(f"Обработано в {datetime.fromtimestamp(now, MSK):%H:%M} МСК")
