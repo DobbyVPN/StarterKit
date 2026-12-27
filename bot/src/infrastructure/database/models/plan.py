@@ -3,7 +3,7 @@ from typing import Optional
 from uuid import UUID
 
 from remnapy.enums.users import TrafficLimitStrategy
-from sqlalchemy import ARRAY, BigInteger, ForeignKey, Numeric, Text
+from sqlalchemy import ARRAY, JSON, BigInteger, ForeignKey, Numeric, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.enums import Currency, PlanAvailability, PlanType
@@ -29,8 +29,12 @@ class Plan(BaseSql, TimestampMixin):
     traffic_limit: Mapped[int]
     device_limit: Mapped[int]
 
-    allowed_telegram_ids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), server_default="{}")
-    allowed_emails: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    allowed_telegram_ids: Mapped[list[int]] = mapped_column(
+        ARRAY(BigInteger).with_variant(JSON(), "sqlite"), default=list
+    )
+    allowed_emails: Mapped[list[str]] = mapped_column(
+        ARRAY(Text).with_variant(JSON(), "sqlite"), default=list
+    )
     internal_squads: Mapped[list[UUID]]
     external_squad: Mapped[Optional[UUID]]
 
