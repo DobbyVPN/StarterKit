@@ -1,13 +1,17 @@
 from typing import Any
 
-from taskiq import AsyncResultBackend, SmartRetryMiddleware
+from taskiq import AsyncBroker, AsyncResultBackend, SmartRetryMiddleware
 from taskiq_redis import RedisAsyncResultBackend, RedisStreamBroker
 
 from src.core.config import AppConfig
+from src.infrastructure.database.local_state import LocalState
+from src.infrastructure.taskiq.local import LocalBroker
 from src.infrastructure.taskiq.middlewares import ErrorMiddleware
 
 
-def create_broker(config: AppConfig) -> RedisStreamBroker:
+def create_broker(config: AppConfig) -> AsyncBroker:
+    if config.database.sqlite_path is not None:
+        return LocalBroker(LocalState(config.database.sqlite_path))
     result_backend: AsyncResultBackend[Any] = RedisAsyncResultBackend(
         redis_url=config.redis.dsn,
         keep_results=False,

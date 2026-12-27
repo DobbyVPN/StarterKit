@@ -1,0 +1,9 @@
+# Use in place of worker.example.yml with docker-compose.sqlite.yml.
+services:
+  remnashop:
+    environment:
+      DOBBY_MONITOR_ENABLED: "1"
+    volumes:
+      - ./data/monitor/route.json:/monitor/route.json:ro
+      - ./data/monitor/inbox:/monitor/inbox:ro
+      - ./data/monitor/state:/monitor/state

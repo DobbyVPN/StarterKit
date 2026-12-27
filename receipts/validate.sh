@@ -21,3 +21,19 @@ for k in ["npd-guard","npd-caddy","npd-firefox"]:
     assert "/npd" not in mounts(k)
 print("OK · server compose, worker, isolated Firefox, protected queue")
 '
+
+docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.sqlite.yml \
+    -f monitoring/sqlite.example.yml -f receipts/server.yml -f receipts/sqlite.yml \
+    config --no-env-resolution --format json | python3 -c '
+import json,sys
+s=json.load(sys.stdin)["services"]
+assert {n for n in s if n.startswith("remnashop")} == {"remnashop"}
+assert not s["remnashop"].get("depends_on")
+volumes = {m["target"]: m for m in s["remnashop"]["volumes"]}
+assert volumes["/jobs"]["read_only"]
+assert volumes["/monitor/inbox"]["read_only"]
+assert "/monitor/state" in volumes and "/npd" in volumes
+assert s["remnashop"]["environment"]["NPD_ALLOW_SUBMISSION"]=="no"
+assert s["npd-firefox"]["network_mode"]=="none"
+print("OK · SQLite bot, embedded jobs, monitoring and isolated receipt services")
+'

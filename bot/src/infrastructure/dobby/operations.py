@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.core.branding import personalize
 from src.core.seller import manual
+from src.infrastructure.database.local_state import LocalState
 from src.infrastructure.database.models.portable import timestamp_type
 from src.monitoring.history import HISTORY, transition
 
@@ -417,7 +418,7 @@ class LocalHealth:
         self.retry = 0
 
     async def cache(self, alerts: Alerts, now: int) -> bool:
-        # Redis cannot store or coordinate its own outage. One bot process per set.
+        backend = "SQLite" if isinstance(alerts.redis, LocalState) else "Redis"
         try:
             async with asyncio.timeout(3):
                 await alerts.redis.ping()  # type: ignore[misc]
@@ -426,7 +427,7 @@ class LocalHealth:
             ok = False
             self.redis_since = self.redis_since or now
         if ok and self.redis_since and now - self.redis_since >= 60 and extended():
-            await record(alerts.redis, "redis", "Redis не отвечает", self.redis_since, now)
+            await record(alerts.redis, "redis", f"{backend} не отвечает", self.redis_since, now)
             self.redis_since = 0
         if ok and not self.redis_sent:
             self.redis_since = self.retry = 0
@@ -435,9 +436,13 @@ class LocalHealth:
             or (ok and self.redis_sent)
         ):
             body = (
-                "[[icon:status_check|✅]] Redis снова доступен"
+                (
+                    "[[icon:status_check|✅]] Служебная база SQLite снова доступна"
+                    if backend == "SQLite"
+                    else "[[icon:status_check|✅]] Redis снова доступен"
+                )
                 if ok
-                else "[[icon:status_warn|⚠️]] Бот не получает ответ от Redis"
+                else f"[[icon:status_warn|⚠️]] Бот не получает ответ от {backend}"
             )
             self.retry = now + 120
             try:
@@ -447,7 +452,7 @@ class LocalHealth:
                 if ok:
                     self.redis_since = 0
             except Exception:
-                logger.warning("Redis alert delivery unconfirmed")
+                logger.warning("State store alert delivery unconfirmed")
         return ok
 
     async def check(self, alerts: Alerts, engine: AsyncEngine, now: int) -> None:

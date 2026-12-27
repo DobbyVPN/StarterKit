@@ -9,8 +9,8 @@ from src.application.common.dao import PaymentGatewayDao, SettingsDao
 from src.application.common.uow import UnitOfWork
 from src.application.use_cases.gateways.commands.payment import CreateDefaultPaymentGateway
 from src.application.use_cases.settings.commands.defaults import CreateDefaultSettings
-from src.core.seller import manual, owner_only
 from src.core.config import AppConfig
+from src.core.seller import manual, owner_only
 from src.infrastructure.dobby.config import DobbyConfig
 from src.infrastructure.dobby.install_defaults import apply_payment_gateway_from_env, first_plan
 
