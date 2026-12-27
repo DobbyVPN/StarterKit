@@ -105,6 +105,7 @@ def memory_rows(memory: str) -> list[str]:
         "Фоновые задачи": "settings",
         "Мониторинг VPN": "net",
         "PostgreSQL": "database",
+        "SQLite": "database",
         "Redis": "backup",
         "Сервис чеков": "store",
     }
@@ -244,7 +245,7 @@ class Panel:
             lines.extend(resources(host or "Ресурсы — нет данных", True))
             lines.extend(["", "<b>Состояние сервисов</b>"])
             for state in (
-                data.get("db") or "PostgreSQL — нет данных",
+                data.get("db") or "База данных — нет данных",
                 "Redis — доступен",
                 data.get("jobs") or "Фоновые задачи — нет данных",
             ):

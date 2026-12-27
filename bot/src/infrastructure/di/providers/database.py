@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import (
 from src.application.common.uow import UnitOfWork
 from src.core.config import AppConfig
 from src.infrastructure.database import UnitOfWorkImpl
+from src.infrastructure.database.sqlite_runtime import sales_engine
 
 
 class DatabaseProvider(Provider):
@@ -22,6 +23,13 @@ class DatabaseProvider(Provider):
     @provide
     async def get_engine(self, config: AppConfig) -> AsyncIterable[AsyncEngine]:
         logger.debug("Creating AsyncEngine")
+        if config.database.sqlite_path is not None:
+            engine = sales_engine(config.database.sqlite_path)
+            try:
+                yield engine
+            finally:
+                await engine.dispose()
+            return
         engine = create_async_engine(
             url=config.database.dsn,
             echo=config.database.echo,

@@ -223,6 +223,14 @@ fi
 say ""
 say "Building and starting the bot (a few minutes the first time)..."
 seller_compose() {
+    if grep -q '^DATABASE_SQLITE_PATH=.' bot/.env; then
+        if [ -f data/monitor/enabled ]; then
+            docker compose -f docker-compose.yml -f docker-compose.sqlite.yml -f monitoring/worker.example.yml "$@"
+        else
+            docker compose -f docker-compose.yml -f docker-compose.sqlite.yml "$@"
+        fi
+        return
+    fi
     if [ -f data/monitor/enabled ]; then
         docker compose -f docker-compose.yml -f monitoring/worker.example.yml "$@"
     else

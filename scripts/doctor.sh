@@ -4,7 +4,17 @@ set -eu
 cd "$(dirname "$0")/.."
 sh scripts/preflight.sh
 test -s bot/.env || { echo "Missing bot/.env"; exit 1; }
+db_unit=remnashop-db
+if grep -q '^DATABASE_SQLITE_PATH=.' bot/.env; then db_unit=""; fi
 compose_seller() {
+    if [ -z "$db_unit" ]; then
+        if [ -f data/monitor/enabled ]; then
+            docker compose -f docker-compose.yml -f docker-compose.sqlite.yml -f monitoring/worker.example.yml "$@"
+        else
+            docker compose -f docker-compose.yml -f docker-compose.sqlite.yml "$@"
+        fi
+        return
+    fi
     if [ -f data/monitor/enabled ]; then
         docker compose -f docker-compose.yml -f monitoring/worker.example.yml "$@"
     else
@@ -13,7 +23,7 @@ compose_seller() {
 }
 compose_seller config -q
 running=$(compose_seller ps --status running --services)
-for unit in remnashop-db remnashop-redis remnashop remnashop-taskiq-worker; do
+for unit in $db_unit remnashop-redis remnashop remnashop-taskiq-worker; do
     echo "$running" | grep -Fxq "$unit" || { echo "Stopped $unit"; exit 1; }
     echo "Running $unit"
 done

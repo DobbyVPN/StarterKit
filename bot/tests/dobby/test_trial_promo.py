@@ -1,7 +1,6 @@
 """Promotional trials through the same PostgreSQL, Telegram and backend paths as sales."""
 
 import asyncio
-import os
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -41,7 +40,6 @@ from tests.dobby import test_db_flow
 from tests.dobby.test_promocode_flow import buyer, count, create, redeem
 
 container = test_db_flow.container
-pytestmark = pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs Postgres")
 
 
 async def offer(c, *users, price=0):

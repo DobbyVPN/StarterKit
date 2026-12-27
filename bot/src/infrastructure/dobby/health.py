@@ -238,7 +238,7 @@ async def dashboard(redis: Redis) -> str:
             "",
             "Вся VDS с ботом",
             data["host"] or "Ресурсы — нет данных",
-            data["db"] or "PostgreSQL — нет данных",
+            data["db"] or "База данных — нет данных",
             "Redis — доступен",
             data["jobs"] or "Фоновые задачи — нет данных",
         ]
