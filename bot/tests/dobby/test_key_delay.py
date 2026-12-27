@@ -1,4 +1,4 @@
-import os
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -11,7 +11,6 @@ from tests.dobby.test_promocode_flow import buyer
 from tests.dobby.test_trial_promo import available, current, offer, start
 
 container = test_db_flow.container
-pytestmark = pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs Postgres")
 
 
 @pytest.mark.parametrize("wait", [599, 600, 900])
@@ -39,3 +38,19 @@ async def test_credit_only_when_live(container, wait):
     assert (await current(container, user)).expire_at == sub.expire_at + timedelta(
         days=int(wait >= 600)
     )
+
+
+async def test_two_recovery_jobs_credit_only_once(container):
+    user = await buyer(container)
+    await offer(container, user)
+    await start(container, user, await available(container, user))
+    sub = await current(container, user)
+
+    async def recover():
+        async with container(scope=Scope.REQUEST) as req:
+            session = await req.get(AsyncSession)
+            return (await advance(session, sub.user_remna_id, 601, True))[0]
+
+    results = await asyncio.gather(*(recover() for _ in range(6)))
+    assert results.count(Action.CREDIT) == 1
+    assert (await current(container, user)).expire_at == sub.expire_at + timedelta(days=1)

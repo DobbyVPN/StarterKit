@@ -11,7 +11,6 @@ from src.__version__ import __version__
 from src.application.common.dao import SettingsDao
 from src.core.config import AppConfig
 from src.core.enums import SystemNotificationType
-from src.core.seller import manual
 from src.infrastructure.dobby.config import DobbyConfig
 from src.infrastructure.dobby.release_delivery import deliver, in_window, pending, remember
 from src.infrastructure.dobby.releases import APP, KIT, app_notice, latest
@@ -71,7 +70,7 @@ async def send_release_alerts(
     if not in_window():
         return
     await notify_owner(db, bot, config.bot.owner_id, dao)
-    if not manual() and dobby.releases_repository == APP:
+    if dobby.releases_repository == APP:
         release = await pending(db, APP)
         if release:
             await deliver(db, bot, config.bot.owner_id, release, app_notice(release))

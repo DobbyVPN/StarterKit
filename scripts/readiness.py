@@ -17,7 +17,7 @@ def check(redis, env):
     complete = True
     print("Mode", env.get("DOBBY_ACCESS_MODE", "sales"))
     if not redis.get("starterkit:worker:tick"):
-        print("Waiting for scheduled worker activity (allow two minutes)")
+        print("Waiting for scheduled background activity (allow two minutes)")
         complete = False
     if not env.get("DOBBY_SFTP_HOST"):
         print("Local export only. VPN delivery is not configured.")
@@ -73,6 +73,26 @@ def sales_check(row):
 
 
 async def sales_snapshot(env):
+    query = """
+                SELECT CAST(s.access->>'storefront' AS BOOLEAN) AS preview,
+                       CAST(s.access->>'payments_allowed' AS BOOLEAN) AS payments,
+                       EXISTS (SELECT 1 FROM plans p
+                           JOIN plan_durations d ON d.plan_id=p.id
+                           JOIN plan_prices r ON r.plan_duration_id=d.id
+                           WHERE p.is_active AND NOT p.is_trial AND p.availability IN ('ALL','NEW')
+                             AND d.days>0 AND r.price>0 AND r.currency=s.default_currency) AS offer,
+                       EXISTS (SELECT 1 FROM payment_gateways g WHERE g.is_active
+                           AND g.currency=s.default_currency) AS gateway
+                FROM settings s LIMIT 1
+    """
+    if env.get("DATABASE_SQLITE_PATH"):
+        from pathlib import Path
+        import sqlite3
+        from contextlib import closing
+        path = Path(env["DATABASE_SQLITE_PATH"])
+        with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)) as conn:
+            conn.row_factory = sqlite3.Row
+            return conn.execute(query).fetchone()
     db = await asyncpg.connect(
         host=env.get("DATABASE_HOST", "remnashop-db"),
         port=int(env.get("DATABASE_PORT", "5432")),
@@ -82,18 +102,7 @@ async def sales_snapshot(env):
     )
     try:
         async with db.transaction(readonly=True):
-            return await db.fetchrow("""
-                SELECT (s.access->>'storefront')::boolean AS preview,
-                       (s.access->>'payments_allowed')::boolean AS payments,
-                       EXISTS (SELECT 1 FROM plans p
-                           JOIN plan_durations d ON d.plan_id=p.id
-                           JOIN plan_prices r ON r.plan_duration_id=d.id
-                           WHERE p.is_active AND NOT p.is_trial AND p.availability IN ('ALL','NEW')
-                             AND d.days>0 AND r.price>0 AND r.currency=s.default_currency) AS offer,
-                       EXISTS (SELECT 1 FROM payment_gateways g WHERE g.is_active
-                           AND g.currency=s.default_currency) AS gateway
-                FROM settings s LIMIT 1
-            """)
+            return await db.fetchrow(query)
     finally:
         await db.close()
 
@@ -105,17 +114,29 @@ if __name__ == "__main__":
         with build_opener(ProxyHandler({})).open(f"http://127.0.0.1:{port}/health",timeout=4) as response:
             if json.load(response)["status"]!="ok":
                 raise ValueError
-        print("Bot HTTP, PostgreSQL and Redis ready")
+        print("Bot HTTP, sales database and state store ready")
         stage = "Sales settings. Check database connectivity and migrations"
-        if os.getenv("DOBBY_ACCESS_MODE", "sales") == "manual":
-            sales = os.getenv("DOBBY_ISOLATED_LIST") == "yes"
-            if not sales:
-                print("Confirm a separate provider list for manual access")
+        from src.core.seller import require_sales
+        require_sales()
+        sales = sales_check(asyncio.run(sales_snapshot(os.environ)))
+        stage = "Background tasks and monitoring. Check state, route and logs"
+        if os.getenv("DATABASE_SQLITE_PATH"):
+            import sqlite3
+            from pathlib import Path
+            from contextlib import closing
+            from src.infrastructure.database.local_state import LocalState, state_path
+            path = state_path(Path(os.environ["DATABASE_SQLITE_PATH"]))
+            with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)) as db:
+                class LocalReader:
+                    def get(self, key):
+                        return LocalState.read(db,key)
+                services = check(LocalReader(),os.environ)
+                if db.execute("SELECT 1 FROM jobs WHERE running=2 LIMIT 1").fetchone():
+                    print("Held background jobs need review")
+                    services = False
         else:
-            sales = sales_check(asyncio.run(sales_snapshot(os.environ)))
-        stage = "Worker and monitoring. Check Redis, route and worker logs"
-        with Redis.from_url(RedisConfig().dsn,socket_timeout=4) as client:
-            services = check(client,os.environ)
+            with Redis.from_url(RedisConfig().dsn,socket_timeout=4) as client:
+                services = check(client,os.environ)
         if services and sales:
             print("Local checks passed. Verify Telegram, provider delivery and any enabled checkout separately.")
         sys.exit(0 if services and sales else 2)

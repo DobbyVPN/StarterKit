@@ -2,6 +2,7 @@ import typing
 from typing import Any, Callable
 
 from adaptix import Retort
+from sqlalchemy import JSON, func, literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.dto.base import TrackableMixin
@@ -34,7 +35,10 @@ class BaseDaoImpl:
                 changed_keys = getattr(dto, key).changed_data.keys()
                 partial = {k: v for k, v in serialized.items() if k in changed_keys}
                 column = getattr(db_model, key)
-                result[key] = column.concat(partial)
+                if self.session.get_bind().dialect.name == "sqlite":
+                    result[key] = func.object_merge(column, literal(partial, type_=JSON()))
+                else:
+                    result[key] = column.concat(partial)
             else:
                 result[key] = serialized
 

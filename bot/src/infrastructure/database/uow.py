@@ -15,6 +15,9 @@ def _is_unique_violation(error: IntegrityError, column: str) -> bool:
     # column in the DETAIL line ("Key (<column>)=..."). Matching the DBAPI error keeps the
     # check scoped to ``column`` so collisions on other unique columns are not swallowed.
     detail = str(error.orig) if error.orig is not None else str(error)
+    if detail.startswith("UNIQUE constraint failed: "):
+        fields = detail.split(": ", 1)[1].split(", ")
+        return len(fields) == 1 and fields[0].endswith("." + column)
     return f"_{column}_key" in detail or f"({column})" in detail
 
 

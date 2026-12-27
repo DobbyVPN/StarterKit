@@ -1,7 +1,6 @@
 """Exercise Telegram drafts, real repositories and the local subscription backend."""
 
 import asyncio
-import os
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -41,8 +40,6 @@ from src.telegram.routers.subscription import promocode_handlers as ui
 from tests.dobby import test_db_flow
 
 container = test_db_flow.container
-
-pytestmark = pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs Postgres")
 
 
 async def buyer(c):

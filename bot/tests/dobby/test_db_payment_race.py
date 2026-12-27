@@ -1,22 +1,16 @@
-"""Racing confirmations of one payment on a real Postgres: it must activate once.
-
-Return to the bot, the "I paid" button, the background check and a notification can all
-check the same payment at the same moment. Runs only with DOBBY_DB_TESTS=1 (see
-docs/development.md).
-"""
-
+"""Race payment confirmations against SQLite and the optional PostgreSQL fixture."""
 # ruff: noqa: PLC0415
 
 import asyncio
-import os
 import random
 from typing import AsyncIterator, Optional
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
 from dishka import AsyncContainer, Provider, Scope, make_async_container, provide
 
-pytestmark = pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs Postgres")
+from tests.dobby.database import DATABASES, storage
 
 
 class StubGateway:
@@ -49,9 +43,10 @@ class Silent:
         return noop
 
 
-@pytest.fixture
-async def container(tmp_path, monkeypatch) -> AsyncIterator[AsyncContainer]:  # type: ignore[no-untyped-def]
+@pytest.fixture(params=DATABASES)
+async def container(tmp_path, monkeypatch, request) -> AsyncIterator[AsyncContainer]:  # type: ignore[no-untyped-def]
     monkeypatch.setenv("DOBBY_EXPORT_PATH", str(tmp_path / "users.sls"))
+
     from aiogram_dialog import BgManagerFactory
 
     from src.application.common import EventPublisher, Notifier, Redirect
@@ -59,6 +54,8 @@ async def container(tmp_path, monkeypatch) -> AsyncIterator[AsyncContainer]:  # 
     from src.core.config import AppConfig
     from src.infrastructure.di.providers import get_taskiq_providers
     from src.infrastructure.dobby.backend import ExportTrigger
+
+    local = storage(tmp_path, monkeypatch, request.param)
 
     class Overrides(Provider):
         scope = Scope.APP
@@ -86,6 +83,7 @@ async def container(tmp_path, monkeypatch) -> AsyncIterator[AsyncContainer]:  # 
     container = make_async_container(
         *get_taskiq_providers(),
         Overrides(),
+        local,
         context={AppConfig: AppConfig.get(), BgManagerFactory: object()},
         skip_validation=True,
     )
@@ -222,7 +220,6 @@ async def test_receipt_recovery_reads_only_new_paid_orders(container, tmp_path):
     from contextlib import closing
     from datetime import datetime, timezone
     from types import SimpleNamespace
-    from unittest.mock import AsyncMock
 
     from sqlalchemy.ext.asyncio import AsyncSession
 

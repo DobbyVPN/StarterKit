@@ -1,5 +1,6 @@
 """Publish periodic jobs without loading the handlers or their Telegram dependencies."""
 
+import os
 from uuid import uuid4
 
 from redis.asyncio import Redis
@@ -8,7 +9,7 @@ from taskiq_redis import RedisStreamBroker
 
 from src.core.logger import setup_log_sinks
 from src.core.runtime import LogConfig, RedisConfig
-from src.core.seller import manual
+from src.core.seller import require_sales
 from src.npd.ledger import enabled
 
 from .schedules import PERIODIC
@@ -41,16 +42,9 @@ class PeriodicBroker(RedisStreamBroker):
             )
 
 
-SALES_ONLY = {
-    "app_updates:check_app_update",
-    "dobby_payments:sweep_pending_payments_task",
-    "dobby_reminders:renewal_reminders_task",
-    "payments:cancel_old_transactions_task",
-}
-
-
 class PeriodicSource(ScheduleSource):
     def __init__(self) -> None:
+        require_sales()
         self.jobs = [
             ScheduledTask(
                 task_name=f"src.infrastructure.taskiq.tasks.{name}",
@@ -61,7 +55,6 @@ class PeriodicSource(ScheduleSource):
                 kwargs={},
             )
             for name, spec in PERIODIC.items()
-            if not (manual() and name in SALES_ONLY)
             if name != "npd:sync_receipts" or enabled()
         ]
 
@@ -70,6 +63,8 @@ class PeriodicSource(ScheduleSource):
 
 
 def build_scheduler() -> TaskiqScheduler:
+    if os.getenv("DATABASE_SQLITE_PATH"):
+        raise RuntimeError("SQLite schedules run inside the bot")
     broker = PeriodicBroker(url=RedisConfig().dsn, maxlen=1000)
     return TaskiqScheduler(broker=broker, sources=[PeriodicSource()])
 

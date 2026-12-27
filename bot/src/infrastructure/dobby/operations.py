@@ -10,11 +10,12 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.core.branding import personalize
-from src.core.seller import manual
+from src.infrastructure.database.local_state import LocalState
+from src.infrastructure.database.models.portable import timestamp_type
 from src.monitoring.history import HISTORY, transition
 
 from .config import DobbyConfig
@@ -263,7 +264,7 @@ async def check_keys(alerts: Alerts, now: int, engine: AsyncEngine) -> None:
             JOIN subscriptions s ON s.id=d.subscription_id
             JOIN users u ON u.current_subscription_id=s.id
             WHERE d.promised_at IS NOT NULL AND d.credited_at IS NULL
-            AND s.status='ACTIVE' AND s.expire_at>now() AND NOT u.is_blocked""")
+            AND s.status='ACTIVE' AND s.expire_at>CURRENT_TIMESTAMP AND NOT u.is_blocked""")
         )
     if owed and not pending and not outage:
         title = "Не подтверждено начисление дня за ожидание"
@@ -294,8 +295,11 @@ async def payments(alerts: Alerts, now: int, engine: AsyncEngine) -> None:
             await conn.execute(
                 text("""SELECT id,purchase_type,awaiting_access_at
             FROM transactions WHERE awaiting_access_at IS NOT NULL AND NOT is_test
-            AND awaiting_access_at <= now()-interval '60 seconds'
+            AND awaiting_access_at <= :threshold
             ORDER BY awaiting_access_at""")
+                .bindparams(bindparam("threshold", type_=timestamp_type))
+                .columns(awaiting_access_at=timestamp_type),
+                {"threshold": datetime.fromtimestamp(now - 60, tz=timezone.utc)},
             )
         ).all()
     ids = ", ".join(f"№{r.id}" for r in rows[:5])
@@ -319,7 +323,7 @@ async def payments(alerts: Alerts, now: int, engine: AsyncEngine) -> None:
 
 async def watchdog(alerts: Alerts, now: int, started: int, polling: bool) -> None:
     redis = alerts.redis
-    jobs = ["links"] if manual() else list(JOBS)
+    jobs = list(JOBS)
     if polling:
         at = int(await redis.get(PREFIX + "tick:polling") or started)
         await alerts.report(
@@ -413,7 +417,7 @@ class LocalHealth:
         self.retry = 0
 
     async def cache(self, alerts: Alerts, now: int) -> bool:
-        # Redis cannot store or coordinate its own outage. One bot process per set.
+        backend = "SQLite" if isinstance(alerts.redis, LocalState) else "Redis"
         try:
             async with asyncio.timeout(3):
                 await alerts.redis.ping()  # type: ignore[misc]
@@ -422,7 +426,7 @@ class LocalHealth:
             ok = False
             self.redis_since = self.redis_since or now
         if ok and self.redis_since and now - self.redis_since >= 60 and extended():
-            await record(alerts.redis, "redis", "Redis не отвечает", self.redis_since, now)
+            await record(alerts.redis, "redis", f"{backend} не отвечает", self.redis_since, now)
             self.redis_since = 0
         if ok and not self.redis_sent:
             self.redis_since = self.retry = 0
@@ -431,9 +435,13 @@ class LocalHealth:
             or (ok and self.redis_sent)
         ):
             body = (
-                "[[icon:status_check|✅]] Redis снова доступен"
+                (
+                    "[[icon:status_check|✅]] Служебная база SQLite снова доступна"
+                    if backend == "SQLite"
+                    else "[[icon:status_check|✅]] Redis снова доступен"
+                )
                 if ok
-                else "[[icon:status_warn|⚠️]] Бот не получает ответ от Redis"
+                else f"[[icon:status_warn|⚠️]] Бот не получает ответ от {backend}"
             )
             self.retry = now + 120
             try:
@@ -443,7 +451,7 @@ class LocalHealth:
                 if ok:
                     self.redis_since = 0
             except Exception:
-                logger.warning("Redis alert delivery unconfirmed")
+                logger.warning("State store alert delivery unconfirmed")
         return ok
 
     async def check(self, alerts: Alerts, engine: AsyncEngine, now: int) -> None:
@@ -453,16 +461,18 @@ class LocalHealth:
             db = True
         except Exception:
             db = False
-        await alerts.redis.set(
-            HEALTH + "db", "PostgreSQL — " + ("доступен" if db else "нет ответа"), ex=120
-        )
+        backend = "SQLite" if engine.dialect.name == "sqlite" else "PostgreSQL"
+        status = "доступна" if backend == "SQLite" else "доступен"
+        if not db:
+            status = "нет ответа"
+        await alerts.redis.set(HEALTH + "db", f"{backend} — {status}", ex=120)
         await alerts.report(
             "postgres",
             now,
             0 if db else now,
-            "PostgreSQL не отвечает",
+            f"{backend} не отвечает",
             "Бот не смог выполнить проверочный запрос.",
-            "PostgreSQL снова отвечает",
+            f"{backend} снова отвечает",
             60,
         )
         try:

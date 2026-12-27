@@ -1,6 +1,6 @@
 # StarterKit
 
-Run a Telegram bot for each DobbyVPN server group. Choose **sales** for customer checkout or **manual** to issue keys yourself, including to people without Telegram.
+Run a Telegram bot for each DobbyVPN server group. Sell subscriptions or grant free access to registered users from their profile.
 
 **[Install v0.3.0](docs/admin.md#prepare-the-host)** · **[Update an existing bot](docs/admin.md#update-starterkit)** · [Changelog](CHANGELOG.md)
 
@@ -8,7 +8,7 @@ Run a Telegram bot for each DobbyVPN server group. Choose **sales** for customer
 
 1. Prepare a separate Linux VPS, a [BotFather](https://t.me/BotFather) token, your numeric Telegram ID, service name and support username. Check data residency requirements before choosing a region.
 2. [Generate the configuration](docs/admin.md#install). Send the VPN team only `data/bot/sftp_key.pub` and [confirm a dedicated account list](docs/admin.md#connect-the-provider).
-3. [Check the installation](docs/admin.md#launch-checklist). Sales mode starts in preview. Manual mode defaults to owner-only access.
+3. [Check the installation](docs/admin.md#launch-checklist). Sales mode starts in preview.
 
 ## Owner shortcuts
 

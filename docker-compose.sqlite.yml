@@ -1,0 +1,13 @@
+# Prepared local SQLite sales and state files. Compose >= 2.24.4.
+services:
+  remnashop-db:
+    profiles: [postgres-migration]
+  remnashop-redis:
+    profiles: [postgres-migration]
+  remnashop-taskiq-worker:
+    profiles: [postgres-migration]
+  remnashop-taskiq-scheduler:
+    profiles: [postgres-migration]
+  remnashop:
+    depends_on: !reset {}
+    stop_grace_period: 40s

@@ -1,5 +1,4 @@
 import asyncio
-import os
 import random
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, Mock
@@ -86,7 +85,6 @@ def test_platforms():
     assert sum(url.endswith("-sign.apk") for url in links) == 1
 
 
-@pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs Postgres")
 async def test_release_delivery(container, monkeypatch):
     clock = Mock(return_value=True)
     monkeypatch.setattr(release_delivery, "in_window", clock)
@@ -145,7 +143,6 @@ async def test_release_delivery(container, monkeypatch):
         assert received() == 2
 
 
-@pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs Postgres")
 async def test_owner_notifications(container, monkeypatch):
     tid = random.randint(10**12, 10**13)
     async with container(scope=Scope.REQUEST) as request:

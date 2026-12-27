@@ -99,7 +99,9 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
             .limit(1)
         )
         if for_update:
-            stmt = stmt.with_for_update(of=Subscription).execution_options(populate_existing=True)
+            stmt = stmt.with_for_update(of=Subscription).execution_options(
+                populate_existing=True, reserve_writer=True
+            )
         db_subscription = await self.session.scalar(stmt)
 
         if db_subscription:

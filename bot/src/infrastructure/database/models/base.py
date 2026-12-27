@@ -3,9 +3,8 @@ from typing import Any
 from uuid import UUID
 
 from remnapy.enums.users import TrafficLimitStrategy
-from sqlalchemy import ARRAY, DateTime, Enum, Integer
+from sqlalchemy import ARRAY, Enum, Integer
 from sqlalchemy import UUID as PG_UUID
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, registry
 
 from src.core.enums import (
@@ -29,13 +28,15 @@ from src.core.enums import (
     TransactionStatus,
 )
 
+from .portable import SQLiteSquads, SQLiteUUID, document_type, timestamp_type
+
 mapper_registry = registry(
     type_annotation_map={
         int: Integer,
-        dict[str, Any]: JSONB,
-        UUID: PG_UUID,
-        list[UUID]: ARRAY(PG_UUID),
-        datetime: DateTime(timezone=True),
+        dict[str, Any]: document_type,
+        UUID: PG_UUID().with_variant(SQLiteUUID(), "sqlite"),
+        list[UUID]: ARRAY(PG_UUID).with_variant(SQLiteSquads(), "sqlite"),
+        datetime: timestamp_type,
         #
         Locale: Enum(Locale, name="locale"),
         Role: Enum(Role, name="user_role"),

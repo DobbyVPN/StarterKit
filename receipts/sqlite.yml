@@ -1,0 +1,5 @@
+# Apply after receipts/server.yml when background jobs run inside the bot.
+services:
+  remnashop:
+    volumes:
+      - jobs:/jobs:ro

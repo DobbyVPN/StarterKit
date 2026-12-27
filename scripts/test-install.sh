@@ -41,20 +41,14 @@ cp bot/.env expected
 (INSTALL_PLAN_DAYS=90 INSTALL_PLAN_RUB=999 run_setup)
 cmp expected bot/.env
 
-(INSTALL_MODE=manual run_setup)
-grep -qx DOBBY_OWNER_ONLY=1 bot/.env
-grep -qx DOBBY_ACCESS_REQUESTS=0 bot/.env
-cp bot/.env expected
-run_setup
-cmp expected bot/.env
-if (INSTALL_OWNER_ONLY=oops run_setup) 2>/dev/null; then exit 1; fi
-(INSTALL_OWNER_ONLY=0 INSTALL_REQUESTS=1 run_setup)
-grep -qx DOBBY_OWNER_ONLY=0 bot/.env
-grep -qx DOBBY_ACCESS_REQUESTS=1 bot/.env
-cd ..
 if (INSTALL_MODE=manual run_setup) 2>/dev/null; then exit 1; fi
-(INSTALL_MODE=manual INSTALL_ISOLATED_LIST=yes run_setup)
-grep -qx DOBBY_ISOLATED_LIST=yes bot/.env
+if (INSTALL_OWNER_ONLY=1 run_setup) 2>/dev/null; then exit 1; fi
+cmp expected bot/.env
+sed 's/^DOBBY_ACCESS_MODE=sales$/DOBBY_ACCESS_MODE=manual/' expected > bot/.env
+cp bot/.env legacy
+if (INSTALL_MODE=sales run_setup) 2>/dev/null; then exit 1; fi
+cmp legacy bot/.env
+cd ..
 
 # Independent new seller, no network or production data.
 mkdir -p "$tmp/seller/bot"; cp install.sh "$tmp/seller"; cp bot/.env.example "$tmp/seller/bot"; cd "$tmp/seller"

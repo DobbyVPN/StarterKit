@@ -1,5 +1,5 @@
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import AsyncGenerator, Optional
 
 from adaptix import Retort
@@ -25,7 +25,6 @@ from src.application.events.system import StarterKitWelcomeEvent
 from src.core.config import AppConfig
 from src.core.constants import REMNAWAVE_MAX_VERSION
 from src.core.safe_log import StartupStage
-from src.core.seller import manual
 from src.core.utils.i18n_helpers import i18n_format_seconds
 from src.core.utils.time import get_uptime
 from src.infrastructure.dobby.config import DobbyConfig
@@ -41,6 +40,8 @@ from src.infrastructure.services import (
     WebhookService,
 )
 from src.infrastructure.startup import ensure_defaults
+from src.infrastructure.taskiq.broker import broker
+from src.infrastructure.taskiq.local import LocalBroker, background
 from src.telegram.service_status import access_summary
 from src.web.endpoints import TelegramWebhookEndpoint
 
@@ -52,9 +53,6 @@ async def sales_notices(
     retort: Retort,
     current_version: str,
 ) -> None:
-    if manual():
-        return
-
     if not await bot_service.is_inline_enabled():
         logger.warning(
             "Bot is not enabled for inline mode. "
@@ -75,6 +73,20 @@ async def sales_notices(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    async with AsyncExitStack() as stack:
+        if isinstance(broker, LocalBroker):
+            stack.enter_context(broker.ownership())
+            await broker.store.ping()
+        await stack.enter_async_context(bot_lifespan(app))
+        if isinstance(broker, LocalBroker):
+            await stack.enter_async_context(
+                background(broker, AppConfig.get(), app.state.dishka_container)
+            )
+        yield
+
+
+@asynccontextmanager
+async def bot_lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     with startup_checks() as checks:
         dispatcher: Dispatcher = app.state.dispatcher
         telegram_webhook_endpoint: TelegramWebhookEndpoint = app.state.telegram_webhook_endpoint

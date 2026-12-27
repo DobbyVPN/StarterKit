@@ -35,6 +35,7 @@ dependencies = [
     "pyjwt>=2.13.0",
     "greenlet>=3.3.0",
     "asyncssh~=2.21",
+    "aiosqlite>=0.21,<1",
 ]
 
 [tool.uv.sources]

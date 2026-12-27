@@ -1,14 +1,13 @@
-import os
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-import pytest
 from dishka import Scope
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao import TransactionDao
 from src.core.enums import TransactionStatus
+from src.infrastructure.database.models import Transaction
 from src.infrastructure.dobby.operations import Alerts, stage, watchdog
 from src.infrastructure.dobby.signals import PREFIX
 from src.infrastructure.services.notification import NotificationService
@@ -126,7 +125,6 @@ async def test_send_failures_grouped_without_customer_data(monkeypatch):
     assert "543210" not in body + str(alerts.redis)
 
 
-@pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs Postgres")
 async def test_unapplied_payment_survives_rollback(container):
     user = await buyer(container)
     async with container(scope=Scope.REQUEST) as req:
@@ -141,7 +139,9 @@ async def test_unapplied_payment_survives_rollback(container):
 
         async def pending():
             return await session.scalar(
-                text("SELECT awaiting_access_at FROM transactions WHERE payment_id=:id"),
+                text("SELECT awaiting_access_at FROM transactions WHERE payment_id=:id").bindparams(
+                    bindparam("id", type_=Transaction.payment_id.type)
+                ),
                 {"id": tx.payment_id},
             )
 

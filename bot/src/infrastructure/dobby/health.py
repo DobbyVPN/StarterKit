@@ -238,8 +238,10 @@ async def dashboard(redis: Redis) -> str:
             "",
             "Вся VDS с ботом",
             data["host"] or "Ресурсы — нет данных",
-            data["db"] or "PostgreSQL — нет данных",
-            "Redis — доступен",
+            data["db"] or "База данных — нет данных",
+            "Хранилище SQLite — доступно"
+            if os.getenv("DATABASE_SQLITE_PATH")
+            else "Redis — доступен",
             data["jobs"] or "Фоновые задачи — нет данных",
         ]
     )

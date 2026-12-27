@@ -45,7 +45,7 @@ async def advance(
                 User.is_bot_blocked.is_(False),
                 User.telegram_id.is_not(None),
             )
-            .execution_options(populate_existing=True)
+            .execution_options(populate_existing=True, reserve_writer=True)
             .with_for_update()
         )
         if sub is None:
@@ -83,8 +83,9 @@ async def advance(
             }[action]
             await session.execute(
                 text(
-                    f"INSERT INTO key_delays(subscription_id, {column}) VALUES (:id, now()) "
-                    f"ON CONFLICT(subscription_id) DO UPDATE SET {column}=now()"
+                    f"INSERT INTO key_delays(subscription_id, {column}) "
+                    "VALUES (:id, CURRENT_TIMESTAMP) "
+                    f"ON CONFLICT(subscription_id) DO UPDATE SET {column}=CURRENT_TIMESTAMP"
                 ),
                 params,
             )

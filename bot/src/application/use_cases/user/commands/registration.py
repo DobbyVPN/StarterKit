@@ -11,7 +11,6 @@ from src.application.events import BlacklistRegistrationAttemptEvent, UserRegist
 from src.application.use_cases.referral.commands.attachment import AttachReferral, AttachReferralDto
 from src.core.config import AppConfig
 from src.core.enums import Locale, Role
-from src.core.seller import owner_only
 from src.core.utils.converters import user_name_clean
 
 
@@ -123,8 +122,7 @@ class GetOrCreateUser(Interactor[GetOrCreateUserDto, Optional[UserDto]]):
             )
             return user
 
-        if not (is_owner and owner_only()):
-            await self._announce_registration(user, data, ad_link)
+        await self._announce_registration(user, data, ad_link)
         logger.info(f"New user {user.log} created")
         return user
 

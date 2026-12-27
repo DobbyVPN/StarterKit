@@ -1,4 +1,3 @@
-import os
 from typing import Optional
 from uuid import UUID
 
@@ -13,7 +12,7 @@ from src.application.common.referral_bonus import ReferralFriendBonus
 from src.application.common.uow import UnitOfWork
 from src.application.use_cases.gateways.commands.payment import ProcessPayment
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
-from src.core.seller import manual
+from src.core.seller import require_sales
 
 from .admin import AdminSummaryService, ClientViewStore, RedisClientViewStore
 from .backend import DobbyBackend, ExportTrigger
@@ -56,11 +55,11 @@ class RedisCheckThrottle(CheckThrottle):
 class TaskiqPaymentWatcher(PaymentWatcher):
     async def watch(self, payment_id: UUID) -> None:
         from src.infrastructure.taskiq.tasks.dobby_payments import (  # noqa: PLC0415
-            watch_payment_task,
+            enqueue_check,
         )
 
         first_delay = FAST_POLL_SCHEDULE[0][1]
-        await watch_payment_task.kiq(payment_id, first_delay)  # type: ignore[call-overload]
+        await enqueue_check(payment_id, first_delay)
 
 
 class DobbyProvider(Provider):
@@ -78,8 +77,7 @@ class DobbyProvider(Provider):
     def get_exporter(self, config: DobbyConfig) -> UserExporter:
         if not config.sftp_host:
             return FileUserExporter(config.export_path)
-        if manual() and os.getenv("DOBBY_ISOLATED_LIST") != "yes":
-            raise ValueError("Confirm separate SFTP account list before manual export")
+        require_sales()
         if not config.sftp_host_key:
             raise ValueError("DOBBY_SFTP_HOST_KEY is required with DOBBY_SFTP_HOST")
         return SftpUserExporter(

@@ -1,4 +1,4 @@
-"""Private monitoring pages shared by the sales and manual routers."""
+"""Private monitoring pages for the owner."""
 
 import json
 import os
@@ -105,6 +105,7 @@ def memory_rows(memory: str) -> list[str]:
         "Фоновые задачи": "settings",
         "Мониторинг VPN": "net",
         "PostgreSQL": "database",
+        "SQLite": "database",
         "Redis": "backup",
         "Сервис чеков": "store",
     }
@@ -244,18 +245,24 @@ class Panel:
             lines.extend(resources(host or "Ресурсы — нет данных", True))
             lines.extend(["", "<b>Состояние сервисов</b>"])
             for state in (
-                data.get("db") or "PostgreSQL — нет данных",
-                "Redis — доступен",
+                data.get("db") or "База данных — нет данных",
+                "Хранилище SQLite — доступно"
+                if os.getenv("DATABASE_SQLITE_PATH")
+                else "Redis — доступен",
                 data.get("jobs") or "Фоновые задачи — нет данных",
             ):
-                mark = GOOD if state.endswith(("— доступен", "— выполняются")) else WARN
+                mark = (
+                    GOOD
+                    if state.endswith(("— доступен", "— доступно", "— доступна", "— выполняются"))
+                    else WARN
+                )
                 lines.append(f"{mark} {escape(state)}")
         if name == "memory":
             lines.extend(detail(host.splitlines(), ("ОЗУ",)))
             lines.extend(memory_rows(memory))
         return lines, 0
 
-    def render(self, page: str, manual: bool = False) -> tuple[str, InlineKeyboardMarkup]:
+    def render(self, page: str) -> tuple[str, InlineKeyboardMarkup]:
         if not self.meta and not self.data and not self.incidents:
             page = "monitor"
         base, _, offset = page.partition("-")
@@ -267,7 +274,7 @@ class Panel:
 
         def action(target: str, text: str = "", icon: str = "") -> InlineKeyboardButton:
             text, icon = (text, icon) if text else PAGES[target]
-            callback = target if manual else "owner:" + target
+            callback = "owner:" + target
             return InlineKeyboardButton(
                 text=text, icon_custom_emoji_id=ICONS.get(icon), callback_data=callback
             )
@@ -289,11 +296,7 @@ class Panel:
                 nav.append(action(f"{base}-{index + 1}", "Следующие", "logs"))
             rows.append(nav)
             lines.append(f"Страница {index + 1} из {(total + size - 1) // size}")
-        back = (
-            ("start" if manual else "status")
-            if base == "monitor"
-            else ("host" if base == "memory" else "monitor")
-        )
+        back = "status" if base == "monitor" else ("host" if base == "memory" else "monitor")
         rows.append([action(page, "Обновить", "refresh"), action(back, "Назад", "back")])
         if base != "history":
             at = (
