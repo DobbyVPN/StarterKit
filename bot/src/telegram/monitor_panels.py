@@ -246,10 +246,16 @@ class Panel:
             lines.extend(["", "<b>Состояние сервисов</b>"])
             for state in (
                 data.get("db") or "База данных — нет данных",
-                "Redis — доступен",
+                "Хранилище SQLite — доступно"
+                if os.getenv("DATABASE_SQLITE_PATH")
+                else "Redis — доступен",
                 data.get("jobs") or "Фоновые задачи — нет данных",
             ):
-                mark = GOOD if state.endswith(("— доступен", "— выполняются")) else WARN
+                mark = (
+                    GOOD
+                    if state.endswith(("— доступен", "— доступно", "— доступна", "— выполняются"))
+                    else WARN
+                )
                 lines.append(f"{mark} {escape(state)}")
         if name == "memory":
             lines.extend(detail(host.splitlines(), ("ОЗУ",)))

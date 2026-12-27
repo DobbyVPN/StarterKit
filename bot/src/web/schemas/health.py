@@ -24,7 +24,8 @@ class DatabaseStatusSchema(BaseModel):
 
 class HealthChecks(BaseModel):
     database: DatabaseStatusSchema
-    redis: bool
+    redis: bool | None = None
+    sqlite_state: bool | None = None
 
 
 class HealthDetailsResponse(BaseModel):

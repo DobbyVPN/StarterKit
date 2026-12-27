@@ -1,5 +1,6 @@
 """Publish periodic jobs without loading the handlers or their Telegram dependencies."""
 
+import os
 from uuid import uuid4
 
 from redis.asyncio import Redis
@@ -62,6 +63,8 @@ class PeriodicSource(ScheduleSource):
 
 
 def build_scheduler() -> TaskiqScheduler:
+    if os.getenv("DATABASE_SQLITE_PATH"):
+        raise RuntimeError("SQLite schedules run inside the bot")
     broker = PeriodicBroker(url=RedisConfig().dsn, maxlen=1000)
     return TaskiqScheduler(broker=broker, sources=[PeriodicSource()])
 

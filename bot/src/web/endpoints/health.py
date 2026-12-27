@@ -50,7 +50,9 @@ async def health_check(
     return HealthResponse(status="ok" if result.ok else "degraded")
 
 
-@router.get("/health/details", response_model=HealthDetailsResponse)
+@router.get(
+    "/health/details", response_model=HealthDetailsResponse, response_model_exclude_unset=True
+)
 @inject
 async def health_check_details(
     response: Response,
@@ -70,6 +72,10 @@ async def health_check_details(
         commit=config.build.commit,
         checks=HealthChecks(
             database=_map_database(result.database),
-            redis=result.redis,
+            **(
+                {"sqlite_state": result.redis}
+                if config.database.sqlite_path
+                else {"redis": result.redis}
+            ),
         ),
     )

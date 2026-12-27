@@ -225,7 +225,7 @@ say "Building and starting the bot (a few minutes the first time)..."
 seller_compose() {
     if grep -q '^DATABASE_SQLITE_PATH=.' bot/.env; then
         if [ -f data/monitor/enabled ]; then
-            docker compose -f docker-compose.yml -f docker-compose.sqlite.yml -f monitoring/worker.example.yml "$@"
+            docker compose -f docker-compose.yml -f docker-compose.sqlite.yml -f monitoring/sqlite.example.yml "$@"
         else
             docker compose -f docker-compose.yml -f docker-compose.sqlite.yml "$@"
         fi
@@ -249,7 +249,9 @@ until seller_compose exec -T remnashop python -c 'import os, urllib.request; url
     sleep 2
 done
 say " started."
-seller_compose up -d --no-build remnashop-taskiq-worker remnashop-taskiq-scheduler
+if ! grep -q '^DATABASE_SQLITE_PATH=.' bot/.env; then
+    seller_compose up -d --no-build remnashop-taskiq-worker remnashop-taskiq-scheduler
+fi
 say ""
 say "Services started. Check /start and /access as owner. Existing settings are preserved."
 say "After two minutes run sh scripts/doctor.sh and follow docs/admin.md before sales."

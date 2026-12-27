@@ -55,11 +55,11 @@ class RedisCheckThrottle(CheckThrottle):
 class TaskiqPaymentWatcher(PaymentWatcher):
     async def watch(self, payment_id: UUID) -> None:
         from src.infrastructure.taskiq.tasks.dobby_payments import (  # noqa: PLC0415
-            watch_payment_task,
+            enqueue_check,
         )
 
         first_delay = FAST_POLL_SCHEDULE[0][1]
-        await watch_payment_task.kiq(payment_id, first_delay)  # type: ignore[call-overload]
+        await enqueue_check(payment_id, first_delay)
 
 
 class DobbyProvider(Provider):

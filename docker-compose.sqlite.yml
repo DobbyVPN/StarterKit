@@ -1,10 +1,13 @@
-# Use with a prepared SQLite database on the local data volume. Compose >= 2.24.4.
+# Prepared local SQLite sales and state files. Compose >= 2.24.4.
 services:
   remnashop-db:
     profiles: [postgres-migration]
-  remnashop:
-    depends_on: !override
-      remnashop-redis: {condition: service_healthy}
+  remnashop-redis:
+    profiles: [postgres-migration]
   remnashop-taskiq-worker:
-    depends_on: !override
-      remnashop-redis: {condition: service_healthy}
+    profiles: [postgres-migration]
+  remnashop-taskiq-scheduler:
+    profiles: [postgres-migration]
+  remnashop:
+    depends_on: !reset {}
+    stop_grace_period: 40s

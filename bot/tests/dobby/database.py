@@ -1,14 +1,12 @@
 """Use an independent temporary SQLite database for every sales integration test."""
 
-import asyncio
 import os
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from dishka import Provider, Scope, provide
-from redis.asyncio import Redis
+from dishka import Provider
 
+from src.infrastructure.database.local_state import initialize, state_path
 from src.infrastructure.database.sqlite_schema import create_sales_file
 
 DATABASES = [
@@ -29,22 +27,5 @@ def storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str) -> Pr
     create_sales_file(path)
     monkeypatch.setenv("DATABASE_SQLITE_PATH", str(path))
 
-    class TestCache(Provider):
-        @provide(scope=Scope.APP)
-        def cache(self) -> Redis:
-            seen = set()
-
-            async def mark(key, value, *, nx=False, **options):
-                if nx and key in seen:
-                    return False
-                seen.add(key)
-                return True
-
-            return AsyncMock(
-                get=AsyncMock(return_value=None),
-                set=mark,
-                scan_iter=MagicMock(),
-                lock=MagicMock(return_value=asyncio.Lock()),
-            )
-
-    return TestCache()
+    initialize(state_path(path))
+    return Provider()

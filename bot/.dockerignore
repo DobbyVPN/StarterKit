@@ -35,3 +35,8 @@ htmlcov/
 **/session.json
 **/npd-private/
 **/receipts.sqlite*
+
+# Local sales, state and queue files
+**/*.sqlite*
+**/*.db*
+**/*.state*

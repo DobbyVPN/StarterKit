@@ -56,7 +56,7 @@ def run(args):
     if args.apply and not CANDIDATE.is_file():
         sys.exit("Missing candidate.json. Run discovery without --apply first.")
     settings = dict(line.split("=",1) for line in Path("bot/.env").read_text().splitlines()
-                    if line.startswith(("BOT_OWNER_ID=", "BOT_TOKEN=")))
+                    if line.startswith(("BOT_OWNER_ID=", "BOT_TOKEN=", "DATABASE_SQLITE_PATH=")))
     owner, bot = int(settings["BOT_OWNER_ID"]), int(settings["BOT_TOKEN"].split(":")[0])
     subprocess.run(["sh", "scripts/preflight.sh","monitor"], check=True)
     subprocess.run(["docker","image","inspect","--format","{{.Id}}",args.base],check=True,
@@ -91,9 +91,12 @@ def run(args):
     write(ACTIVE, content)
     write(ROUTE,json.dumps(raw).encode())
     probe("config","-q")
-    subprocess.run(["docker","compose","-f","docker-compose.yml","-f","monitoring/worker.example.yml",
-                    "up","-d","--no-deps","--no-build","--force-recreate","remnashop",
-                    "remnashop-taskiq-worker","remnashop-taskiq-scheduler"],check=True)
+    sqlite = bool(settings.get("DATABASE_SQLITE_PATH"))
+    overlay = ["-f","docker-compose.sqlite.yml"] if sqlite else []
+    workers = [] if sqlite else ["remnashop-taskiq-worker","remnashop-taskiq-scheduler"]
+    subprocess.run(["docker","compose","-f","docker-compose.yml",*overlay,
+                    "-f","monitoring/sqlite.example.yml" if sqlite else "monitoring/worker.example.yml","up","-d","--no-deps",
+                    "--no-build","--force-recreate","remnashop",*workers],check=True)
     probe("up","-d","--no-build","--pull","never")
     (DIR / "enabled").touch()
     print("Owner must privately send /monitor_on with the approved chat and optional topic.")

@@ -1,10 +1,12 @@
 from collections.abc import AsyncGenerator
+from typing import cast
 
 from dishka import Provider, Scope, provide
 from loguru import logger
 from redis.asyncio import ConnectionPool, Redis
 
 from src.core.config import AppConfig
+from src.infrastructure.database.local_state import LocalState
 
 
 class RedisProvider(Provider):
@@ -12,6 +14,11 @@ class RedisProvider(Provider):
 
     @provide
     async def get_redis(self, config: AppConfig) -> AsyncGenerator[Redis, None]:
+        if config.database.sqlite_path is not None:
+            state = LocalState(config.database.sqlite_path)
+            await state.ping()
+            yield cast(Redis, state)
+            return
         logger.debug("Connecting to Redis")
         connection_pool = ConnectionPool.from_url(url=config.redis.dsn, decode_responses=True)
         client = Redis(connection_pool=connection_pool)

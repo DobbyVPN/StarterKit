@@ -1,14 +1,17 @@
 from datetime import timedelta
+from typing import cast
 
 from aiogram import Dispatcher
 from aiogram.fsm.storage.base import DefaultKeyBuilder
 from aiogram.fsm.storage.redis import RedisStorage
 from aiogram_dialog import BgManagerFactory, setup_dialogs
 from loguru import logger
+from redis.asyncio import Redis
 
 from src.core.config import AppConfig
 from src.core.seller import require_sales
 from src.infrastructure.common import json
+from src.infrastructure.database.local_state import LocalState
 from src.telegram.filters import setup_global_filters
 from src.telegram.message_manager import MessageManager
 from src.telegram.middlewares import setup_middlewares
@@ -18,20 +21,22 @@ from src.telegram.routers import setup_routers
 
 def get_dispatcher(config: AppConfig) -> Dispatcher:
     require_sales()
-    storage = RedisStorage.from_url(
-        url=config.redis.dsn,
+    path = config.database.sqlite_path
+    client = cast(Redis, LocalState(path)) if path is not None else Redis.from_url(config.redis.dsn)
+    storage = RedisStorage(
+        redis=client,
         key_builder=DefaultKeyBuilder(
             with_bot_id=True,
             with_destiny=True,
         ),
         json_loads=json.decode,
-        json_dumps=json.encode,
+        json_dumps=lambda obj: json.encode(obj).decode(),
         state_ttl=timedelta(days=7),
         data_ttl=timedelta(days=7),
     )
 
     dispatcher = Dispatcher(storage=storage, config=config)
-    logger.info("Initialized Dispatcher with Redis storage")
+    logger.info("Initialized Dispatcher with persistent storage")
     return dispatcher
 
 

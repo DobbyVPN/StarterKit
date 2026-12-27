@@ -58,6 +58,8 @@ def enable_clock(target: RedisStreamBroker) -> None:
 
 
 def worker() -> RedisStreamBroker:
+    if not isinstance(broker, RedisStreamBroker):
+        raise RuntimeError("SQLite jobs run inside the bot")
     setup_logger(AppConfig.get())
 
     config = AppConfig.get()

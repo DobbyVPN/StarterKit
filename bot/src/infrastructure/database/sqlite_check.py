@@ -7,6 +7,7 @@ from pathlib import Path
 from src.core.config.database import DatabaseConfig
 from src.core.seller import require_sales
 
+from .local_state import LocalState, initialize, state_path
 from .sqlite_runtime import sales_engine
 from .sqlite_schema import create_sales_file
 from .sqlite_transfer import staging
@@ -30,7 +31,8 @@ def main() -> None:
     args = parser.parse_args()
     require_sales()
     if args.init:
-        with staging(args.init) as fresh:
+        with staging(args.init) as fresh, staging(state_path(args.init)) as state:
+            initialize(state)
             create_sales_file(fresh)
             asyncio.run(validate(fresh))
         return
@@ -38,6 +40,7 @@ def main() -> None:
     if path is None:
         raise ValueError("Missing SQLite path")
     asyncio.run(validate(path))
+    asyncio.run(LocalState(path).ping())
 
 
 if __name__ == "__main__":
