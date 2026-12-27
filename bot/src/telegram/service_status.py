@@ -8,7 +8,6 @@ from redis.asyncio import Redis
 from src.application.dto.settings import AccessSettingsDto
 from src.core.branding import personalize
 from src.core.enums import AccessMode
-from src.core.seller import manual, owner_only, requests_enabled
 from src.infrastructure.dobby.health import extended
 from src.monitoring.route import activation, approval_key, configured
 from src.monitoring.status import status_key
@@ -16,15 +15,6 @@ from src.telegram.monitor_panels import load_panel
 
 
 def access_summary(access: AccessSettingsDto) -> str:
-    if owner_only():
-        return (
-            "🔒 Бот доступен только владельцу.\n"
-            "Откройте /start, чтобы добавить пользователя без Telegram "
-            "или управлять доступом."
-        )
-    if manual():
-        policy = "Заявки открыты." if requests_enabled() else "Приём заявок отключён."
-        return f"🔑 Доступ выдаёт администратор. {policy}\n/start — управление доступом."
     maintenance = access.mode == AccessMode.RESTRICTED
     mode = "Меню бота доступно клиентам"
     if maintenance:

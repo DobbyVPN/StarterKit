@@ -14,7 +14,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.core.branding import personalize
-from src.core.seller import manual
 from src.monitoring.history import HISTORY, transition
 
 from .config import DobbyConfig
@@ -319,7 +318,7 @@ async def payments(alerts: Alerts, now: int, engine: AsyncEngine) -> None:
 
 async def watchdog(alerts: Alerts, now: int, started: int, polling: bool) -> None:
     redis = alerts.redis
-    jobs = ["links"] if manual() else list(JOBS)
+    jobs = list(JOBS)
     if polling:
         at = int(await redis.get(PREFIX + "tick:polling") or started)
         await alerts.report(

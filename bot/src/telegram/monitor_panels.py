@@ -1,4 +1,4 @@
-"""Private monitoring pages shared by the sales and manual routers."""
+"""Private monitoring pages for the owner."""
 
 import json
 import os
@@ -255,7 +255,7 @@ class Panel:
             lines.extend(memory_rows(memory))
         return lines, 0
 
-    def render(self, page: str, manual: bool = False) -> tuple[str, InlineKeyboardMarkup]:
+    def render(self, page: str) -> tuple[str, InlineKeyboardMarkup]:
         if not self.meta and not self.data and not self.incidents:
             page = "monitor"
         base, _, offset = page.partition("-")
@@ -267,7 +267,7 @@ class Panel:
 
         def action(target: str, text: str = "", icon: str = "") -> InlineKeyboardButton:
             text, icon = (text, icon) if text else PAGES[target]
-            callback = target if manual else "owner:" + target
+            callback = "owner:" + target
             return InlineKeyboardButton(
                 text=text, icon_custom_emoji_id=ICONS.get(icon), callback_data=callback
             )
@@ -289,11 +289,7 @@ class Panel:
                 nav.append(action(f"{base}-{index + 1}", "Следующие", "logs"))
             rows.append(nav)
             lines.append(f"Страница {index + 1} из {(total + size - 1) // size}")
-        back = (
-            ("start" if manual else "status")
-            if base == "monitor"
-            else ("host" if base == "memory" else "monitor")
-        )
+        back = "status" if base == "monitor" else ("host" if base == "memory" else "monitor")
         rows.append([action(page, "Обновить", "refresh"), action(back, "Назад", "back")])
         if base != "history":
             at = (

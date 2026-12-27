@@ -1,5 +1,9 @@
 #!/bin/sh
 set -e
+case "${DOBBY_ACCESS_MODE-sales}:${DOBBY_OWNER_ONLY-0}:${DOBBY_ACCESS_REQUESTS-0}" in
+    sales:0:0) ;;
+    *) echo "Unsupported access policy. Keep manual deployments on snapshot/manual-access." >&2; exit 1 ;;
+esac
 
 ASSETS_CONTAINER_PATH="/opt/remnashop/assets"
 ASSETS_DEFAULT_PATH="/opt/remnashop/assets.default"

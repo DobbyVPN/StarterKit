@@ -4,7 +4,6 @@ from uuid import UUID
 from dishka.integrations.taskiq import FromDishka, inject
 from redis.asyncio import Redis
 
-from src.core.seller import manual
 from src.infrastructure.dobby.payment_check import PaymentStatusChecker
 from src.infrastructure.dobby.signals import signal
 from src.infrastructure.taskiq.broker import broker
@@ -19,8 +18,6 @@ from src.infrastructure.taskiq.schedules import PERIODIC
 async def watch_payment_task(
     payment_id: UUID, delay: int, checker: FromDishka[PaymentStatusChecker]
 ) -> None:
-    if manual():
-        return
     await asyncio.sleep(delay)
     next_delay = await checker.fast_check(payment_id)
     if next_delay is not None:
@@ -34,8 +31,6 @@ async def watch_payment_task(
 async def sweep_pending_payments_task(
     checker: FromDishka[PaymentStatusChecker], redis: FromDishka[Redis]
 ) -> None:
-    if manual():
-        return
     failures = await checker.sweep()
     await signal(redis, "payments")
     await signal(redis, "gateway_error" if failures else "gateway_ok")

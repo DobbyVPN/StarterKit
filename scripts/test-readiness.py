@@ -18,7 +18,7 @@ class Readiness(unittest.TestCase):
 
     def test_partial_and_complete(self):
         cache = {}
-        env = {"DOBBY_ACCESS_MODE":"manual"}
+        env = {"DOBBY_ACCESS_MODE":"sales"}
         self.assertFalse(check(cache,env))
         cache["starterkit:worker:tick"]="1"
         env["DOBBY_SFTP_HOST"]="example.invalid"

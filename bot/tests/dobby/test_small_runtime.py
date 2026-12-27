@@ -113,24 +113,21 @@ async def test_periodic_stream(monkeypatch, tmp_path) -> None:
             await instance.broker.connection_pool.disconnect()
 
 
-def test_manual_schedule_filters_sales_only(monkeypatch):
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("DOBBY_ACCESS_MODE", "manual"),
+        ("DOBBY_ACCESS_MODE", "oops"),
+        ("DOBBY_OWNER_ONLY", "1"),
+        ("DOBBY_ACCESS_REQUESTS", "1"),
+    ],
+)
+def test_reject_legacy_deployment(monkeypatch, key, value):
     from src.infrastructure.taskiq.scheduler import PeriodicSource  # noqa: PLC0415
 
-    monkeypatch.setenv("DOBBY_ACCESS_MODE", "manual")
-    monkeypatch.setenv("DOBBY_MONITOR_ENABLED", "0")
-    monkeypatch.setenv("STARTERKIT_RECEIPTS", "self-employed-b2c-yookassa")
-    names = {job.task_name.split(":")[-1] for job in PeriodicSource().jobs}
-    assert "send_release_alerts" in names
-    assert "check_bot_update" in names and "check_app_update" not in names
-    assert {"export_users_task", "watch_links_task", "auto_backup_task"} <= names
-    assert not names.intersection(
-        {
-            "cancel_old_transactions_task",
-            "renewal_reminders_task",
-            "sweep_pending_payments_task",
-            "sync_receipts",
-        }
-    )
+    monkeypatch.setenv(key, value)
+    with pytest.raises(PermissionError):
+        PeriodicSource()
 
 
 @pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs test Valkey")
@@ -179,24 +176,22 @@ async def test_two_publishers_and_restart(monkeypatch):
             await client.delete(queue, markers)
 
 
-@pytest.mark.parametrize("mode", ["manual", "sales"])
-def test_worker_router_imports(mode: str) -> None:
+def test_worker_router_imports() -> None:
     script = """
 import sys
 from src.infrastructure.taskiq.worker import worker
-from src.core.seller import manual
 from src.infrastructure.taskiq.single import main
 worker()
-assert ('src.telegram.routers.dashboard' in sys.modules) == (not manual())
-assert ('src.telegram.routers.manual' in sys.modules) == manual()
+assert ('src.telegram.routers.dashboard' in sys.modules)
+assert ('src.telegram.routers.manual' not in sys.modules)
 """
     subprocess.run(
         [sys.executable, "-c", script],
         cwd=Path(__file__).resolve().parents[2],
         env={
             **os.environ,
-            "DOBBY_ACCESS_MODE": mode,
-            "DOBBY_OWNER_ONLY": "1",
+            "DOBBY_ACCESS_MODE": "sales",
+            "DOBBY_OWNER_ONLY": "0",
             "STARTERKIT_SCHEDULERS": "0",
             "LOG_TO_FILE": "false",
         },

@@ -25,7 +25,6 @@ from src.application.events.system import StarterKitWelcomeEvent
 from src.core.config import AppConfig
 from src.core.constants import REMNAWAVE_MAX_VERSION
 from src.core.safe_log import StartupStage
-from src.core.seller import manual
 from src.core.utils.i18n_helpers import i18n_format_seconds
 from src.core.utils.time import get_uptime
 from src.infrastructure.dobby.config import DobbyConfig
@@ -52,9 +51,6 @@ async def sales_notices(
     retort: Retort,
     current_version: str,
 ) -> None:
-    if manual():
-        return
-
     if not await bot_service.is_inline_enabled():
         logger.warning(
             "Bot is not enabled for inline mode. "

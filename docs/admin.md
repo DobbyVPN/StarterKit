@@ -26,10 +26,9 @@ sh scripts/preflight.sh fresh && INSTALL_NO_START=1 sh install.sh
 
 Enter the BotFather token at the hidden prompt, service name, menu style, numeric owner ID and support username without `@`. Leave the SFTP host blank for now.
 
-| Mode | First setup |
-|---|---|
-| `sales` | Enter days (1–3650) and whole RUB (1–99999999) or skip both. The first public plan has no device or traffic limits. Leave the shop ID blank to configure YooKassa later. |
-| `manual` | Keep owner-only access for private grants. No plan or checkout is required. |
+Enter days (1–3650) and whole RUB (1–99999999) or skip both. Leave the shop ID blank to configure YooKassa later. To give a registered user free access, open their profile and grant a subscription.
+
+Keep installations without billing on their original release. The source snapshot is available on `snapshot/manual-access`. Do not change their mode or reuse their database for sales.
 
 For unattended setup pass the [installer inputs](../install.sh) through a private launcher. Keep tokens, configuration files and subscription links private.
 
@@ -41,7 +40,7 @@ Send **only `data/bot/sftp_key.pub`** to the VPN team. Keep `data/bot/sftp_key` 
 - Host, port, username and verified server public key (key type and base64 value without a comment).
 - An HTTPS subscription URL template containing the literal placeholder `{id}`.
 
-**Confirm list isolation before enabling SFTP.** Each upload replaces this bot’s entire list. Omitted accounts can lose access. Never test with an empty list. Only manual mode prompts for confirmation, but both modes require isolation.
+**Confirm list isolation before enabling SFTP.** Each upload replaces this bot’s entire list. Omitted accounts can lose access. Never test with an empty list.
 
 Run `sh install.sh` from the same directory without `INSTALL_NO_START`. Confirm the rewrite, retain the token and mode, then enter the provider details. The installer starts the bot and waits for HTTP readiness before starting background services.
 
@@ -66,15 +65,7 @@ Wait two minutes, then run `sh scripts/doctor.sh`.
 | 2 | Check each warning. Preview, disabled payments or no first export may be expected. Resolve missing provider settings or held exports before granting access. |
 | 0 | Local checks passed. Verify Telegram and VPN access separately. |
 
-Send `/start` as the owner. Follow the checklist for your mode. Use an authorized account to verify delivery, connection, expiry and renewal. Test revocation only on a designated test account. Confirm unrelated provider accounts remain intact.
-
-## Owner-managed access
-
-1. In owner-only mode verify that another account cannot register or use controls.
-2. Choose **Add without Telegram**, send `/add Team A 01` with a unique, non-sensitive label, choose a term and confirm. For other periods use the card reference, for example `/grant m12 45`.
-3. Refresh the card after synchronization and share the verified link privately. Renewals preserve active keys. Revocation takes effect when the provider applies the next list.
-
-To allow customers, set `INSTALL_OWNER_ONLY=0` during setup. Requests require `INSTALL_REQUESTS=1`. Switching back to owner-only preserves existing subscriptions.
+Send `/start` as the owner. Use an authorized account to verify delivery, connection, expiry and renewal. Test revocation only on a designated test account. Confirm unrelated provider accounts remain intact.
 
 ## Sales
 
@@ -153,7 +144,7 @@ Set `STARTERKIT_SCHEDULERS=0` in the root `.env` to schedule tasks inside the si
 All times are Moscow time. Delivery runs every ten minutes from 10:00 until 22:00, excluding 22:00. Updates install manually.
 
 - **Customers** — In sales mode the worker checks DobbyVPN at 03:00, 09:00, 15:00 and 21:00. The first check is silent. Eligible active subscribers can opt out under **Information → App updates**.
-- **Owner** — The worker checks for newer StarterKit releases at 09:17 daily. Use **Notifications → StarterKit releases** in sales mode or **StarterKit release notifications** under `/start` in manual mode.
+- **Owner** — The worker checks for newer StarterKit releases at 09:17 daily. Use **Notifications → StarterKit releases**.
 
 ## Diagnosing Telegram startup
 

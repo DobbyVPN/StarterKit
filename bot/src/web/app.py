@@ -8,7 +8,6 @@ from starlette.middleware.cors import CORSMiddleware
 
 from src.__version__ import __version__
 from src.core.config import AppConfig
-from src.core.seller import manual
 from src.lifespan import lifespan
 
 from .endpoints import (
@@ -45,9 +44,8 @@ def get_app(config: AppConfig, dispatcher: Dispatcher) -> FastAPI:
     )
 
     app.include_router(health_router)
-    if not manual():
-        app.include_router(payments_router)
-    if config.web_enabled and not manual():
+    app.include_router(payments_router)
+    if config.web_enabled:
         app.include_router(public_router)
 
     if config.swagger_enabled:

@@ -1,19 +1,10 @@
 from aiogram import Router
 
-from src.core.seller import manual as manual_enabled
-
 from . import extra
 from .extra import monitor
 
 
 def setup_routers(router: Router) -> None:
-    if manual_enabled():
-        from .manual import router as access_router  # noqa: PLC0415
-
-        router.include_routers(
-            monitor.router, extra.notification.router, extra.key_list.router, access_router
-        )
-        return
     from src.telegram import receipts  # noqa: PLC0415
     from src.telegram.purchase_widget import router as purchase_widget_router  # noqa: PLC0415
 

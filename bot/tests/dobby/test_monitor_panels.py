@@ -39,7 +39,7 @@ def test_pages(monkeypatch):
     assert "нет замеров" not in p.render("keys")[0]
     assert "100 МиБ" in p.render("memory")[0]
     assert p.render("host")[1].inline_keyboard[0][0].callback_data == "owner:memory"
-    assert p.render("memory", True)[1].inline_keyboard[-1][-1].callback_data == "host"
+    assert p.render("memory")[1].inline_keyboard[-1][-1].callback_data == "owner:host"
     for page in ui.PAGES:
         body, keyboard = p.render(page)
         assert "[[icon:" not in body and len(body) < 4096

@@ -107,12 +107,9 @@ if __name__ == "__main__":
                 raise ValueError
         print("Bot HTTP, PostgreSQL and Redis ready")
         stage = "Sales settings. Check database connectivity and migrations"
-        if os.getenv("DOBBY_ACCESS_MODE", "sales") == "manual":
-            sales = os.getenv("DOBBY_ISOLATED_LIST") == "yes"
-            if not sales:
-                print("Confirm a separate provider list for manual access")
-        else:
-            sales = sales_check(asyncio.run(sales_snapshot(os.environ)))
+        from src.core.seller import require_sales
+        require_sales()
+        sales = sales_check(asyncio.run(sales_snapshot(os.environ)))
         stage = "Worker and monitoring. Check Redis, route and worker logs"
         with Redis.from_url(RedisConfig().dsn,socket_timeout=4) as client:
             services = check(client,os.environ)
