@@ -14,11 +14,15 @@ from typing import Any, Iterator
 from uuid import UUID
 
 import asyncpg  # type: ignore[import-untyped]
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config.database import DatabaseConfig
 from src.core.seller import require_sales
 
+from .models import Subscription, User
 from .models.portable import encode_version
+from .sqlite_runtime import sales_engine
 from .sqlite_schema import create_sales_file
 
 
@@ -108,6 +112,45 @@ async def copy_table(source: Any, target: sqlite3.Connection, table: str) -> int
     return count
 
 
+async def verify_access(source: Any, path: Path) -> None:
+    """Compare every account and its current grant through the actual SQLite ORM."""
+    rows = await source.fetch("""
+        SELECT u.id, u.telegram_id, u.is_blocked, u.current_subscription_id,
+               s.user_id, s.user_remna_id, s.expire_at, s.status::text, s.url, s.is_trial
+        FROM public.users u LEFT JOIN public.subscriptions s ON s.id=u.current_subscription_id
+        ORDER BY u.id
+    """)
+    query = (
+        select(
+            User.id,
+            User.telegram_id,
+            User.is_blocked,
+            User.current_subscription_id,
+            Subscription.user_id,
+            Subscription.user_remna_id,
+            Subscription.expire_at,
+            Subscription.status,
+            Subscription.url,
+            Subscription.is_trial,
+        )
+        .outerjoin(Subscription, Subscription.id == User.current_subscription_id)
+        .order_by(User.id)
+    )
+    engine = sales_engine(path)
+    try:
+        async with AsyncSession(engine) as session:
+            actual = (await session.execute(query)).all()
+            if len(rows) != len(actual):
+                raise ValueError("Account count mismatch")
+            for before, after in zip(rows, actual, strict=True):
+                if tuple(before) != tuple(after):
+                    raise ValueError("Account or current subscription changed during import")
+                if after.current_subscription_id is not None and after.user_id != after.id:
+                    raise ValueError("Invalid subscription owner")
+    finally:
+        await engine.dispose()
+
+
 async def transfer(source: Any, destination: Path) -> dict[str, int]:
     require_sales()
     counts = {}
@@ -148,6 +191,7 @@ async def transfer(source: Any, destination: Path) -> dict[str, int]:
                     counts[table] = await copy_table(source, db, table)
                 for _, sql in triggers:
                     db.execute(sql)
+            await verify_access(source, path)
     return counts
 
 

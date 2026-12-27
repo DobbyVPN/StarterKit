@@ -21,6 +21,10 @@ async def validate(path: Path) -> None:
                 raise ValueError("Invalid SQLite file")
             if (await conn.exec_driver_sql("PRAGMA foreign_key_check")).first():
                 raise ValueError("Broken foreign keys")
+            if (
+                await conn.exec_driver_sql("SELECT 1 FROM users WHERE auth_type='manual' LIMIT 1")
+            ).first():
+                raise ValueError("Manual accounts require separate migration")
     finally:
         await engine.dispose()
 

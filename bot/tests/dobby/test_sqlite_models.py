@@ -1,6 +1,7 @@
 """Exercise the sales ORM on a temporary SQLite file without touching seller data."""
 
 from datetime import UTC, datetime, timedelta, timezone
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
@@ -14,9 +15,10 @@ from sqlalchemy.schema import CreateTable
 from src.core.enums import Locale, Role, SubscriptionStatus
 from src.infrastructure.database.models import BaseSql, Subscription, User
 from src.infrastructure.database.sqlite_schema import create_sales_file
+from src.infrastructure.database.sqlite_transfer import transfer, verify_access
 
 
-def test_sales_subscription_round_trip(tmp_path):
+async def test_sales_subscription_round_trip(tmp_path):
     path = tmp_path / "sales.sqlite"
     create_sales_file(path)
     with pytest.raises(FileExistsError):
@@ -63,6 +65,25 @@ def test_sales_subscription_round_trip(tmp_path):
         db.add(subscription)
         db.flush()
         user.current_subscription_id = subscription.id
+    source = AsyncMock()
+    row = (1, 2**40, False, 1, 1, login, until, "ACTIVE", "synthetic", True)
+    source.fetch.return_value = [row]
+    await verify_access(source, path)
+    for index, value in [
+        (1, 123),
+        (5, uuid4()),
+        (6, until + timedelta(days=1)),
+        (7, "DISABLED"),
+        (8, "other"),
+    ]:
+        changed = list(row)
+        changed[index] = value
+        source.fetch.return_value = [tuple(changed)]
+        with pytest.raises(ValueError, match="changed during import"):
+            await verify_access(source, path)
+    source.fetch.return_value = []
+    with pytest.raises(ValueError, match="count mismatch"):
+        await verify_access(source, path)
     with Session(engine) as db:
         item = db.scalars(select(Subscription)).one()
         assert item.user.telegram_id == 2**40
@@ -92,3 +113,12 @@ def test_postgres_schema_still_compiles():
         ddl = str(CreateTable(table).compile(dialect=dialect))
         if table.name == "subscriptions":
             assert "JSONB" in ddl and "UUID[]" in ddl and "TIMESTAMP WITH TIME ZONE" in ddl
+
+
+async def test_sales_import_rejects_manual_data_before_publication(tmp_path):
+    source = MagicMock()
+    source.fetchval = AsyncMock(side_effect=["0046", True])
+    destination = tmp_path / "rejected.sqlite"
+    with pytest.raises(ValueError, match="Manual accounts"):
+        await transfer(source, destination)
+    assert not destination.exists()

@@ -59,7 +59,10 @@ def sales_engine(path: Path) -> AsyncEngine:
                 "key_delays",
                 "sqlite_sequence",
             }
-            if not expected.issubset({r[0] for r in cursor.fetchall()}):
+            tables = {r[0] for r in cursor.fetchall()}
+            if "manual_access" in tables:
+                raise ValueError("Manual access database requires the manual branch")
+            if not expected.issubset(tables):
                 raise ValueError("Incomplete SQLite schema")
             cursor.execute("SELECT awaiting_access_at FROM transactions LIMIT 0")
         finally:
