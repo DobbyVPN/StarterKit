@@ -1,6 +1,5 @@
 # ruff: noqa: PLC0415
 import asyncio
-import os
 from datetime import timedelta
 
 import pytest
@@ -15,7 +14,6 @@ from tests.dobby import test_db_flow
 from tests.dobby.test_promocode_flow import buyer
 
 container = test_db_flow.container
-pytestmark = pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs Postgres")
 
 
 async def test_manual_lifecycle(container, monkeypatch):
@@ -158,7 +156,7 @@ async def test_offline_account(container, monkeypatch):
     monkeypatch.setenv("DOBBY_ACCESS_REQUESTS", "1")
     assert not requests_enabled()
     owner = 777
-    name = f"Demo {uuid4().hex}"
+    name = f"Клиент {uuid4().hex}"
     bot, live = AsyncMock(), AsyncMock()
     live.is_live.return_value = False
     cfg = DobbyConfig(
@@ -220,7 +218,10 @@ async def test_offline_account(container, monkeypatch):
         bot.send_message.assert_not_called()
 
 
-async def test_private_gate(monkeypatch):
+async def test_private_gate(monkeypatch, tmp_path):
+    from tests.dobby.database import storage
+
+    storage(tmp_path, monkeypatch, "sqlite")
     from unittest.mock import AsyncMock
 
     from aiogram import Bot
@@ -351,3 +352,18 @@ async def test_manual_close_before_catch_all(monkeypatch):
     handler = extra.notification.router.callback_query.handlers[0]
     matched, _ = await handler.check(callback)
     assert matched
+
+
+def test_manual_database_policy(monkeypatch):
+    from src.core.seller import require_manual
+
+    monkeypatch.setenv("DOBBY_ACCESS_MODE", "sales")
+    with pytest.raises(PermissionError):
+        require_manual()
+    monkeypatch.setenv("DOBBY_ACCESS_MODE", "manual")
+    monkeypatch.setenv("DOBBY_OWNER_ONLY", "1")
+    monkeypatch.setenv("STARTERKIT_RECEIPTS", "self-employed-b2c-yookassa")
+    with pytest.raises(PermissionError):
+        require_manual()
+    monkeypatch.delenv("STARTERKIT_RECEIPTS")
+    require_manual()

@@ -10,7 +10,7 @@ from typing import Any
 from redis import Redis
 
 from src.core.runtime import RedisConfig
-from src.core.seller import require_sales
+from src.core.seller import require_manual
 
 from .local_state import DB, initialize, state_path
 from .sqlite_transfer import staging
@@ -89,7 +89,7 @@ def transfer_state(source: Any, sales: Path) -> None:
 
 
 def main() -> None:
-    require_sales()
+    require_manual()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sales", type=Path)
     args = parser.parse_args()

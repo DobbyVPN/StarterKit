@@ -158,7 +158,9 @@ def test_real_embedded_task(tmp_path):
         os.environ,
         DATABASE_SQLITE_PATH=str(tmp_path / "sales.sqlite"),
         DOBBY_MONITOR_ENABLED="1",
-        STARTERKIT_RECEIPTS="self-employed-b2c-yookassa",
+        DOBBY_ACCESS_MODE="manual",
+        DOBBY_OWNER_ONLY="1",
+        STARTERKIT_RECEIPTS="",
     )
     subprocess.run(
         [sys.executable, "-m", "tests.dobby.embedded_smoke"], env=env, check=True, timeout=40

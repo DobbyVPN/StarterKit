@@ -1,48 +1,38 @@
-# SQLite sales deployment
+# Manual access on SQLite
 
-Set up one sales bot on one host with local storage. In this mode the bot schedules and executes Taskiq jobs itself. It needs no PostgreSQL, Redis/Valkey, Taskiq worker or scheduler service. The Python libraries remain for the existing task definitions, state interfaces and legacy deployments. Leaving `DATABASE_SQLITE_PATH` unset preserves the previous deployment model. Keep manual deployments on `snapshot/manual-access`.
+This branch supports the administrator-managed deployment. Keep the original `snapshot/manual-access` branch and matching deployment backups for recovery. The PostgreSQL path remains available until an explicit cutover. The sales SQLite schema is incompatible with this branch.
 
-## Prepare the files offline
+## Prepare a separate copy
 
-Use Python 3.12 and the locked bot environment from `bot/`. Use a private local directory with mode 0700. Never put either file in Git or a build context. Network filesystems and multiple replicas are unsupported.
+Use one bot per private local directory. Keep the sales installation, provider list, export history and credentials separate. Preserve the original application encryption key. Do not start a copy against the live provider or Telegram.
 
-For a **new, empty installation only**, create both files together.
+Use Python 3.12 in the locked bot environment from `bot/`. Set `DOBBY_ACCESS_MODE=manual`. Preserve the existing owner ID and policy. For a private installation set `DOBBY_OWNER_ONLY=1` and turn off access requests. Leave `STARTERKIT_RECEIPTS` unset. Keep `DATABASE_SQLITE_PATH` unset for import.
 
-```sh
-python -m src.infrastructure.database.sqlite_check --init /absolute/private/sales.sqlite
-```
-
-For **existing sales data**, first rehearse on dedicated copies of revision 0046 PostgreSQL and the same seller's Redis/Valkey database. Preserve the application encryption key. Stop producers and scheduling, drain user jobs and let active handlers finish before stopping the worker. The legacy worker acknowledges jobs at receipt, so an empty stream backlog alone cannot prove completion. Reconcile pending payments, broadcasts, access changes and receipts independently. Keep the old volumes, configuration and image for rollback. Never launch a rehearsal copy against Telegram, checkout or the provider.
-
-Leave `DATABASE_SQLITE_PATH` unset for import. Use private source settings and unused absolute destinations.
+For a new installation with no existing users only, initialize both files in a private directory with mode 0700.
 
 ```sh
-python -m src.infrastructure.database.sqlite_transfer /absolute/private/sales.sqlite
-python -m src.infrastructure.database.state_transfer /absolute/private/sales.sqlite
+python -m src.infrastructure.database.sqlite_check --init /absolute/private/manual.sqlite
 ```
 
-The first command reads a repeatable-read PostgreSQL snapshot and checks rows, references and sequence high-water marks. The second requires a quiescent state store. It checks consumer lag, pending deliveries and locks, then imports persistent state, expirations and periodic minute markers. It skips disposable caches and stale worker heartbeats. It does not replay the old stream. A missing export baseline for existing subscriptions blocks import. Investigate missing data before proceeding. Never initialize blank state for an existing deployment.
+For existing installations, rehearse on dedicated copies of PostgreSQL revision 0046 and the matching Valkey/Redis state. Stop producers and scheduling. Drain pending work, allow in-flight jobs to finish and stop the worker. The old queue acknowledges delivery before completion. Confirm outstanding exports and notifications separately. Preserve the old image, settings and volumes.
+
+```sh
+python -m src.infrastructure.database.sqlite_transfer /absolute/private/manual.sqlite
+python -m src.infrastructure.database.state_transfer /absolute/private/manual.sqlite
+```
+
+The import includes Telegram and offline accounts, access decisions, revision numbers, subscriptions, keys and expiration times. It checks every copied row, verifies grants through the SQLite ORM and refuses billing history. The second command requires no pending stream deliveries, active locks or unknown lag. It preserves expirations, held exports and monitoring approvals. Investigate missing state instead of initializing blank files.
 
 Validate without starting the bot.
 
 ```sh
-DATABASE_SQLITE_PATH=/absolute/private/sales.sqlite python -m src.infrastructure.database.sqlite_check
+DATABASE_SQLITE_PATH=/absolute/private/manual.sqlite python -m src.infrastructure.database.sqlite_check
 ```
 
-Compare user, subscription, payment, pending fulfillment, trial, key-delay and release history totals. Check the last confirmed export, held exports, monitoring destination and receipt ledger separately. Repeat on the final stopped source before switching. Keep payments and exports paused until verified.
+Compare account counts, pending requests, grants, revocations and the complete active key set with the stopped source before enabling exports. Verify that the provider list belongs exclusively to this bot. Never test with an empty replacement list. Repeat all checks on the final stopped source.
 
-## Run one bot
+## Deployment and recovery
 
-Use Docker Compose 2.24.4 or newer. Keep both validated files under the existing private `data/bot` mount with mode 0600. The bot needs write access to the directory for WAL, shared memory and its instance lock. Set `DATABASE_SQLITE_PATH=/opt/remnashop/data/sales.sqlite` in `bot/.env`. The second file must be named `sales.sqlite.state`. Startup refuses missing files. Do not copy over open databases.
+Keep `manual.sqlite` and `manual.sqlite.state` together under `data/bot` with mode 0600. Set `DATABASE_SQLITE_PATH=/opt/remnashop/data/manual.sqlite` in the protected bot environment. The directory must permit WAL, shared memory and instance lock files. Use Compose 2.24.4 or newer with `-f docker-compose.yml -f docker-compose.sqlite.yml` and, for monitoring, `-f monitoring/sqlite.example.yml`. Verify with `config --services`. Stop old containers explicitly. The bot runs its own scheduler and durable queue. No separate worker, database or receipt service is needed. The VPN probe remains separate.
 
-The installer and doctor select `docker-compose.sqlite.yml` for this setting. For direct Compose commands use `-f docker-compose.yml -f docker-compose.sqlite.yml`. Verify the effective configuration with `config --services`. Stop old containers explicitly before cutover. Changing profiles does not stop running containers. Keep the migration profile disabled.
-
-- With monitoring enabled append `-f monitoring/sqlite.example.yml`. The separate VPN probe remains unchanged.
-- For the isolated browser receipt setup append `-f receipts/server.yml -f receipts/sqlite.yml`. Use a compatible bot image containing this revision. The bot reconciles the NPD ledger. The protected browser, guard and separate ledger remain necessary. Keep submission disabled during rehearsal.
-- Run `sh scripts/doctor.sh` after two minutes. Verify background activity, delivery and the approved monitoring route before opening sales.
-
-## Recovery
-
-The bot claims jobs durably, runs up to 16 concurrently and records each periodic enqueue and its UTC minute together. After a crash it retries interrupted work. An external action can succeed immediately before a crash, so handlers still need idempotency and reconciliation. Interrupted broadcasts and payment-restored notifications are held for manual review, as are unknown task names. Doctor reports held rows. Check their count privately with `SELECT count(*) FROM jobs WHERE running=2` in the state file. Do not print payloads or blindly resend. During bot downtime the scheduler also stops. Missed cron minutes are not replayed.
-
-The existing sales dump alone is insufficient to restore the bot. Stop writers and use the SQLite backup API for **both** sales and state files, plus a matching separate NPD backup if enabled. A plain copy can omit committed WAL entries. Keep the provider list and protected configuration with the recovery plan. Restore to new names, validate both files and reconcile outstanding work before startup. Before the first SQLite write, rollback can restore the old configuration, image, PostgreSQL volume and matching queue state. After writes, first reconcile new payments, receipts, grants and key changes. There is no automatic reverse migration.
+After startup check `sh scripts/doctor.sh`, owner-only access, the original keys and monitoring. Investigate held queue entries without printing payloads or replaying broadcasts. Use SQLite backups of both files with writers stopped. Copying an open database may omit WAL changes. Before the first new write restore the previous image, configuration and matching volumes together if needed. After writes reconcile changed grants, expirations and provider state before rollback. No reverse migration is automatic.

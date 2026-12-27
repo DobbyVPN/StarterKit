@@ -10,6 +10,14 @@ from .models import BaseSql
 # The ORM does not own the following tables and column. Keep their semantics
 # aligned with sales revisions 0042, 0043, 0045 and 0046.
 _SALES_DDL = (
+    """CREATE UNIQUE INDEX uq_manual_user_name ON users(lower(name))
+        WHERE auth_type='manual'""",
+    """CREATE TABLE manual_access (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        revision BIGINT NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('pending','granted','denied','revoked')),
+        decided_by BIGINT,
+        changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
     """CREATE TABLE customer_milestones (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         trial_at DATETIME, configured_at DATETIME, connected_at DATETIME)""",

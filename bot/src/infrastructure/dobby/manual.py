@@ -3,8 +3,9 @@
 from datetime import timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import select, text
+from sqlalchemy import bindparam, func, select, text
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -15,6 +16,7 @@ from src.core.seller import manual, requests_enabled
 from src.core.utils.converters import days_to_datetime
 from src.core.utils.time import datetime_now
 from src.infrastructure.database.models import User
+from src.infrastructure.database.models.portable import timestamp_type
 from src.infrastructure.dobby.config import DobbyConfig
 from src.infrastructure.dobby.links import TemplateLinkProvider, is_key_issued
 
@@ -44,8 +46,20 @@ async def create_account(db: AsyncSession, owner: int, actor: int, label: str) -
     name = " ".join(label.split())
     if not 1 <= len(name) <= 64 or not name.isprintable():
         raise AccessError("Укажите имя длиной до 64 символов.")
+    local = db.get_bind().dialect.name == "sqlite"
+    if local:
+        # SQLite lower() is ASCII-only. Reserve the writer for the Unicode name check.
+        duplicate = await db.scalar(
+            select(User.id)
+            .where(
+                User.auth_type == AuthType.MANUAL, func.manual_fold(User.name) == name.casefold()
+            )
+            .execution_options(reserve_writer=True)
+        )
+        if duplicate is not None:
+            raise AccessError("Такое имя уже есть. Найдите пользователя в списке или уточните имя.")
     uid = await db.scalar(
-        insert(User)
+        (sqlite_insert(User) if local else insert(User))
         .values(
             name=name,
             auth_type=AuthType.MANUAL,
@@ -94,7 +108,7 @@ async def decide(  # noqa: C901
         select(User)
         .where(recipient_filter(str(recipient)))
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True, reserve_writer=True)
     )
     if not target:
         raise AccessError("Пользователь не найден.")
@@ -164,7 +178,9 @@ async def decide(  # noqa: C901
         text("""INSERT INTO manual_access(user_id, revision, state, decided_by, changed_at)
         VALUES (:uid,:revision,:state,:actor,:now)
         ON CONFLICT (user_id) DO UPDATE SET revision=excluded.revision,state=excluded.state,
-        decided_by=excluded.decided_by,changed_at=excluded.changed_at"""),
+        decided_by=excluded.decided_by,changed_at=excluded.changed_at""").bindparams(
+            bindparam("now", type_=timestamp_type)
+        ),
         {
             "uid": target.id,
             "revision": revision + 1,

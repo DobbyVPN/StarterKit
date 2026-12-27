@@ -25,7 +25,7 @@ from src.application.events.system import StarterKitWelcomeEvent
 from src.core.config import AppConfig
 from src.core.constants import REMNAWAVE_MAX_VERSION
 from src.core.safe_log import StartupStage
-from src.core.seller import manual
+from src.core.seller import manual, require_manual
 from src.core.utils.i18n_helpers import i18n_format_seconds
 from src.core.utils.time import get_uptime
 from src.infrastructure.dobby.config import DobbyConfig
@@ -79,6 +79,7 @@ async def sales_notices(
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     async with AsyncExitStack() as stack:
         if isinstance(broker, LocalBroker):
+            require_manual()
             stack.enter_context(broker.ownership())
             await broker.store.ping()
         await stack.enter_async_context(bot_lifespan(app))

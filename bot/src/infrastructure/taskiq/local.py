@@ -154,9 +154,19 @@ class LocalBroker(AsyncBroker):
 
 
 def discover() -> None:
+    from src.core.seller import manual  # noqa: PLC0415
+
     from . import tasks  # noqa: PLC0415
 
     for module in iter_modules(tasks.__path__, tasks.__name__ + "."):
+        if manual() and module.name.rsplit(".", 1)[-1] in {
+            "npd",
+            "payments",
+            "dobby_payments",
+            "dobby_reminders",
+            "app_updates",
+        }:
+            continue
         import_module(module.name)
 
 

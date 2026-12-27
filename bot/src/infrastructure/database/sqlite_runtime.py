@@ -30,6 +30,7 @@ def sales_engine(path: Path) -> AsyncEngine:
 
     @event.listens_for(engine.sync_engine, "connect")
     def configure(db: Any, record: Any) -> None:
+        db.create_function("manual_fold", 1, str.casefold)
         db.create_function(
             "object_merge", 2, lambda old, new: json.dumps({**json.loads(old), **json.loads(new)})
         )
@@ -54,6 +55,7 @@ def sales_engine(path: Path) -> AsyncEngine:
             cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
             expected = set(BaseSql.metadata.tables) | {
                 "customer_milestones",
+                "manual_access",
                 "release_channels",
                 "release_recipients",
                 "key_delays",

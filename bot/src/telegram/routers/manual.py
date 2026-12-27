@@ -95,7 +95,7 @@ async def directory(db: AsyncSession, pending: bool, offset: int) -> View:
     rows = (
         await db.execute(
             text(
-                """SELECT COALESCE(u.telegram_id::text,'m'||u.id),u.name FROM users u
+                """SELECT COALESCE(CAST(u.telegram_id AS TEXT),'m'||u.id),u.name FROM users u
         LEFT JOIN manual_access a ON u.id=a.user_id
         WHERE (u.telegram_id IS NOT NULL OR u.auth_type='manual')
         AND (NOT :private OR u.auth_type='manual'
@@ -241,7 +241,7 @@ async def owner_page(  # noqa: C901
             counts = (
                 await db.execute(
                     text("""SELECT count(*), count(*) FILTER (
-                WHERE s.status='ACTIVE' AND s.expire_at>now() AND NOT u.is_blocked)
+                WHERE s.status='ACTIVE' AND s.expire_at>CURRENT_TIMESTAMP AND NOT u.is_blocked)
                 FROM users u LEFT JOIN subscriptions s ON s.id=u.current_subscription_id
                 WHERE (u.telegram_id IS NOT NULL OR u.auth_type='manual')
                 AND (NOT :private OR u.auth_type='manual'

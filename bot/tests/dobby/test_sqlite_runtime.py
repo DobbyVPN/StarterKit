@@ -79,6 +79,7 @@ async def test_postgres_snapshot_matches_sqlite(tmp_path, monkeypatch):
     import asyncpg  # noqa: PLC0415
 
     monkeypatch.delenv("DATABASE_SQLITE_PATH", raising=False)
+    monkeypatch.setenv("DOBBY_ACCESS_MODE", "manual")
     config = DatabaseConfig()
     source = await asyncpg.connect(
         host=config.host,
@@ -89,8 +90,13 @@ async def test_postgres_snapshot_matches_sqlite(tmp_path, monkeypatch):
     )
     dest = tmp_path / "transfer.sqlite"
     try:
+        if await source.fetchval("SELECT EXISTS (SELECT FROM public.transactions)"):
+            with pytest.raises(ValueError, match="billing history"):
+                await transfer(source, dest)
+            assert not dest.exists()
+            return
         counts = await transfer(source, dest)
-        assert len(counts) == 20
+        assert len(counts) == 21
         await validate(dest)
         with closing(sqlite3.connect(dest)) as db:
             assert db.execute("PRAGMA foreign_key_check").fetchall() == []

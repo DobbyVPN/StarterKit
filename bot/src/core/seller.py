@@ -23,6 +23,14 @@ def requests_enabled() -> bool:
     return manual() and not owner_only() and os.getenv("DOBBY_ACCESS_REQUESTS") == "1"
 
 
+def require_manual() -> None:
+    if not manual():
+        raise PermissionError("The manual SQLite branch requires DOBBY_ACCESS_MODE=manual")
+    owner_only()
+    if os.getenv("STARTERKIT_RECEIPTS"):
+        raise PermissionError("Receipt services must be disabled in manual mode")
+
+
 def require_sales() -> None:
     if manual():
         raise PermissionError("This service grants access by administrator only")

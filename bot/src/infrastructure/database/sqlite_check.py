@@ -5,7 +5,7 @@ import asyncio
 from pathlib import Path
 
 from src.core.config.database import DatabaseConfig
-from src.core.seller import require_sales
+from src.core.seller import require_manual
 
 from .local_state import LocalState, initialize, state_path
 from .sqlite_runtime import sales_engine
@@ -21,6 +21,8 @@ async def validate(path: Path) -> None:
                 raise ValueError("Invalid SQLite file")
             if (await conn.exec_driver_sql("PRAGMA foreign_key_check")).first():
                 raise ValueError("Broken foreign keys")
+            if (await conn.exec_driver_sql("SELECT 1 FROM transactions LIMIT 1")).first():
+                raise ValueError("Review billing history before switching to manual mode")
     finally:
         await engine.dispose()
 
@@ -29,7 +31,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--init", type=Path)
     args = parser.parse_args()
-    require_sales()
+    require_manual()
     if args.init:
         with staging(args.init) as fresh, staging(state_path(args.init)) as state:
             initialize(state)

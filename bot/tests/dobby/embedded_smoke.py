@@ -22,7 +22,17 @@ async def run(path: Path) -> None:
     discover()
     jobs = PeriodicSource().jobs
     assert all(broker.find_task(job.task_name) for job in jobs)
-    assert any(job.task_name.endswith(":sync_receipts") for job in jobs)
+    assert not any(
+        job.task_name.endswith(
+            (
+                ":sync_receipts",
+                ":sweep_pending_payments_task",
+                ":cancel_old_transactions_task",
+                ":renewal_reminders_task",
+            )
+        )
+        for job in jobs
+    )
     assert any(job.task_name.endswith(":monitor_task") for job in jobs)
     # Exercise only the heartbeat. Never invoke a gateway, Telegram or an export.
     scheduled = [job for job in jobs if job.task_name.endswith(":export_users_task")]

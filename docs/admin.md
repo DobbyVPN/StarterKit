@@ -4,7 +4,7 @@
 
 Use a separate bot, database and provider list for each VPN group. Menu labels here are English translations of the default Russian interface.
 
-PostgreSQL remains the default. See the [SQLite rehearsal and recovery guide](sqlite.md) for the opt-in single-host storage path.
+For the manual-access branch follow the [SQLite rehearsal and recovery guide](sqlite.md). The legacy PostgreSQL setup below remains available for existing deployments.
 
 ## Prepare the host
 
