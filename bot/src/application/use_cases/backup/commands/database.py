@@ -36,7 +36,10 @@ class AutoBackupDatabase(Interactor[None, None]):
             return
 
         BACKUP_DIR.mkdir(exist_ok=True)
-        existing = sorted(BACKUP_DIR.glob("db_backup_*.sql"), key=lambda f: f.stat().st_mtime)
+        existing = sorted(
+            BACKUP_DIR.glob("db_backup_*" + self.create_database_dump.suffix),
+            key=lambda f: f.stat().st_mtime,
+        )
 
         if existing:
             elapsed_hours = (datetime_now().timestamp() - existing[-1].stat().st_mtime) / 3600
@@ -47,7 +50,7 @@ class AutoBackupDatabase(Interactor[None, None]):
         tmp_dir = Path(tempfile.mkdtemp())
 
         try:
-            dump_file = tmp_dir / f"db_backup_{timestamp}.sql"
+            dump_file = tmp_dir / f"db_backup_{timestamp}{self.create_database_dump.suffix}"
             await self.create_database_dump.system(dump_file)
 
             final_path = BACKUP_DIR / dump_file.name
@@ -99,7 +102,7 @@ class BackupDatabase(Interactor[None, None]):
         tmp_dir = Path(tempfile.mkdtemp())
         try:
             timestamp = datetime_now().strftime(DATETIME_FILE_FORMAT)
-            dump_file = tmp_dir / f"db_backup_{timestamp}.sql"
+            dump_file = tmp_dir / f"db_backup_{timestamp}{self.create_database_dump.suffix}"
 
             await self.create_database_dump.system(dump_file)
 

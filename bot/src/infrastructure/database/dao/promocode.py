@@ -238,9 +238,17 @@ class PromocodeDaoImpl(PromocodeDao):
 
     async def lock_activation(self, code: str, user_id: int) -> None:
         # Serialize rewards per account and changes to this code before validation.
-        await self.session.execute(select(User.id).where(User.id == user_id).with_for_update())
         await self.session.execute(
-            select(Promocode.id).where(Promocode.code == code.strip().upper()).with_for_update()
+            select(User.id)
+            .where(User.id == user_id)
+            .with_for_update()
+            .execution_options(reserve_writer=True)
+        )
+        await self.session.execute(
+            select(Promocode.id)
+            .where(Promocode.code == code.strip().upper())
+            .with_for_update()
+            .execution_options(reserve_writer=True)
         )
 
     async def create_activation(
@@ -256,6 +264,7 @@ class PromocodeDaoImpl(PromocodeDao):
                 select(Promocode.id)
                 .where(Promocode.id == activation.promocode_id)
                 .with_for_update()
+                .execution_options(reserve_writer=True)
             )
 
         if max_activations is not None:

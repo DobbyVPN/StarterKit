@@ -28,13 +28,13 @@ from src.core.enums import (
     TransactionStatus,
 )
 
-from .portable import SQLiteSquads, document_type, timestamp_type
+from .portable import SQLiteSquads, SQLiteUUID, document_type, timestamp_type
 
 mapper_registry = registry(
     type_annotation_map={
         int: Integer,
         dict[str, Any]: document_type,
-        UUID: PG_UUID,
+        UUID: PG_UUID().with_variant(SQLiteUUID(), "sqlite"),
         list[UUID]: ARRAY(PG_UUID).with_variant(SQLiteSquads(), "sqlite"),
         datetime: timestamp_type,
         #

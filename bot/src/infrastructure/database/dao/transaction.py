@@ -7,7 +7,7 @@ from adaptix import Retort
 from adaptix.conversion import ConversionRetort
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import and_, case, func, select, text, update
+from sqlalchemy import and_, bindparam, case, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao import TransactionDao
@@ -38,7 +38,9 @@ class TransactionDaoImpl(TransactionDao):
 
     async def access_applied(self, payment_id: UUID) -> None:
         await self.session.execute(
-            text("UPDATE transactions SET awaiting_access_at=NULL WHERE payment_id=:payment"),
+            text(
+                "UPDATE transactions SET awaiting_access_at=NULL WHERE payment_id=:payment"
+            ).bindparams(bindparam("payment", type_=Transaction.payment_id.type)),
             {"payment": payment_id},
         )
 
@@ -159,8 +161,9 @@ class TransactionDaoImpl(TransactionDao):
             if new_status == TransactionStatus.COMPLETED and not db_transaction.is_test:
                 await self.session.execute(
                     text(
-                        "UPDATE transactions SET awaiting_access_at=now() WHERE payment_id=:payment"
-                    ),
+                        "UPDATE transactions SET awaiting_access_at=CURRENT_TIMESTAMP "
+                        "WHERE payment_id=:payment"
+                    ).bindparams(bindparam("payment", type_=Transaction.payment_id.type)),
                     {"payment": payment_id},
                 )
             elif new_status == TransactionStatus.REFUNDED:

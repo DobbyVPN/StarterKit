@@ -10,11 +10,12 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.core.branding import personalize
 from src.core.seller import manual
+from src.infrastructure.database.models.portable import timestamp_type
 from src.monitoring.history import HISTORY, transition
 
 from .config import DobbyConfig
@@ -263,7 +264,7 @@ async def check_keys(alerts: Alerts, now: int, engine: AsyncEngine) -> None:
             JOIN subscriptions s ON s.id=d.subscription_id
             JOIN users u ON u.current_subscription_id=s.id
             WHERE d.promised_at IS NOT NULL AND d.credited_at IS NULL
-            AND s.status='ACTIVE' AND s.expire_at>now() AND NOT u.is_blocked""")
+            AND s.status='ACTIVE' AND s.expire_at>CURRENT_TIMESTAMP AND NOT u.is_blocked""")
         )
     if owed and not pending and not outage:
         title = "Не подтверждено начисление дня за ожидание"
@@ -294,8 +295,11 @@ async def payments(alerts: Alerts, now: int, engine: AsyncEngine) -> None:
             await conn.execute(
                 text("""SELECT id,purchase_type,awaiting_access_at
             FROM transactions WHERE awaiting_access_at IS NOT NULL AND NOT is_test
-            AND awaiting_access_at <= now()-interval '60 seconds'
+            AND awaiting_access_at <= :threshold
             ORDER BY awaiting_access_at""")
+                .bindparams(bindparam("threshold", type_=timestamp_type))
+                .columns(awaiting_access_at=timestamp_type),
+                {"threshold": datetime.fromtimestamp(now - 60, tz=timezone.utc)},
             )
         ).all()
     ids = ", ".join(f"№{r.id}" for r in rows[:5])
@@ -453,16 +457,18 @@ class LocalHealth:
             db = True
         except Exception:
             db = False
-        await alerts.redis.set(
-            HEALTH + "db", "PostgreSQL — " + ("доступен" if db else "нет ответа"), ex=120
-        )
+        backend = "SQLite" if engine.dialect.name == "sqlite" else "PostgreSQL"
+        status = "доступна" if backend == "SQLite" else "доступен"
+        if not db:
+            status = "нет ответа"
+        await alerts.redis.set(HEALTH + "db", f"{backend} — {status}", ex=120)
         await alerts.report(
             "postgres",
             now,
             0 if db else now,
-            "PostgreSQL не отвечает",
+            f"{backend} не отвечает",
             "Бот не смог выполнить проверочный запрос.",
-            "PostgreSQL снова отвечает",
+            f"{backend} снова отвечает",
             60,
         )
         try:

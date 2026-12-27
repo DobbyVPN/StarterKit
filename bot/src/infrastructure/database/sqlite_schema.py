@@ -14,13 +14,13 @@ _SALES_DDL = (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         trial_at DATETIME, configured_at DATETIME, connected_at DATETIME)""",
     """CREATE TABLE release_channels (
-        channel TEXT PRIMARY KEY NOT NULL, version JSON NOT NULL,
+        channel TEXT PRIMARY KEY NOT NULL, version TEXT NOT NULL,
         announce BOOLEAN NOT NULL, published DATETIME NOT NULL,
         notes TEXT NOT NULL, assets JSON NOT NULL)""",
     """CREATE TABLE release_recipients (
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         channel TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT true,
-        version JSON NOT NULL DEFAULT '[]', PRIMARY KEY (user_id, channel))""",
+        version TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id, channel))""",
     """CREATE TABLE key_delays (
         subscription_id INTEGER PRIMARY KEY REFERENCES subscriptions(id) ON DELETE CASCADE,
         warned_at DATETIME, promised_at DATETIME, credited_at DATETIME)""",
@@ -33,6 +33,9 @@ _SALES_DDL = (
 def create_schema(db: Connection) -> None:
     if db.dialect.name != "sqlite":
         raise ValueError("Expected SQLite")
+    # Telegram callbacks can outlive an account. Do not assign deleted IDs again.
+    for table in BaseSql.metadata.tables.values():
+        table.dialect_options["sqlite"]["autoincrement"] = True
     BaseSql.metadata.create_all(db, checkfirst=False)
     for statement in _SALES_DDL:
         db.exec_driver_sql(statement)

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import BigInteger, ForeignKey, Integer, String
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.enums import AuthType, Locale, Role
@@ -13,6 +13,9 @@ from .timestamp import TimestampMixin
 
 class User(BaseSql, TimestampMixin):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("trial_promo_days >= 0", name="users_trial_promo_days_check"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     telegram_id: Mapped[Optional[int]] = mapped_column(

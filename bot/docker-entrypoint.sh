@@ -59,7 +59,9 @@ echo "Asset initialization complete"
 
 echo "Migrating database"
 
-if ! alembic -c src/infrastructure/database/alembic.ini upgrade head; then
+if [ -n "${DATABASE_SQLITE_PATH:-}" ]; then
+    python -m src.infrastructure.database.sqlite_check
+elif ! alembic -c src/infrastructure/database/alembic.ini upgrade head; then
     echo "Database migration failed! Exiting container..."
     exit 1
 fi

@@ -8,8 +8,10 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramRetryAfter
 from aiogram.types import InlineKeyboardMarkup
 from loguru import logger
-from sqlalchemy import text
+from sqlalchemy import ARRAY, JSON, Text, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.infrastructure.database.models.portable import release_version, timestamp_type
 
 from .releases import APP, Release
 
@@ -21,7 +23,7 @@ async def subscribed(db: AsyncSession, user_id: int) -> bool:
     """),
         {"uid": user_id, "channel": APP},
     )
-    return result is not False
+    return result is None or bool(result)
 
 
 async def set_alerts(db: AsyncSession, user_id: int, enabled: bool) -> None:
@@ -29,11 +31,12 @@ async def set_alerts(db: AsyncSession, user_id: int, enabled: bool) -> None:
         text("""
         INSERT INTO release_recipients(user_id,channel,enabled,version)
         VALUES (:uid,:channel,:enabled,coalesce(
-            (SELECT version FROM release_channels WHERE channel=:channel),'{}'))
+            (SELECT version FROM release_channels WHERE channel=:channel),:empty))
         ON CONFLICT (user_id,channel) DO UPDATE SET enabled=excluded.enabled,
-            version=greatest(release_recipients.version,excluded.version)
-    """),
-        {"uid": user_id, "channel": APP, "enabled": enabled},
+            version=CASE WHEN release_recipients.version > excluded.version
+                         THEN release_recipients.version ELSE excluded.version END
+    """).bindparams(bindparam("empty", type_=release_version)),
+        {"uid": user_id, "channel": APP, "enabled": enabled, "empty": []},
     )
     await db.commit()
 
@@ -46,6 +49,9 @@ def in_window(now: datetime | None = None) -> bool:
     return 10 <= local.hour < 22
 
 
+assets_type = ARRAY(Text).with_variant(JSON(), "sqlite")
+
+
 async def remember(db: AsyncSession, release: Release) -> None:
     # First observation of the app establishes a silent baseline. Never roll back.
     await db.execute(
@@ -55,7 +61,11 @@ async def remember(db: AsyncSession, release: Release) -> None:
         ON CONFLICT (channel) DO UPDATE SET version=excluded.version,announce=true,
             published=excluded.published,notes=excluded.notes,assets=excluded.assets
         WHERE release_channels.version < excluded.version
-    """),
+    """).bindparams(
+            bindparam("version", type_=release_version),
+            bindparam("assets", type_=assets_type),
+            bindparam("published", type_=timestamp_type),
+        ),
         {
             "channel": release.repo,
             "version": release.version,
@@ -74,7 +84,7 @@ async def pending(db: AsyncSession, repo: str) -> Release | None:
             text("""
         SELECT version,published,notes,assets FROM release_channels
         WHERE channel=:repo AND announce
-    """),
+    """).columns(version=release_version, assets=assets_type, published=timestamp_type),
             {"repo": repo},
         )
     ).one_or_none()
@@ -94,7 +104,7 @@ def audience(app: bool) -> str:
         + """ AND u.role='USER' AND u.telegram_id<>:owner
         AND u.created_at <= :published AND EXISTS (
             SELECT 1 FROM subscriptions s WHERE s.id=u.current_subscription_id
-            AND s.user_id=u.id AND s.status='ACTIVE' AND s.expire_at>now()
+            AND s.user_id=u.id AND s.status='ACTIVE' AND s.expire_at>CURRENT_TIMESTAMP
             AND s.created_at <= :published
         )"""
     )
@@ -116,6 +126,9 @@ async def deliver(
         "published": release.published,
         "owner": owner,
     }
+    bindings: list[Any] = [bindparam("version", type_=release_version)]
+    if release.repo == APP:
+        bindings.append(bindparam("published", type_=timestamp_type))
     targets = (
         (
             await db.execute(
@@ -124,7 +137,7 @@ async def deliver(
           ON r.user_id=u.id AND r.channel=:channel
         WHERE {eligible} AND (r.user_id IS NULL OR (r.enabled AND r.version < :version))
         ORDER BY u.id LIMIT 40
-    """),
+    """).bindparams(*bindings),
                 params,
             )
         )
@@ -137,9 +150,8 @@ async def deliver(
         params["uid"] = uid
         # Reserve before sending. Concurrent jobs and ambiguous network failures must
         # not deliver twice. Recheck eligibility in case the user opted out.
-        chat = await db.scalar(
+        claimed = await db.scalar(
             text(f"""
-            WITH claimed AS (
                 INSERT INTO release_recipients(user_id,channel,version)
                 SELECT u.id,c.channel,c.version FROM users u,release_channels c
                 WHERE u.id=:uid AND {eligible}
@@ -147,10 +159,13 @@ async def deliver(
                 ON CONFLICT (user_id,channel) DO UPDATE SET version=excluded.version
                 WHERE release_recipients.enabled AND release_recipients.version<excluded.version
                 RETURNING user_id
-            )
-            SELECT telegram_id FROM users JOIN claimed ON users.id=claimed.user_id
-        """),
+        """).bindparams(*bindings),
             params,
+        )
+        chat = (
+            await db.scalar(text("SELECT telegram_id FROM users WHERE id=:uid"), params)
+            if claimed is not None
+            else None
         )
         await db.commit()
         if chat is None:
@@ -180,8 +195,10 @@ async def deliver(
 
 async def release_claim(db: AsyncSession, params: dict[str, Any]) -> None:
     await db.execute(
-        text("""UPDATE release_recipients SET version='{}'
-        WHERE user_id=:uid AND channel=:channel AND version=:version AND enabled"""),
-        params,
+        text("""UPDATE release_recipients SET version=:empty
+        WHERE user_id=:uid AND channel=:channel AND version=:version AND enabled""").bindparams(
+            bindparam("empty", type_=release_version), bindparam("version", type_=release_version)
+        ),
+        {**params, "empty": []},
     )
     await db.commit()

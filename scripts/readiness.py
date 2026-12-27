@@ -73,6 +73,26 @@ def sales_check(row):
 
 
 async def sales_snapshot(env):
+    query = """
+                SELECT CAST(s.access->>'storefront' AS BOOLEAN) AS preview,
+                       CAST(s.access->>'payments_allowed' AS BOOLEAN) AS payments,
+                       EXISTS (SELECT 1 FROM plans p
+                           JOIN plan_durations d ON d.plan_id=p.id
+                           JOIN plan_prices r ON r.plan_duration_id=d.id
+                           WHERE p.is_active AND NOT p.is_trial AND p.availability IN ('ALL','NEW')
+                             AND d.days>0 AND r.price>0 AND r.currency=s.default_currency) AS offer,
+                       EXISTS (SELECT 1 FROM payment_gateways g WHERE g.is_active
+                           AND g.currency=s.default_currency) AS gateway
+                FROM settings s LIMIT 1
+    """
+    if env.get("DATABASE_SQLITE_PATH"):
+        from pathlib import Path
+        import sqlite3
+        from contextlib import closing
+        path = Path(env["DATABASE_SQLITE_PATH"])
+        with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)) as conn:
+            conn.row_factory = sqlite3.Row
+            return conn.execute(query).fetchone()
     db = await asyncpg.connect(
         host=env.get("DATABASE_HOST", "remnashop-db"),
         port=int(env.get("DATABASE_PORT", "5432")),
@@ -82,18 +102,7 @@ async def sales_snapshot(env):
     )
     try:
         async with db.transaction(readonly=True):
-            return await db.fetchrow("""
-                SELECT (s.access->>'storefront')::boolean AS preview,
-                       (s.access->>'payments_allowed')::boolean AS payments,
-                       EXISTS (SELECT 1 FROM plans p
-                           JOIN plan_durations d ON d.plan_id=p.id
-                           JOIN plan_prices r ON r.plan_duration_id=d.id
-                           WHERE p.is_active AND NOT p.is_trial AND p.availability IN ('ALL','NEW')
-                             AND d.days>0 AND r.price>0 AND r.currency=s.default_currency) AS offer,
-                       EXISTS (SELECT 1 FROM payment_gateways g WHERE g.is_active
-                           AND g.currency=s.default_currency) AS gateway
-                FROM settings s LIMIT 1
-            """)
+            return await db.fetchrow(query)
     finally:
         await db.close()
 
@@ -105,7 +114,7 @@ if __name__ == "__main__":
         with build_opener(ProxyHandler({})).open(f"http://127.0.0.1:{port}/health",timeout=4) as response:
             if json.load(response)["status"]!="ok":
                 raise ValueError
-        print("Bot HTTP, PostgreSQL and Redis ready")
+        print("Bot HTTP, sales database and Redis ready")
         stage = "Sales settings. Check database connectivity and migrations"
         if os.getenv("DOBBY_ACCESS_MODE", "sales") == "manual":
             sales = os.getenv("DOBBY_ISOLATED_LIST") == "yes"

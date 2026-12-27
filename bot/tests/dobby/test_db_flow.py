@@ -1,25 +1,20 @@
-"""End-to-end: remnashop use cases on a real Postgres -> DobbyBackend -> exported file.
-
-Runs only when DOBBY_DB_TESTS=1, inside the compose network with migrations applied:
-    see docs/development.md in the repository root.
-"""
-
-# Imports are inside the tests: loading the app modules needs real-looking bot settings,
-# which only the DB test run provides.
+"""End-to-end sales, keys and analytics on temporary SQLite and optional PostgreSQL."""
 # ruff: noqa: PLC0415
 
-import os
 import random
 from datetime import timedelta
 from pathlib import Path
 from typing import AsyncIterator
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import yaml
 from dishka import AsyncContainer, Provider, Scope, make_async_container, provide
+from sqlalchemy import bindparam
 
-pytestmark = pytest.mark.skipif(os.getenv("DOBBY_DB_TESTS") != "1", reason="needs Postgres")
+from src.infrastructure.database.models import Transaction
+from src.infrastructure.database.models.portable import timestamp_type
+from tests.dobby.database import DATABASES, storage
 
 
 class NoopTrigger:
@@ -37,9 +32,9 @@ class RecordingPublisher:
         self.events.append(event)
 
 
-@pytest.fixture
+@pytest.fixture(params=DATABASES)
 async def container(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncContainer]:
     monkeypatch.setenv("DOBBY_EXPORT_PATH", str(tmp_path / "users.sls"))
     monkeypatch.setenv("DOBBY_SUBSCRIPTION_URL_TEMPLATE", "https://sub.example.invalid/{id}")
@@ -65,6 +60,7 @@ async def container(
     container = make_async_container(
         *get_taskiq_providers(),
         TestOverrides(),
+        storage(tmp_path, monkeypatch, request.param),
         context={AppConfig: AppConfig.get(), BgManagerFactory: object()},
         skip_validation=True,
     )
@@ -339,7 +335,9 @@ async def test_trial_conversion(container: AsyncContainer, remaining_hours: int)
             txn.payment_id, TransactionStatus.COMPLETED, [TransactionStatus.PENDING]
         )
         await session.commit()
-        check = text("SELECT awaiting_access_at FROM transactions WHERE payment_id=:id")
+        check = text("SELECT awaiting_access_at FROM transactions WHERE payment_id=:id").bindparams(
+            bindparam("id", type_=Transaction.payment_id.type)
+        )
         assert await session.scalar(check, {"id": txn.payment_id}) is not None
         await (await request.get(PurchaseSubscription)).system(
             PurchaseSubscriptionDto(user, txn, sub)
@@ -441,7 +439,9 @@ async def test_customer_milestones(container: AsyncContainer) -> None:
             await record_event(db, json.dumps(event | {"at": at.isoformat()}))
         assert (
             await db.scalar(
-                text("select connected_at from customer_milestones where user_id=:u"),
+                text("select connected_at from customer_milestones where user_id=:u").columns(
+                    connected_at=timestamp_type
+                ),
                 {"u": user.id},
             )
             == first
@@ -451,23 +451,25 @@ async def test_customer_milestones(container: AsyncContainer) -> None:
         await db.execute(
             text("update subscriptions set is_trial=false where user_id=:u"), {"u": user.id}
         )
-        await db.execute(
-            text("""
-            INSERT INTO transactions (user_id,payment_id,status,is_test,purchase_type,
-                gateway_type,pricing,currency,plan_snapshot)
-            SELECT :u,gen_random_uuid(),'COMPLETED',flag,'RENEW','YOOKASSA',
-                jsonb_build_object('final_amount',amount),'RUB','{}'
-            FROM (VALUES (true,199),(false,0)) AS samples(flag,amount)
-        """),
-            {"u": user.id},
-        )
+        for flag, amount in [(True, 199), (False, 0)]:
+            await db.execute(
+                Transaction.__table__.insert().values(
+                    user_id=user.id,
+                    payment_id=uuid4(),
+                    status="COMPLETED",
+                    is_test=flag,
+                    purchase_type="RENEW",
+                    gateway_type="YOOKASSA",
+                    pricing={"final_amount": amount},
+                    currency="RUB",
+                    plan_snapshot={},
+                )
+            )
         assert await cohort(service, since, datetime_now()) == [1, 1, 1, 1, 0, 0]
         await db.execute(
-            text(
-                "update transactions set is_test=false, "
-                "pricing=jsonb_build_object('final_amount',199) where user_id=:u"
-            ),
-            {"u": user.id},
+            Transaction.__table__.update()
+            .where(Transaction.user_id == user.id)
+            .values(is_test=False, pricing={"final_amount": 199})
         )
         assert await cohort(service, since, datetime_now()) == [1, 1, 1, 1, 1, 1]
         await db.execute(

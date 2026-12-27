@@ -4,6 +4,8 @@
 
 Use a separate bot, database and provider list for each VPN group. Menu labels here are English translations of the default Russian interface.
 
+PostgreSQL remains the default. See the [SQLite rehearsal and recovery guide](sqlite.md) for the opt-in single-host storage path.
+
 ## Prepare the host
 
 On a clean Ubuntu 22.04/24.04 or Debian 12/13 VPS with systemd and Git, clone the release once. Run subsequent commands from this directory.
