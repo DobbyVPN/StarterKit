@@ -8,6 +8,7 @@ import ssl
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 
@@ -26,14 +27,32 @@ def endpoint(url):
     return target
 
 
+class Retried(NamedTuple):
+    value: object
+
+
+def resolve(host, port, family, progress):
+    # The helper makes the retry explicit so recovered DNS errors stay measurable.
+    args = (host, port, family, socket.SOCK_STREAM)
+    progress("dns")
+    try:
+        return socket.getaddrinfo(*args)
+    except socket.gaierror as exc:
+        if exc.errno != socket.EAI_AGAIN:
+            raise
+    except TimeoutError:
+        pass
+    progress("dns")
+    return socket.getaddrinfo(*args)
+
+
 def fetch(url, progress, version=4):
     target = endpoint(url)
     host = target.hostname
     family = socket.AF_INET6 if version == 6 else socket.AF_INET
     phase = "dns"
     try:
-        progress(phase)
-        info = socket.getaddrinfo(host, target.port or 443, family, socket.SOCK_STREAM)
+        info = resolve(host, target.port or 443, family, progress)
         phase = "tcp"
         progress(phase)
         with socket.socket(family, socket.SOCK_STREAM) as raw:
@@ -86,6 +105,8 @@ def bounded(url, version=4):
     try:
         proc = subprocess.run(
             [sys.executable, "-B", __file__, str(version)],
+            # One libc attempt per call, never two nested pairs of retries.
+            env={**os.environ, "RES_OPTIONS": "timeout:1 attempts:1"},
             input=url.encode(),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -93,14 +114,15 @@ def bounded(url, version=4):
         )
     except subprocess.TimeoutExpired as exc:
         lines = (exc.stdout or b"").splitlines()
-        return timed_out(lines[-1].decode() if lines else "")
-    if proc.returncode:
-        return "unknown"
-    result = proc.stdout.decode().splitlines()[-1]
+        result = timed_out(lines[-1].decode() if lines else "")
+    else:
+        lines = proc.stdout.splitlines()
+        result = lines[-1].decode() if lines and not proc.returncode else "unknown"
     try:
-        return ipaddress.ip_address(result)
+        result = ipaddress.ip_address(result)
     except ValueError:
-        return result
+        pass
+    return Retried(result) if lines[:2] == [b"dns", b"dns"] else result
 
 
 def reader(primary, version=4):

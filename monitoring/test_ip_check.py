@@ -141,3 +141,90 @@ class AddressChecks(unittest.TestCase):
                 side_effect=lambda url, version: HOST if "backup" in url else "dns",
             ):
                 self.assertEqual(ip_check.reader("https://main.invalid/")(), pair("dns", HOST))
+
+
+class RetryPolicy(unittest.TestCase):
+    def test_budget_and_retry(self):
+        config = Path(__file__).with_name("resolv.conf").read_text().splitlines()
+        self.assertEqual(
+            config, ["nameserver 127.0.0.53", "options timeout:1 attempts:2"]
+        )
+        for error in (TimeoutError(), socket.gaierror(socket.EAI_AGAIN, "temporary")):
+            stages = []
+            with patch(
+                "ip_check.socket.getaddrinfo", side_effect=[error, ["ok"]]
+            ) as lookup:
+                self.assertEqual(
+                    ip_check.resolve(
+                        "test.invalid", 443, socket.AF_INET, stages.append
+                    ),
+                    ["ok"],
+                )
+                self.assertEqual(lookup.call_count, 2)
+                self.assertEqual(stages, ["dns", "dns"])
+
+    def test_one_success_or_permanent_failure_never_retried(self):
+        for result in (["ok"], socket.gaierror(socket.EAI_NONAME, "permanent")):
+            with patch("ip_check.socket.getaddrinfo", side_effect=[result]) as lookup:
+                if isinstance(result, Exception):
+                    self.assertEqual(
+                        ip_check.fetch("https://test.invalid/", lambda _: None), "dns"
+                    )
+                else:
+                    self.assertEqual(
+                        ip_check.resolve(
+                            "test.invalid", 443, socket.AF_INET, lambda _: None
+                        ),
+                        result,
+                    )
+                self.assertEqual(lookup.call_count, 1)
+
+    def test_no_third_attempt(self):
+        with patch("ip_check.socket.getaddrinfo", side_effect=TimeoutError) as lookup:
+            self.assertEqual(
+                ip_check.fetch("https://test.invalid/", lambda _: None), "dns_timeout"
+            )
+            self.assertEqual(lookup.call_count, 2)
+
+    def test_recovered_retry_preserves_timing_and_exit_check(self):
+        for address, expected in [(EXIT, "ok"), (HOST, "exit")]:
+            proc = subprocess.CompletedProcess(
+                [], 0, stdout=f"dns\ndns\ntcp\ntls\nresponse\n{address}\n".encode()
+            )
+            with patch("ip_check.subprocess.run", return_value=proc) as child:
+                value = ip_check.bounded("https://test.invalid/")
+            self.assertEqual(
+                child.call_args.kwargs["env"]["RES_OPTIONS"], "timeout:1 attempts:1"
+            )
+            self.assertEqual(child.call_args.kwargs["timeout"], 6)
+            result = probe.checked_result(
+                "XRAY", str(EXIT), iter([HOST, value, HOST]).__next__, Backend(), None
+            )
+            self.assertEqual(result.result, expected)
+            self.assertTrue(result.dns_error)
+            self.assertEqual(result.issues, {})
+            with (
+                tempfile.TemporaryDirectory() as tmp,
+                patch.dict("os.environ", DOBBY_PROBE_TIMING="1"),
+            ):
+                probe.emit(Path(tmp), NOW, result)
+                data = json.loads((Path(tmp) / f"{NOW}.json").read_text())
+                self.assertEqual(data["timing"][2], 1)
+                self.assertNotIn(str(address), str(data))
+
+    def test_retry_does_not_hide_later_failure_or_charge_direct_lookup(self):
+        report = probe.Report()
+        self.assertEqual(
+            report.observe(lambda: ip_check.Retried(HOST), "before"), {"primary": HOST}
+        )
+        self.assertFalse(report.dns_error)
+        with patch(
+            "ip_check.subprocess.run",
+            side_effect=subprocess.TimeoutExpired(
+                "helper", 6, output=b"dns\ndns\ntcp\ntls\n"
+            ),
+        ):
+            value = ip_check.bounded("https://test.invalid/")
+        self.assertEqual(report.observe(lambda: value, "vpn"), {})
+        self.assertEqual(report.issues, {"primary": ["vpn", "tls"]})
+        self.assertTrue(report.dns_error)

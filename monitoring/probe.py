@@ -261,6 +261,10 @@ class Report:
             if source not in values:
                 continue
             value = values[source]
+            if isinstance(value, ip_check.Retried):
+                if stage == "vpn":
+                    self.dns_error = True
+                value = value.value
             if isinstance(value, str) or value is None:
                 cause = value if value and re.fullmatch(
                     r"dns|dns_timeout|tcp|tls|response_timeout|http_[1-5][0-9]{2}|invalid", value
