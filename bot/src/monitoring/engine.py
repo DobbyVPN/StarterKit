@@ -218,6 +218,7 @@ def accept(
             record_quality(s, record)
             instability(s, record, timeout)
             s["direct"] = record.get("direct", False)
+            s["warp_off"] = record.get("issues", {}).get("warp") == ["vpn", "off"]
             if result in ("down", "exit") and not s.get("vpn") and s.get("vpn_n", 0) <= 0:
                 s["vpn_start"] = at
             streak(s, "slow", slow_check(record), 3)
@@ -274,6 +275,10 @@ def vpn_detail(profiles: State) -> str:
     if direct:
         details.append("Внешний IP такой же, как без VPN — " + ", ".join(sorted(direct)))
     mismatch = [p for p in affected if profiles[p].get("result") == "exit" and p not in direct]
+    unexpected = [p for p in mismatch if profiles[p].get("warp_off")]
+    if unexpected:
+        details.append("Трафик прошёл без Cloudflare WARP — " + ", ".join(sorted(unexpected)))
+        mismatch = [p for p in mismatch if p not in unexpected]
     if mismatch:
         details.append("Внешний IP отличается от ожидаемого — " + ", ".join(sorted(mismatch)))
     if uncertain:
@@ -391,6 +396,8 @@ def connected(nodes: State, at: int) -> str:
 def single_failure(detail: str) -> tuple[str, str]:
     if detail.startswith("Недоступен профиль —"):
         return "Сбой подключения к VPN", "Дважды подряд не удалось подключиться."
+    if detail.startswith("Трафик прошёл без Cloudflare"):
+        return "Неожиданный маршрут трафика", "Запрос прошёл без Cloudflare WARP."
     if detail.startswith("Внешний IP отличается от ожидаемого —"):
         return (
             "Не удалось подтвердить работу VPN",
@@ -428,6 +435,8 @@ def vpn_title(detail: str) -> str:
         return "VPN недоступен"
     if "Недоступ" in detail:
         return "Часть подключений недоступна"
+    if "Трафик прошёл без Cloudflare" in detail:
+        return "Неожиданный маршрут трафика"
     return "Не удалось подтвердить работу VPN"
 
 

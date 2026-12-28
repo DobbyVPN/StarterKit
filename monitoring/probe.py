@@ -249,7 +249,7 @@ class Report:
     dns_error: bool = False
     direct: bool = False
 
-    def observe(self, read, stage):
+    def observe(self, read, stage, traces=None):
         try:
             values = read()
         except (OSError, ValueError, http.client.HTTPException):
@@ -257,7 +257,8 @@ class Report:
         if not isinstance(values, dict):
             values = {"primary": values}
         valid = {}
-        for source in ("primary", "backup"):
+        sources = ("primary", "backup") if traces is None else ("primary", "backup", "warp")
+        for source in sources:
             if source not in values:
                 continue
             value = values[source]
@@ -265,6 +266,10 @@ class Report:
                 if stage == "vpn":
                     self.dns_error = True
                 value = value.value
+            if isinstance(value, ip_check.Trace):
+                if source == "warp":
+                    traces[stage] = value
+                continue
             if isinstance(value, str) or value is None:
                 cause = value if value and re.fullmatch(
                     r"dns|dns_timeout|tcp|tls|response_timeout|http_[1-5][0-9]{2}|invalid", value
@@ -272,8 +277,10 @@ class Report:
                 if stage == "vpn" and cause in ("dns", "dns_timeout"):
                     self.dns_error = True
                 self.issues.setdefault(source, [stage, cause])
-            else:
+            elif source != "warp":
                 valid[source] = value
+        if traces is not None and stage not in traces:
+            self.issues.setdefault("warp", [stage, "unknown"])
         return valid
 
 
@@ -281,13 +288,39 @@ def check(protocol, expected, read, call=cli, selector=None):
     return checked_result(protocol, expected, read, call, selector).result
 
 
+def check_warp(report, traces, before, tunnel, stable):
+    report.result = "control"
+    direct = any(tunnel.get(key) == before[key] for key in stable)
+    baseline = traces.get("before")
+    restored = traces.get("after")
+    via = traces.get("vpn")
+    if baseline and restored and baseline.ip != restored.ip:
+        report.issues["warp"] = ["after", "changed"]
+    for stage in ("before", "after"):
+        if stage in traces and traces[stage].enabled:
+            report.issues["warp"] = [stage, "baseline"]
+    comparable = baseline and restored and baseline == restored and not baseline.enabled
+    if report.unsafe:
+        return
+    if direct or (comparable and via and via.ip == baseline.ip):
+        report.direct = True
+        report.result = "exit"
+    elif comparable and via and not via.enabled:
+        report.issues["warp"] = ["vpn", "off"]
+        report.result = "exit"
+    elif comparable and via and stable.intersection(tunnel):
+        report.result = "ok"
+
+
 def checked_result(protocol, expected, read, call, selector):
     report = Report()
     try:
         if protocol not in PROTOCOLS or not idle(call("snapshot")):
             return Report(unsafe=True)
-        expected = ip_address(expected)
-        before = report.observe(read, "before")
+        traces = {} if expected == ip_check.WARP else None
+        if traces is None:
+            expected = ip_address(expected)
+        before = report.observe(read, "before", traces)
         if not before:
             report.result = "control"
             return report
@@ -300,12 +333,12 @@ def checked_result(protocol, expected, read, call, selector):
             nonlocal attempted
             attempted = True
             begin = time.monotonic()
-            tunnel.update(report.observe(read, "vpn"))
+            tunnel.update(report.observe(read, "vpn", traces))
             report.response_ms = round((time.monotonic() - begin) * 1000)
             return next(iter(tunnel.values()), None)
 
         result = connect(call, through_vpn, protocol, expected, selector, report)
-        after = report.observe(read, "after")
+        after = report.observe(read, "after", traces)
         stable = before.keys() & after.keys()
         changed = {key for key in stable if before[key] != after[key]}
         for key in changed:
@@ -314,6 +347,11 @@ def checked_result(protocol, expected, read, call, selector):
         # A failed CLI probe and any observed mismatch take precedence over fallback.
         if result == "runtime":
             report.result = "checker"
+        elif traces is not None:
+            if result == "down" and not attempted:
+                report.result = "down"
+            else:
+                check_warp(report, traces, before, tunnel, stable)
         elif any(value != expected for value in tunnel.values()):
             report.result = "exit"
             # Compare the same observer before, during and after the tunnel.

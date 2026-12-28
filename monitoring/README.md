@@ -153,3 +153,19 @@ retain their existing safeguards.
 
 IP-check recovery counts fresh address observations across all VPN profiles
 on the node. It does not confirm the expected exit or close a VPN incident.
+
+### Optional Cloudflare WARP egress (sequential IPv4 checks)
+
+After upgrading both the observer and probe, set `"exit": "cloudflare_warp"`
+only on profiles expected to use WARP. Keep a copy of the original sequence
+for rollback. Literal IPs retain the existing checks. Discovery does not
+infer a WARP policy. Use a probe host without WARP on its direct path.
+
+Each enabled profile also contacts https://www.cloudflare.com/cdn-cgi/trace
+before, during and after connection. Cloudflare sees both source addresses.
+The probe requires off/on/off, a changed trace IP and restored baseline,
+plus a complete independent IP observation showing the same transitions.
+Observers need not agree on the exact egress address. Direct-path evidence
+takes priority. Missing trace evidence alone cannot confirm recovery or
+prove VPN failure. Reports omit addresses and trace bodies. This only tests
+sampled HTTPS traffic and cannot attest to every destination or protocol.
