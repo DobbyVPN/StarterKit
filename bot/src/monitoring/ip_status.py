@@ -109,21 +109,37 @@ def group_reasons(members: State, states: State) -> dict[str, list[str]]:
     return groups
 
 
-def incident(node: State, recovering: bool) -> str:
+def recovery(node: State, profiles: list[str]) -> str:
+    states = node["streams"]
+    members = node["ip_history"]["profiles"]
+    # A verified exit mismatch still proves that the IP service answered.
+    available = [
+        states[k]
+        for k in profiles
+        if states[k].get("result") in ("ok", "exit") and states[k].get("control_n", 0) < 0
+    ]
+    if len(available) != len(profiles):
+        return (
+            "Проверка восстановлена на затронутых подключениях.\n"
+            f"Внешний IP получен для {len(available)} из {len(profiles)} подключений."
+        )
+    status = (
+        "Внешний IP снова определяется."
+        if len(profiles) == 1
+        else f"Внешний IP определён для всех подключений — {len(profiles)} из {len(profiles)}."
+    )
+    if any("DNS" in reason for reason in members.values()) and all(
+        s.get("dns_clear") for s in available
+    ):
+        return "В последней проверке ошибок DNS нет.\n" + status
+    return status
+
+
+def incident(node: State) -> str:
     history = node["ip_history"]
     members = history["profiles"]
     states = node["streams"]
     profiles = "[[icon:plans|📋]] Затронутые профили\n" + ", ".join(sorted(members))
-    if recovering:
-        confirmed = sum(states[k].get("vpn_n") == -2 for k in members)
-        if confirmed == len(members):
-            status = f"[[icon:shield|🛡️]] VPN работает — {confirmed} из {len(members)} профилей."
-            return f"{status}\nДве проверки подряд прошли успешно.\n\n{profiles}"
-        return (
-            f"[[icon:status_warn|⚠️]] VPN прошёл проверку на {confirmed} из {len(members)} профилей."
-            f"\nДля остальных пока нет двух успешных проверок подряд.\n\n{profiles}"
-        )
-
     groups = group_reasons(members, states)
     lines = []
     if any(states[k].get("result") == "control" for k in members):
@@ -140,16 +156,16 @@ def incident(node: State, recovering: bool) -> str:
     return "\n\n".join(lines)
 
 
-def ip_card(node: State, detail: str, at: int) -> str:
+def ip_card(node: State, detail: str, at: int, name: str, profiles: list[str]) -> str:
     history = node["ip_history"]
     title = "[[icon:status_warn|⚠️]] Не удалось проверить внешний IP"
     footer = f"Начало сбоя — {stamp(history['start'])}\nПоследняя проверка — {stamp(at)}"
     if not detail:
-        title = "[[icon:status_check|✅]] Проверка внешнего IP снова работает"
+        title = "[[icon:status_check|✅]] Проверка внешнего IP восстановлена"
         at = history["last"]
         elapsed = duration(at - history["start"])
         footer = f"[[icon:clock|🕓]] Сбой длился {elapsed}\nВосстановлено — {stamp(at)}"
-        detail = incident(node, True)
+        detail = recovery(node, profiles)
     elif detail.startswith(WAITING) and MISSING not in detail:
         title = "[[icon:search|🔍]] Внешний IP снова виден"
         footer = f"Проверка — {stamp(at)}"
@@ -162,4 +178,5 @@ def ip_card(node: State, detail: str, at: int) -> str:
             safe = f"<b>{safe}</b>"
         lines.append(safe)
     body = "\n".join(lines)
-    return f"<b>{title}</b>\n\n<blockquote>{body}</blockquote>\n\n{footer}"
+    heading = f"<b>{title}</b>\n[[icon:net|🌐]] {escape(name)}"
+    return f"{heading}\n\n<blockquote>{body}</blockquote>\n\n{footer}"

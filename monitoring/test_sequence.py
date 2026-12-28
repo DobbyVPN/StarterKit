@@ -166,7 +166,7 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("⚠️ Не удалось проверить внешний IP", cards[0])
         self.assertIn("🔍 До подключения к VPN", cards[0])
         self.assertIn("🔍 Внешний IP снова виден", cards[-2])
-        self.assertIn("✅ Проверка внешнего IP снова работает", cards[-1])
+        self.assertIn("✅ Проверка внешнего IP восстановлена", cards[-1])
         self.assertNotIn("Узел", "".join(cards))
         self.assertNotIn("Начало сбоя", "".join(cards[-2:]))
         self.assertIn("Начало сбоя — 📅 15.01.2027   🕓 11:00 МСК", cards[0])
@@ -176,8 +176,7 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("IP получен", events[-2][0])
         self.assertNotIn("DNS", events[-2][0])
         self.assertIn("6 из 6", events[-1][0])
-        for key in self.jobs:
-            self.assertIn(key, events[-1][0])
+        self.assertNotIn("VPN работает", events[-1][0])
         self.assertNotIn(str(HOST), str(events))
         self.assertNotIn("Сбой подключения", str(events))
 

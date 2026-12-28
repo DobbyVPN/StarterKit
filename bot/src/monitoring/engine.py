@@ -171,6 +171,10 @@ def update_control(s: State, stream: str, record: State) -> None:
     if stream == "HTTPS":
         streak(s, "control", None if result == "checker" else result == "control")
         return
+    dns_error = any(
+        cause in ("dns", "dns_timeout") for _, cause in record.get("issues", {}).values()
+    )
+    s["dns_clear"] = not dns_error
     if record.get("unverified"):
         result = "control"
     if result == "control":
