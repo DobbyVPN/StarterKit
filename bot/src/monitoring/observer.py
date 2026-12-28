@@ -148,7 +148,7 @@ def reduce_batch(node: State, sources: State, batch: list[tuple[int, str, State]
         if profile(key):
             remember(node, key)
             if "ip_history" in node and streams[key].get("control"):
-                pending["control"] = [incident(node, False), at]
+                pending["control"] = [incident(node), at]
         for kind, detail in problems(streams).items():
             if kind == "control":
                 continue
@@ -178,7 +178,7 @@ def observe(node: State, sources: State, folder: Path, now: int) -> None:
     if "ip_history" in node:
         members = node["ip_history"]["profiles"]
         if any(streams[k].get("control_n") != -2 for k in members):
-            node["current"]["control"] = incident(node, False)
+            node["current"]["control"] = incident(node)
     # A missing feed never closes an incident on stale good samples.
     for key, old in node.get("sent", {}).items():
         if streams.get(key, {}).get("metrics"):
@@ -228,7 +228,7 @@ def save(path: Path, state: State) -> None:
 
 def message(node: State, name: str, kind: str, detail: str, at: int) -> str:
     if kind == "control" and "ip_history" in node:
-        return ip_card(node, detail, at)
+        return ip_card(node, detail, at, name, [k for k in node["streams"] if profile(k)])
     return text(name, kind, detail, at, node["streams"])
 
 

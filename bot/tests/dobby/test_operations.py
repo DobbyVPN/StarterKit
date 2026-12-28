@@ -59,6 +59,7 @@ async def test_one_card_across_restart_and_new_notification_at_threshold():
     await tick(61, 1)
     await tick(62, 2)
     assert bot.send_message.call_count == 1
+    assert bot.send_message.call_args.kwargs["protect_content"] is False
     assert bot.edit_message_text.call_args.kwargs["message_id"] == 41
     assert "1970" in bot.edit_message_text.call_args.kwargs["text"]
     await tick(900, 2)

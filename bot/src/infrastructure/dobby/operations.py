@@ -88,7 +88,7 @@ class Alerts:
             chat_id=self.owner,
             text=body,
             parse_mode="HTML",
-            protect_content=True,
+            protect_content=False,
             request_timeout=8,
         )
         return msg.message_id

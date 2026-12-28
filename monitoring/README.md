@@ -143,3 +143,11 @@ Intermittent failures require at least ten conclusive attempts in the last
 hour, at least three distinct failed runs and at least 20% failed attempts
 per profile. IP mismatches and inconclusive checks do not count as outages.
 Five consecutive good checks clear the instability warning.
+
+New monitoring alerts in the configured room and operational alerts to the
+owner allow forwarding subject to the chat's own restrictions. Existing
+messages keep their original protection. Private account and receipt messages
+retain their existing safeguards.
+
+IP-check recovery counts fresh address observations across all VPN profiles
+on the node. It does not confirm the expected exit or close a VPN incident.

@@ -343,13 +343,52 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("DNS", self.events[-1][0])
         for t in (100, 120):
             await self.step(t, **dict.fromkeys(names[1:], "exit"))
-        recovery, = [body for body, _ in self.events if "Проверка внешнего IP снова работает" in body]
-        self.assertIn("1 из 6", recovery)
+        recovery, = [body for body, _ in self.events if "Проверка внешнего IP восстановлена" in body]
+        self.assertIn("6 из 6", recovery)
         self.assertIn("Сбой длился 2 минуты", recovery)
         self.assertIn("11:02 МСК", recovery)
         self.assertFalse(any("Все подключения работают" in body for body, _ in self.events))
-        for key in names:
-            self.assertIn(key, recovery)
+        self.assertNotIn("VPN прошёл", recovery)
+
+    async def test_four_dns_failures_six_unexpected_addresses(self):
+        names = [f"XRAY.{c}" for c in "abcdef"]
+        self.setup_plan(dict.fromkeys(names, 30) | {"HTTPS": 30})
+        for t in (0, 30, 60, 90):
+            samples = dict.fromkeys(names, "exit")
+            if t < 60:
+                samples.update(dict.fromkeys(names[:4], {
+                    "at": NOW + t, "result": "control",
+                    "issues": {"primary": ["vpn","dns"], "backup": ["vpn","dns"]},
+                }))
+            await self.step(t, HTTPS="ok", **samples)
+        recovery, = [body for body, _ in self.events if "Проверка внешнего IP восстановлена" in body]
+        self.assertIn("6 из 6", recovery)
+        self.assertIn("ошибок DNS нет", recovery)
+        self.assertIn("vpn-a", recovery)
+        self.assertNotIn("VPN", recovery)
+        node = json.loads((self.store / "monitor.json").read_text())["nodes"]["vpn-a"]
+        self.assertIn("vpn", node["sent"])
+        self.assertNotIn("control", node["sent"])
+
+    async def test_fallback_dns_error_suppresses_dns_all_clear(self):
+        for t in (0,30,60,90):
+            await self.step(t, XRAY={"at":NOW+t,"result":"control" if t<60 else "ok",
+                                     "issues":{"primary":["vpn","dns_timeout"]}})
+        self.assertIn("Проверка внешнего IP восстановлена",self.events[-1][0])
+        self.assertNotIn("ошибок DNS нет",self.events[-1][0])
+
+    async def test_partial_ip_recovery_does_not_imply_all_addresses_known(self):
+        self.setup_plan({"XRAY.a":30,"XRAY.b":30,"XRAY.c":30})
+        for t in (0,30,60,90):
+            await self.step(t, **{
+                "XRAY.a": {"at":NOW+t,"result":"control" if t<60 else "ok",
+                           "issues":{"primary":["vpn","dns"]}},
+                "XRAY.b":"down", "XRAY.c":"ok",
+            })
+        card, = [body for body, _ in self.events if "Проверка внешнего IP восстановлена" in body]
+        self.assertIn("2 из 3",card)
+        self.assertNotIn("ошибок DNS нет",card)
+        self.assertNotIn("для всех",card)
 
     async def test_unknown_does_not_close_or_trigger_vpn_alarm(self):
         for t in (0, 30):
@@ -359,7 +398,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             await self.step(t, XRAY=result)
         self.assertFalse(any("Восстановлено —" in body for body, _ in self.events))
         await self.step(150, XRAY="ok")
-        self.assertIn("Проверка внешнего IP снова работает", self.events[-1][0])
+        self.assertIn("Проверка внешнего IP восстановлена", self.events[-1][0])
 
     async def test_fallback_is_not_an_outage(self):
         for t in (0, 30):

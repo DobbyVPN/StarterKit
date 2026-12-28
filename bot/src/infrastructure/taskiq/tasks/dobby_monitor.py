@@ -71,7 +71,7 @@ class Topic:
             **thread,
             text=body,
             parse_mode="HTML",
-            protect_content=True,
+            protect_content=False,
         )
         if msg.chat.id != chat or msg.message_thread_id != topic:
             raise ValueError
