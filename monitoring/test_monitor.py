@@ -296,12 +296,12 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         for t in (0, 30, 60):
             await self.step(t, XRAY="selection")
         self.assertEqual(len(self.events), 1)
-        self.assertIn("Выбор профиля", self.events[0][0])
+        self.assertIn("Проверьте подписку мониторинга", self.events[0][0])
         self.assertNotIn("VPN", self.events[0][0])
         await self.step(90, XRAY="ok")
         await self.step(120, XRAY="ok")
         self.assertEqual(len(self.events), 2)
-        self.assertIn("восстановлено", self.events[-1][0])
+        self.assertIn("снова доступен", self.events[-1][0])
 
     async def test_selection_does_not_close_outage(self):
         for t in (0, 30):
@@ -319,11 +319,11 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         await self.step(30, XRAY="down", OUTLINE="down")
         await self.step(60, XRAY="down", OUTLINE="down")
         await self.step(90, XRAY="down", OUTLINE="down")
-        self.assertEqual([e[1] for e in self.events], [None, 1])
+        self.assertEqual([e[1] for e in self.events], [None, None])
         self.assertIn("OUTLINE", self.events[-1][0])
         await self.step(120, XRAY="ok", OUTLINE="ok")
         await self.step(150, XRAY="ok", OUTLINE="ok")
-        self.assertEqual(sum(mid is None for _, mid in self.events), 2)
+        self.assertEqual(sum(mid is None for _, mid in self.events), 3)
         self.assertIn("восстановлено", self.events[-1][0])
 
     async def test_control_history_survives_partial_recovery_and_delayed_delivery(self):
@@ -400,10 +400,10 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         await self.step(151, XRAY={"at": NOW, "result": "ok"})
         await self.step(180)
         self.assertEqual(len(self.events), 1)
-        self.assertIn("Проверяющий", self.events[0][0])
+        self.assertIn("Нет свежих результатов проверки", self.events[0][0])
         await self.step(190, XRAY="ok")
         await self.step(220, XRAY="ok")
-        self.assertIn("восстановлено", self.events[-1][0])
+        self.assertIn("снова получает результаты", self.events[-1][0])
 
     async def test_failed_delivery_and_unapproved_change(self):
         self.delivery_failed = True
@@ -522,7 +522,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             await self.step(i, **{"XRAY.a": "down", "XRAY.b": "down"})
         self.assertEqual(len(self.events), 2)
         self.assertIn("все проверенные подключения", self.events[-1][0])
-        self.assertEqual(self.events[-1][1], 1)
+        self.assertIsNone(self.events[-1][1])
         await self.step(150, **{"XRAY.a": "control", "XRAY.b": "down"})
         self.assertNotIn("все проверенные", self.events[-1][0])
         self.assertIn("Нет подтверждения — XRAY.a", self.events[-1][0])
@@ -542,10 +542,61 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.setup_plan({"HTTPS": 15, "XRAY.a": 30, "XRAY.b": 30})
         for t in (0, 30):
             await self.step(t, **{"HTTPS": "control", "XRAY.a": "exit", "XRAY.b": "checker"})
-        self.assertTrue(any("Выход не подтверждён" in msg for msg, _ in self.events))
+        self.assertTrue(any("Внешний IP отличается от ожидаемого" in msg for msg, _ in self.events))
         self.assertFalse(
             any("Сервис недоступен" in msg or "все проверенные" in msg for msg, _ in self.events)
         )
+
+    async def test_partial_recovery_and_retry(self):
+        self.setup_plan({"XRAY.a": 30, "XRAY.b": 30})
+        with patch.dict("os.environ", {"DOBBY_MONITOR_LABELS": '{"XRAY.b":"VLESS <gRPC>"}'}):
+            for i, status in enumerate(["down", "down", "ok", "ok"]):
+                await self.step(30*i, **{"XRAY.a":status, "XRAY.b":"down"})
+            self.assertIn("VPN частично восстановлен", self.events[-1][0])
+            self.assertIn("VLESS &lt;gRPC&gt;", self.events[-1][0])
+            self.assertEqual(self.events[-1][1], 1)
+            await self.step(120, **{"XRAY.a":"ok","XRAY.b":"ok"})
+            self.delivery_failed = True
+            self.assertEqual(await self.step(150, **{"XRAY.a":"ok","XRAY.b":"ok"}),1)
+            self.delivery_failed = False
+            await self.step(155)
+            await self.step(160)
+            self.assertIn("Все подключения работают", self.events[-1][0])
+            self.assertIn("Сбой длился 2 минуты", self.events[-1][0])
+            self.assertEqual(sum(mid is None for _,mid in self.events), 2)
+
+    async def test_mismatch_then_direct_then_full_outage(self):
+        for t in (0,30):
+            await self.step(t, XRAY="exit")
+        self.assertIn("отличается от ожидаемого",self.events[0][0])
+        self.assertNotIn("в обход",self.events[0][0])
+        await self.step(60, XRAY={"at":NOW+60,"result":"exit","direct":True})
+        self.assertIn("в обход VPN",self.events[-1][0])
+        for t in (90,120,150):
+            await self.step(t,XRAY="down")
+        self.assertIsNone(self.events[-1][1])
+        self.assertEqual(len(self.events),3)
+
+    async def test_one_hour_reminder_once(self):
+        self.setup_plan({"XRAY":600})
+        for i in range(10):
+            await self.step(i*600,XRAY="exit")
+        self.assertEqual([mid for _,mid in self.events],[None,None])
+        self.assertIn("Напоминание",self.events[-1][0])
+
+    async def test_intermittent_failure_requires_evidence(self):
+        for t,result in enumerate(["ok"]*5+["down","ok","down","ok","down"]):
+            await self.step(t*30, XRAY=result)
+        self.assertEqual(len(self.events),1)
+        self.assertIn("нестабильно",self.events[-1][0])
+        for t in range(10,14):
+            await self.step(t*30,XRAY="ok")
+        self.assertEqual(len(self.events),1)
+        await self.step(420,XRAY="ok")
+        self.assertIn("стабилизировалось",self.events[-1][0])
+        for t in range(15,35):
+            await self.step(t*30,XRAY="control" if t%2 else "ok")
+        self.assertEqual(len(self.events),2)
 
     async def test_pilot_paths_are_independent(self):
         spec = json.loads(Path(__file__).with_name("pilot.example.json").read_text())

@@ -27,6 +27,7 @@ from .engine import (
 from .history import transition
 from .ip_status import incident, ip_card, remember
 from .metrics import label, validate_rule
+from .notices import annotate, named, vpn_state
 
 Publish = Callable[[int, int | None, str, int | None], Awaitable[int]]
 
@@ -196,6 +197,15 @@ def track_incidents(node: State, now: int) -> None:
             title = "Сбой VPN"
         if key in current or key in pending:
             start = pending[key][1] if key in pending else now
+            if key == "vpn":
+                start = min(
+                    [start]
+                    + [
+                        s["vpn_start"]
+                        for s in node.get("streams", {}).values()
+                        if s.get("vpn") and "vpn_start" in s
+                    ]
+                )
             if key == "control":
                 start = node.get("ip_history", {}).get("start", start)
             # A failed Telegram send can leave a transient symptom pending for many ticks.
@@ -237,22 +247,47 @@ async def deliver(
         if kind == "control" and kind in node["current"] and "ip_history" in node:
             at = node["ip_history"]["last"]
         refresh = kind == "control" and detail and at // 60 != old.get("minute")
-        if detail == old.get("detail", "") and not refresh:
+        affected, total = vpn_state(node)
+        active = node.get("history", {}).get("active", {}).get(kind)
+        start = old.get("started") or (active[1] if active else at)
+        escalate = kind == "vpn" and total and bool(old) and not old.get("total", False)
+        reminder = (
+            kind == "vpn"
+            and bool(old)
+            and bool(detail)
+            and not old.get("reminded")
+            and now - start >= 3600
+            and not escalate
+            and any(node["streams"][k].get("result") in ("down", "exit") for k in affected)
+        )
+        if detail == old.get("detail", "") and not (refresh or escalate or reminder):
             node["pending"].pop(kind, None)
             continue
         body = message(node, name, kind, detail, at)
+        if kind == "vpn":
+            body = annotate(body, old, affected, start, at, not detail, reminder)
+        body = named(body)
         try:
             mid = await publish(
                 plan.chat,
                 plan.topic,
                 body,
-                old.get("id") if detail else None,
+                old.get("id") if detail and not (escalate or reminder) else None,
             )
         except Exception:
             errors += 1
             continue
         if detail:
             sent[kind] = {"id": mid, "detail": detail, "minute": at // 60}
+            if kind == "vpn":
+                sent[kind].update(
+                    started=start,
+                    affected=affected,
+                    total=total or (old.get("total", False) and affected == old.get("affected")),
+                    reminded=bool(
+                        reminder or old.get("reminded") or (escalate and now - start >= 3600)
+                    ),
+                )
         else:
             sent.pop(kind, None)
             if kind == "control":

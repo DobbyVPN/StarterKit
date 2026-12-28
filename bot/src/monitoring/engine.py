@@ -7,7 +7,7 @@ from typing import Any
 
 from .ip_status import explain, valid_issues
 from .metrics import label, measure, symptom, valid_value
-from .quality import record_quality
+from .quality import instability, record_quality
 
 State = dict[str, Any]
 PROTOCOLS = ("OUTLINE", "XRAY", "TRUST_TUNNEL")
@@ -15,10 +15,11 @@ CT = "conntrack"
 MSK = timezone(timedelta(hours=3))
 KINDS = {
     "vpn": "VPN",
-    "slow": "Медленная проверка VPN",
+    "slow": "VPN отвечает медленно",
+    "unstable": "VPN работает нестабильно",
     "https": "Внешний HTTPS-сервис",
-    "checker": "Проверяющий",
-    "selection": "Выбор профиля",
+    "checker": "Нет свежих результатов проверки",
+    "selection": "Проверьте подписку мониторинга",
     "control": "Не удалось проверить внешний IP",
     "reference": "Не удалось проверить контрольный HTTPS-сервис",
     CT: "Conntrack",
@@ -39,15 +40,25 @@ def natural(value: Any) -> bool:
     return type(value) is int and 0 <= value < 2**64
 
 
+def valid_direct(stream: str, record: State) -> bool:
+    return "direct" not in record or (
+        profile(stream)
+        and record["direct"] is True
+        and record.get("result") == "exit"
+        and "unverified" not in record
+    )
+
+
 def valid(stream: str, record: State) -> bool:
     if not natural(record.get("at")):
         return False
     if external(stream):
         if stream == "HTTPS" and record.get("result") in ("exit", "selection"):
             return False
-        if "issues" in record:
-            if stream == "HTTPS" or not valid_issues(record["issues"]):
-                return False
+        if not valid_direct(stream, record):
+            return False
+        if "issues" in record and (stream == "HTTPS" or not valid_issues(record["issues"])):
+            return False
         if "unverified" in record and not (
             record["unverified"] is True
             and "issues" in record
@@ -64,9 +75,10 @@ def valid(stream: str, record: State) -> bool:
                 and data[2] <= 1
             ):
                 return False
-        return set(record) - {"issues", "unverified", "timing"} == {"at", "result"} and record[
-            "result"
-        ] in (
+        return set(record) - {"issues", "unverified", "timing", "direct"} == {
+            "at",
+            "result",
+        } and record["result"] in (
             "ok",
             "down",
             "exit",
@@ -200,6 +212,10 @@ def accept(
         streak(s, "checker", result == "checker")
         if profile(stream):
             record_quality(s, record)
+            instability(s, record, timeout)
+            s["direct"] = record.get("direct", False)
+            if result in ("down", "exit") and not s.get("vpn") and s.get("vpn_n", 0) <= 0:
+                s["vpn_start"] = at
             streak(s, "slow", slow_check(record), 3)
             streak(
                 s, "selection", None if result in ("checker", "control") else result == "selection"
@@ -248,9 +264,14 @@ def vpn_detail(profiles: State) -> str:
         details.append(title + " — " + ", ".join(sorted(down)))
     if confirming:
         details.append("Ожидаем повторную проверку — " + ", ".join(sorted(confirming)))
-    mismatch = [p for p in affected if profiles[p].get("result") == "exit"]
+    direct = [
+        p for p in affected if profiles[p].get("result") == "exit" and profiles[p].get("direct")
+    ]
+    if direct:
+        details.append("Внешний IP такой же, как без VPN — " + ", ".join(sorted(direct)))
+    mismatch = [p for p in affected if profiles[p].get("result") == "exit" and p not in direct]
     if mismatch:
-        details.append("Выход не подтверждён — " + ", ".join(sorted(mismatch)))
+        details.append("Внешний IP отличается от ожидаемого — " + ", ".join(sorted(mismatch)))
     if uncertain:
         details.append("Нет подтверждения — " + ", ".join(sorted(uncertain)))
     return "\n".join(details)
@@ -262,9 +283,17 @@ def probe_problems(streams: State) -> dict[str, str]:
     if detail:
         result["vpn"] = detail
     probes = {key: s for key, s in streams.items() if external(key)}
+    unstable = [k for k, s in probes.items() if s.get("unstable")]
+    if unstable:
+        result["unstable"] = "За последний час связь прерывалась несколько раз.\n" + ", ".join(
+            sorted(unstable)
+        )
     selection = sorted(p for p, s in probes.items() if s.get("selection"))
     if selection:
-        result["selection"] = "Проверьте выбор профиля — " + ", ".join(selection)
+        result["selection"] = (
+            "Не удалось выбрать профиль. Проверьте доступ к подписке и состав подключений.\n"
+            + ", ".join(selection)
+        )
     checker = sorted(k for k, s in probes.items() if s.get("checker"))
     if checker:
         result["checker"] = ", ".join(
@@ -358,8 +387,13 @@ def connected(nodes: State, at: int) -> str:
 def single_failure(detail: str) -> tuple[str, str]:
     if detail.startswith("Недоступен профиль —"):
         return "Сбой подключения к VPN", "Дважды подряд не удалось подключиться."
-    if detail.startswith("Выход не подтверждён —"):
-        return "Выход через VPN не подтверждён", "Проверьте IP-адрес выхода и настройки профиля."
+    if detail.startswith("Внешний IP отличается от ожидаемого —"):
+        return (
+            "Не удалось подтвердить работу VPN",
+            "Внешний IP отличается от ожидаемого. Проверьте настройки маршрутизации.",
+        )
+    if detail.startswith("Внешний IP такой же"):
+        return "Трафик может идти в обход VPN", "После подключения внешний IP не изменился."
     return "Статус VPN пока неизвестен", "После сбоя нет свежего результата проверки."
 
 
@@ -368,29 +402,56 @@ def text(node: str, kind: str, detail: str, at: int, streams: State) -> str:
     heading = KINDS[kind] if kind in KINDS else label(kind)
     icon = "[[icon:status_warn|⚠️]]" if detail else "[[icon:shield|🛡️]]"
     title = heading if detail else f"{heading} — восстановлено"
-    profiles = [key for key in streams if profile(key)]
+    if not detail and kind == "unstable":
+        title = "Соединение стабилизировалось"
+        detail = "Пять проверок подряд прошли успешно."
+    if not detail and kind == "selection":
+        title = "Профиль снова доступен для проверки"
+    if not detail and kind == "checker":
+        title = "Мониторинг снова получает результаты"
     if kind == "slow" and not detail:
         title = "Время проверки VPN вернулось в норму"
         detail = "Две успешные проверки подряд без задержки."
     if kind == "vpn":
-        title = "Сбой подключения к VPN"
-        if len(profiles) == 1:
-            protocol = profiles[0].partition(".")[0]
-            names = {"XRAY": "Xray", "OUTLINE": "Outline", "TRUST_TUNNEL": "TrustTunnel"}
-            node += f" ({names[protocol]})"
-        if not detail:
-            title = "Подключение к VPN восстановлено"
-            detail = "Две проверки подряд прошли успешно."
-            if len(profiles) > 1 and all(streams[k].get("result") == "ok" for k in profiles):
-                title = summary([streams[k] for k in profiles])
-                detail = "Подключение восстановлено. Две проверки подряд прошли успешно."
-        elif detail.startswith("Ожидаем повторную проверку —") and "\n" not in detail:
-            title = "Первая проверка прошла"
-            icon = "[[icon:search|🔍]]"
-            if len(profiles) == 1:
-                detail = "Связь появилась. Ждём вторую успешную проверку."
-        elif len(profiles) == 1:
-            title, detail = single_failure(detail)
-        elif any(streams[k].get("vpn") for k in profiles):
+        return vpn_card(node, detail, at, streams, icon)
+    return card(icon, title, node, detail, at)
+
+
+def vpn_title(detail: str) -> str:
+    if "Внешний IP такой же" in detail:
+        return "Трафик может идти в обход VPN"
+    if detail.startswith("Недоступны все"):
+        return "VPN недоступен"
+    if "Недоступ" in detail:
+        return "Часть подключений недоступна"
+    return "Не удалось подтвердить работу VPN"
+
+
+def vpn_card(node: str, detail: str, at: int, streams: State, icon: str) -> str:
+    profiles = [key for key in streams if profile(key)]
+    title = "Сбой подключения к VPN"
+    if len(profiles) == 1:
+        protocol = profiles[0].partition(".")[0]
+        names = {"XRAY": "Xray", "OUTLINE": "Outline", "TRUST_TUNNEL": "TrustTunnel"}
+        node += f" ({names[protocol]})"
+    if not detail:
+        title = "Подключение к VPN восстановлено"
+        detail = "Две проверки подряд прошли успешно."
+        if len(profiles) > 1:
+            title = "Восстановлены ранее недоступные подключения"
+            detail = summary([streams[k] for k in profiles])
+        if len(profiles) > 1 and all(streams[k].get("result") == "ok" for k in profiles):
             title = summary([streams[k] for k in profiles])
+            detail = "Подключение восстановлено. Две проверки подряд прошли успешно."
+    elif detail.startswith("Ожидаем повторную проверку —") and "\n" not in detail:
+        title = "Первая проверка прошла"
+        icon = "[[icon:search|🔍]]"
+        if len(profiles) == 1:
+            detail = "Связь появилась. Ждём вторую успешную проверку."
+    elif len(profiles) == 1:
+        title, detail = single_failure(detail)
+    elif any(streams[k].get("vpn") for k in profiles):
+        status = summary([streams[k] for k in profiles])
+        title = vpn_title(detail)
+        detail = status + "\n" + detail
     return card(icon, title, node, detail, at)

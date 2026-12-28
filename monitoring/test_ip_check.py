@@ -28,6 +28,22 @@ class AddressChecks(unittest.TestCase):
         self.assertFalse(backend.live)
         return result
 
+    def test_direct_evidence_is_comparable_and_private(self):
+        from ipaddress import ip_address
+        third = ip_address("192.0.2.3")
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self.run_check(HOST, HOST, HOST)
+            probe.emit(Path(tmp), NOW, result)
+            row = json.loads((Path(tmp) / f"{NOW}.json").read_text())
+            self.assertEqual(row, {"at": NOW, "result": "exit", "direct": True})
+            self.assertTrue(valid("XRAY", row))
+            self.assertFalse(valid("XRAY", row | {"direct": 1}))
+            self.assertFalse(valid("XRAY", row | {"result": "ok"}))
+            self.assertFalse(valid("HTTPS", row))
+        self.assertFalse(self.run_check(HOST, third, HOST).direct)
+        self.assertFalse(self.run_check(HOST, HOST, third).direct)
+        self.assertFalse(self.run_check(pair(HOST, "tcp"), pair("tcp", HOST), pair(HOST, HOST)).direct)
+
     def test_backup_covers_only_a_complete_path(self):
         for source in ("primary", "backup"):
             samples = [pair(ip, ip) for ip in (HOST, EXIT, HOST)]

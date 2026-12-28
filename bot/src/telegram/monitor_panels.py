@@ -14,6 +14,7 @@ from src.core.branding import ICONS, personalize
 from src.infrastructure.dobby.health import HEALTH, extended
 from src.monitoring.engine import timestamp
 from src.monitoring.history import HISTORY, entries
+from src.monitoring.notices import profile_labels
 from src.monitoring.route import activation, approval_key, configured
 from src.monitoring.status import status_key
 
@@ -79,18 +80,16 @@ def resources(host: str, charts: bool) -> list[str]:
 
 
 def display_profiles(profiles: list[list[Any]]) -> list[str]:
-    try:
-        labels = json.loads(os.getenv("DOBBY_MONITOR_LABELS", "{}"))
-        if not isinstance(labels, dict):
-            labels = {}
-    except ValueError:
-        labels = {}
+    labels = profile_labels()
     rows = []
     for key, result, failing in profiles:
         name = escape(str(labels.get(key, key))[:45])
         ok = result == "ok" and not failing
         state = {
-            "exit": "неожиданный выход",
+            "exit": "внешний IP отличается от ожидаемого",
+            "direct": "IP совпадает с адресом без VPN",
+            "selection": "проверьте подписку мониторинга",
+            "missing": "нет свежих данных",
             "down": "нет соединения",
             "ok": "проверяем восстановление",
             "control": "не удалось проверить IP",

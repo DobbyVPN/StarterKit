@@ -31,7 +31,11 @@ def snapshot(plan: Plan, store: Path, now: int, panel: State | None = None) -> s
             at=now,
             last=max((s.get("at", 0) for s in streams), default=0) or now,
             profiles=[
-                [key, s.get("result"), bool(s.get("vpn"))]
+                [
+                    key,
+                    "direct" if s.get("direct") and s.get("result") == "exit" else s.get("result"),
+                    bool(s.get("vpn")),
+                ]
                 for node in state["nodes"].values()
                 for key, s in node["streams"].items()
                 if profile(key)
