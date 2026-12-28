@@ -247,6 +247,7 @@ class Report:
     connect_ms: int = 0
     response_ms: int | None = None
     dns_error: bool = False
+    direct: bool = False
 
     def observe(self, read, stage):
         try:
@@ -311,6 +312,10 @@ def checked_result(protocol, expected, read, call, selector):
             report.result = "checker"
         elif any(value != expected for value in tunnel.values()):
             report.result = "exit"
+            # Compare the same observer before, during and after the tunnel.
+            report.direct = not report.unsafe and any(
+                tunnel.get(key) == before[key] for key in stable
+            )
         elif result == "down" and not attempted:
             report.result = "down"
         elif report.unsafe or not stable.intersection(tunnel):
@@ -357,6 +362,8 @@ def emit(folder, at, result):
         row["result"] = result.result
         if os.getenv("DOBBY_PROBE_TIMING") == "1" and result.response_ms is not None:
             row["timing"] = [result.connect_ms, result.response_ms, int(result.dns_error)]
+        if result.direct and result.result == "exit":
+            row["direct"] = True
         if result.issues:
             row["issues"] = result.issues
             if result.unsafe and result.result in ("exit", "down"):

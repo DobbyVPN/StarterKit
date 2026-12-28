@@ -124,3 +124,22 @@ recoveries and active alerts in Redis. Both start at upgrade time. Redis
 outages can only be recorded on recovery if the bot stayed running.
 Notification edits do not create new incidents. The history is not a delivery
 receipt, an audit log or a reconstruction of past Telegram messages.
+
+### VPN incident messages
+
+Deploy the bot before updating probes. A probe may add only the boolean
+`direct: true` to an exit mismatch when the same observer saw the same
+address before, during and after a stable check. This warns about a possible
+bypass. Other unexpected addresses remain unverified, including dynamic exits.
+No addresses are stored. Use DOBBY_MONITOR_LABELS for public profile names.
+
+The bot edits the initial alert, posts a new message when all profiles become
+unavailable, reminds once after an hour of continuing VPN failure, and posts
+recovery separately after two successful checks. Missing measurements never
+confirm recovery. Profile selection errors prompt an inventory and subscription
+check without inferring expiry.
+
+Intermittent failures require at least ten conclusive attempts in the last
+hour, at least three distinct failed runs and at least 20% failed attempts
+per profile. IP mismatches and inconclusive checks do not count as outages.
+Five consecutive good checks clear the instability warning.

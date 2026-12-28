@@ -55,3 +55,30 @@ def quality(streams: list[State], now: int) -> list[str]:
             if timed or dns:
                 lines.append(f"Проб с ошибкой DNS через VPN — {dns}")
     return lines
+
+
+def instability(stream: State, row: State, timeout: int) -> None:
+    """Track distinct interruptions, never IP mismatches or missing evidence."""
+    now = row["at"]
+    samples = stream.setdefault("attempts", [])
+    while samples and samples[0][0] <= now - 3600:
+        samples.pop(0)
+    result = row["result"]
+    if result not in ("ok", "down") or now - stream.get("at", now) > timeout:
+        stream["stable_run"] = 0
+    if result not in ("ok", "down"):
+        return
+    failed = result == "down"
+    samples.append([now, failed])
+    stream["stable_run"] = 0 if failed else min(5, stream.get("stable_run", 0) + 1)
+    if stream.get("unstable"):
+        if stream["stable_run"] == 5:
+            stream["unstable"] = False
+            samples.clear()
+        return
+    if not failed or len(samples) < 10:
+        return
+    failures = sum(x[1] for x in samples)
+    episodes = sum(x[1] and (not i or not samples[i - 1][1]) for i, x in enumerate(samples))
+    if episodes >= 3 and failures * 5 >= len(samples):
+        stream["unstable"] = True
