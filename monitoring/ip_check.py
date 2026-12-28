@@ -12,6 +12,29 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 
 
+WARP = "cloudflare_warp"
+TRACE = "https://www.cloudflare.com/cdn-cgi/trace"
+
+
+class Trace(NamedTuple):
+    ip: object
+    enabled: bool
+
+
+def parse_trace(body, version):
+    fields = {}
+    for line in body.decode("ascii").splitlines():
+        key, _, value = line.partition("=")
+        if key in ("ip", "warp"):
+            if key in fields:
+                raise ValueError
+            fields[key] = value
+    address = ipaddress.ip_address(fields.get("ip", ""))
+    if address.version != version or "%" in str(address) or fields.get("warp") not in ("on", "off"):
+        raise ValueError
+    return f"warp={fields['warp']} {address}"
+
+
 def endpoint(url):
     target = urlsplit(url)
     if (
@@ -76,6 +99,11 @@ def fetch(url, progress, version=4):
                         return (
                             f"http_{response.status}" if 100 <= response.status < 600 else "invalid"
                         )
+                    if url == TRACE:
+                        body = response.read(4097)
+                        if len(body) > 4096 or (response.length or 0) > 0:
+                            return "invalid"
+                        return parse_trace(body, version)
                     body = response.read(65)
                     if len(body) >= 65 or (response.length or 0) > 0:
                         return "invalid"
@@ -119,22 +147,30 @@ def bounded(url, version=4):
         lines = proc.stdout.splitlines()
         result = lines[-1].decode() if lines and not proc.returncode else "unknown"
     try:
-        result = ipaddress.ip_address(result)
+        if url == TRACE and result.startswith(("warp=on ", "warp=off ")):
+            state, address = result.split()
+            result = Trace(ipaddress.ip_address(address), state == "warp=on")
+        else:
+            result = ipaddress.ip_address(result)
     except ValueError:
         pass
     return Retried(result) if lines[:2] == [b"dns", b"dns"] else result
 
 
-def reader(primary, version=4):
+def reader(primary, version=4, *, warp=False):
     backup = os.getenv("CONTROL_BACKUP_URL", "")
     urls = [primary] + ([backup] if backup else [])
+    names = ["primary", "backup"][:len(urls)]
+    if warp:
+        urls.append(TRACE)
+        names.append("warp")
     if len({endpoint(url).hostname for url in urls}) != len(urls):
         raise ValueError("Duplicate IP check host")
 
     def read():
         with ThreadPoolExecutor(max_workers=len(urls)) as pool:
             return dict(
-                zip(("primary", "backup"), pool.map(lambda url: bounded(url, version), urls))
+                zip(names, pool.map(lambda url: bounded(url, version), urls))
             )
 
     return read

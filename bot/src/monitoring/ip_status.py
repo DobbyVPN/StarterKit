@@ -27,14 +27,18 @@ MISSING = "Пока нет новых данных о внешнем IP."
 
 
 def valid_issues(issues: Any) -> bool:
-    if not isinstance(issues, dict) or not issues or issues.keys() - {"primary", "backup"}:
+    if not isinstance(issues, dict) or not issues or issues.keys() - {"primary", "backup", "warp"}:
         return False
-    for pair in issues.values():
+    for source, pair in issues.items():
         if not isinstance(pair, list) or len(pair) != 2:
             return False
         stage, cause = pair
         if not isinstance(stage, str) or stage not in STAGE or not isinstance(cause, str):
             return False
+        if source == "warp" and (
+            cause == "off" and stage == "vpn" or cause == "baseline" and stage != "vpn"
+        ):
+            continue
         if cause not in CAUSE and not re.fullmatch("http_[1-5][0-9]{2}", cause):
             return False
     return True
@@ -44,10 +48,20 @@ def explain(issues: State) -> str:
     if not valid_issues(issues):
         return UNKNOWN
     stages: dict[str, list[str]] = {}
-    for key, name in (("primary", "Основной сервис"), ("backup", "Резервный сервис")):
+    for key, name in (
+        ("primary", "Основной сервис"),
+        ("backup", "Резервный сервис"),
+        ("warp", "Проверка маршрута Cloudflare"),
+    ):
         if key in issues:
             stage, cause = issues[key]
             reason = CAUSE.get(cause, "ответил с кодом HTTP " + cause[-3:])
+            if key == "warp":
+                reason = {
+                    "invalid": "некорректный ответ",
+                    "baseline": "WARP активен и без VPN",
+                    "off": "WARP выключен",
+                }.get(cause, reason)
             stages.setdefault(stage, []).append(f"{name} — {reason}.")
     lines = []
     for stage, label in STAGE.items():
