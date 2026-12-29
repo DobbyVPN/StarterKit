@@ -69,7 +69,8 @@ def annotate(
     if recovery:
         if started:
             head, footer = body.rsplit("\n\n", 1)
-            return f"{head}\n\nСбой длился {duration(at - started)}\n{footer}"
+            elapsed = duration(at - started)
+            return f"{head}\n\nМониторинг не мог подтвердить работу VPN {elapsed}.\n{footer}"
     elif reminder:
         return "<b>Напоминание о сбое</b>\n" + body
     elif affected and set(affected) < set(old.get("affected", [])):

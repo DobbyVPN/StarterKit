@@ -178,7 +178,10 @@ def ip_card(node: State, detail: str, at: int, name: str, profiles: list[str]) -
         title = "[[icon:status_check|✅]] Проверка внешнего IP восстановлена"
         at = history["last"]
         elapsed = duration(at - history["start"])
-        footer = f"[[icon:clock|🕓]] Сбой длился {elapsed}\nВосстановлено — {stamp(at)}"
+        footer = (
+            f"[[icon:clock|🕓]] Проверить внешний IP не удавалось {elapsed}.\n"
+            f"Восстановлено — {stamp(at)}"
+        )
         detail = recovery(node, profiles)
     elif detail.startswith(WAITING) and MISSING not in detail:
         title = "[[icon:search|🔍]] Внешний IP снова виден"
