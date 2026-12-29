@@ -324,7 +324,22 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         await self.step(120, XRAY="ok", OUTLINE="ok")
         await self.step(150, XRAY="ok", OUTLINE="ok")
         self.assertEqual(sum(mid is None for _, mid in self.events), 3)
-        self.assertIn("восстановлено", self.events[-1][0])
+        self.assertIn("Две проверки подряд прошли успешно.", self.events[-1][0])
+
+    async def test_exit_mismatch_duration_does_not_claim_downtime(self):
+        names = [f"XRAY.{c}" for c in "abcdef"]
+        self.setup_plan(dict.fromkeys(names, 120))
+        for t in (0, 120):
+            await self.step(t, **dict.fromkeys(names, "exit"))
+        elapsed = (8 * 60 + 8) * 60
+        for t in (elapsed - 120, elapsed):
+            await self.step(t, **dict.fromkeys(names, "ok"))
+        card, mid = self.events[-1]
+        self.assertIsNone(mid)
+        self.assertIn("Все подключения работают — 6 из 6", card)
+        self.assertIn("Мониторинг не мог подтвердить работу VPN 8 ч 8 мин.", card)
+        self.assertNotIn("Сбой длился", card)
+        self.assertNotIn("Подключение восстановлено", card)
 
     async def test_control_history_survives_partial_recovery_and_delayed_delivery(self):
         names = [f"XRAY.{c}" for c in "abcdef"]
@@ -345,7 +360,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             await self.step(t, **dict.fromkeys(names[1:], "exit"))
         recovery, = [body for body, _ in self.events if "Проверка внешнего IP восстановлена" in body]
         self.assertIn("6 из 6", recovery)
-        self.assertIn("Сбой длился 2 минуты", recovery)
+        self.assertIn("Проверить внешний IP не удавалось 2 минуты.", recovery)
         self.assertIn("11:02 МСК", recovery)
         self.assertFalse(any("Все подключения работают" in body for body, _ in self.events))
         self.assertNotIn("VPN прошёл", recovery)
@@ -537,7 +552,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.events), 1)
         self.assertIn("Сбой подключения к VPN", self.events[0][0])
         await self.step(120)
-        self.assertIn("восстановлено", self.events[1][0])
+        self.assertIn("Работа VPN подтверждена", self.events[1][0])
 
     async def test_malformed_old_future_and_symlinks(self):
         folder = self.inbox / "vpn-a" / "XRAY"
@@ -601,7 +616,7 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             await self.step(155)
             await self.step(160)
             self.assertIn("Все подключения работают", self.events[-1][0])
-            self.assertIn("Сбой длился 2 минуты", self.events[-1][0])
+            self.assertIn("Мониторинг не мог подтвердить работу VPN 2 минуты.", self.events[-1][0])
             self.assertEqual(sum(mid is None for _,mid in self.events), 2)
 
     async def test_mismatch_then_direct_then_full_outage(self):

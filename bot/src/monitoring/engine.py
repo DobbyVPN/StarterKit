@@ -448,14 +448,14 @@ def vpn_card(node: str, detail: str, at: int, streams: State, icon: str) -> str:
         names = {"XRAY": "Xray", "OUTLINE": "Outline", "TRUST_TUNNEL": "TrustTunnel"}
         node += f" ({names[protocol]})"
     if not detail:
-        title = "Подключение к VPN восстановлено"
+        title = "Работа VPN подтверждена"
         detail = "Две проверки подряд прошли успешно."
         if len(profiles) > 1:
-            title = "Восстановлены ранее недоступные подключения"
+            title = "Затронутые профили прошли проверку"
             detail = summary([streams[k] for k in profiles])
         if len(profiles) > 1 and all(streams[k].get("result") == "ok" for k in profiles):
             title = summary([streams[k] for k in profiles])
-            detail = "Подключение восстановлено. Две проверки подряд прошли успешно."
+            detail = "Две проверки подряд прошли успешно."
     elif detail.startswith("Ожидаем повторную проверку —") and "\n" not in detail:
         title = "Первая проверка прошла"
         icon = "[[icon:search|🔍]]"

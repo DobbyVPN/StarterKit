@@ -171,7 +171,7 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Начало сбоя", "".join(cards[-2:]))
         self.assertIn("Начало сбоя — 📅 15.01.2027   🕓 11:00 МСК", cards[0])
         self.assertIn("Проверка — 📅 15.01.2027   🕓 11:18 МСК", cards[-2])
-        self.assertIn("Сбой длился 20 минут", cards[-1])
+        self.assertIn("Проверить внешний IP не удавалось 20 минут.", cards[-1])
         self.assertIn("Восстановлено — 📅 15.01.2027   🕓 11:20 МСК", cards[-1])
         self.assertIn("IP получен", events[-2][0])
         self.assertNotIn("DNS", events[-2][0])
