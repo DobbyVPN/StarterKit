@@ -66,6 +66,54 @@ def detail(lines: list[str], names: tuple[str, ...]) -> list[str]:
     return [field(line) for name in names for line in lines if line.startswith(name + " — ")]
 
 
+def key_line(line: str) -> str:
+    name, _, value = line.partition(" — ")
+    mark = ""
+    if "нет свежих данных" in line.lower() or value == "нет выгрузок":
+        mark = WAIT
+    elif name == "Выгрузка":
+        mark = GOOD if value == "успешно" else WARN
+    elif name == "Дольше всего ждут" or (name == "Ожидают ключ" and value != "0"):
+        mark = WAIT
+    elif (
+        name
+        in {
+            "Ошибок выгрузки за сутки",
+            "Не открываются после выгрузки",
+            "Без подтверждения",
+            "Другие уведомления без подтверждения",
+            "Оплаченные продления без подтверждения более минуты",
+        }
+        and value.isdecimal()
+        and int(value)
+    ):
+        mark = WARN
+    short = {
+        "Ошибок выгрузки за сутки": "Ошибок выгрузки",
+        "До готовности за сутки в среднем": "Среднее время выдачи",
+        "Telegram принял": "Сообщений с ключом принято",
+    }
+    text = field(short[name] + " — " + value if name in short else line)
+    return f"{mark} {text}" if mark else text
+
+
+def key_rows(data: dict[str, str]) -> list[str]:
+    rows = []
+    for key, title in (
+        ("keys", "[[icon:users|👥]] <b>Очередь</b>"),
+        ("delivery", "[[icon:clock|🕓]] <b>Выдача за сутки</b>"),
+        ("renew", "[[icon:renew|🔄]] <b>Продления</b>"),
+    ):
+        rows.append(title)
+        for line in (data.get(key) or "Нет свежих данных").splitlines():
+            if line == "Сообщения с ключом с начала учёта":
+                rows.extend(["", "[[icon:chat|💬]] <b>Доставка в Telegram с начала учёта</b>"])
+            elif "нет замеров" not in line:
+                rows.append(key_line(line))
+        rows.append("")
+    return rows[:-1]
+
+
 def resources(host: str, charts: bool) -> list[str]:
     result = []
     for line in host.splitlines():
@@ -228,18 +276,7 @@ class Panel:
             )
             return lines, len(profiles)
         if name == "keys":
-            for key, section in (
-                ("keys", "Очередь"),
-                ("delivery", "Выдача и доставка"),
-                ("renew", "Продления"),
-            ):
-                lines.append(f"<b>{section}</b>")
-                lines.extend(
-                    field(s)
-                    for s in (data.get(key) or "Нет свежих данных").splitlines()
-                    if "нет замеров" not in s
-                )
-                lines.append("")
+            lines.extend(key_rows(data))
         if name == "host":
             lines.extend(resources(host or "Ресурсы — нет данных", True))
             lines.extend(["", "<b>Состояние сервисов</b>"])

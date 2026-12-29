@@ -70,6 +70,8 @@ async def test_private_summary(monkeypatch):
     message.chat.type = "private"
     await owner.shortcut(*args)
     text = message.answer.await_args.args[0]
+    back = message.answer.await_args.kwargs["reply_markup"].inline_keyboard[-1][0]
+    assert back.text == "В меню" and back.callback_data == "owner:menu"
     assert "Регистрация — открыта для всех" in text
     assert "Платежи — отключены" in text and "подписок — 5" in text and "Чеки" not in text
 
@@ -137,3 +139,20 @@ def test_access_icons(monkeypatch):
     assert 'emoji-id="123"' in text and 'emoji-id="456"' in text
     assert "Пробный доступ — отключён" in text
     assert "Только просмотр тарифов" in text
+
+
+async def test_return_to_menu_only_from_private_owner_chat():
+    manager = AsyncMock()
+    config = SimpleNamespace(bot=SimpleNamespace(owner_id=10))
+    user = SimpleNamespace(role=Role.OWNER, telegram_id=10)
+    message = owner.Message(message_id=3, date=1700000000, chat={"id": 10, "type": "private"})
+    callback = SimpleNamespace(
+        message=message, from_user=SimpleNamespace(id=11), data="owner:menu", answer=AsyncMock()
+    )
+    await owner.navigate(callback, user, config, manager, None, None, None, None)
+    manager.start.assert_not_awaited()
+    callback.from_user.id = 10
+    await owner.navigate(callback, user, config, manager, None, None, None, None)
+    manager.start.assert_awaited_once_with(
+        state=owner.MainMenu.MAIN, mode=owner.StartMode.RESET_STACK, show_mode=owner.ShowMode.SEND
+    )

@@ -25,7 +25,7 @@ from src.npd import ledger
 from src.telegram.monitor_panels import allowed, load_panel
 from src.telegram.receipts import icon, problem
 from src.telegram.service_status import access_summary, monitor_status
-from src.telegram.states import DashboardAccess, Receipts
+from src.telegram.states import DashboardAccess, MainMenu, Receipts
 
 router = Router(name=__name__)
 
@@ -115,7 +115,10 @@ async def show(
         actions.append(button("access", "Доступ", "settings"))
     else:
         actions.append(button("status", "Сводка", "stats"))
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[links, actions] if links else [actions])
+    rows = [links, actions] if links else [actions]
+    if page == "status":
+        rows.append([button("menu", "В меню", "back")])
+    keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
     text = "\n".join(lines).strip()
     await render(message, text, keyboard, edit)
 
@@ -170,6 +173,11 @@ async def navigate(
     ):
         return
     page = (callback.data or "").removeprefix("owner:")
+    if page == "menu":
+        await dialog_manager.start(
+            state=MainMenu.MAIN, mode=StartMode.RESET_STACK, show_mode=ShowMode.SEND
+        )
+        return
     if page not in ("status", "access", "receipts") and not allowed(page):
         return
     await show(message, page, dialog_manager, bot, config, redis, summary, settings, True)
