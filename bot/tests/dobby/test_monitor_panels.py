@@ -97,3 +97,28 @@ async def test_route_required(monkeypatch):
     p = await ui.load_panel(redis, 20, 10)
     redis.mget.assert_not_awaited()
     assert "отключены" in p.render("host")[0]
+
+
+def test_key_icons_and_counters(monkeypatch):
+    for i, role in enumerate(
+        ("users", "clock", "chat", "renew", "status_check", "status_warn", "status_wait"), 100
+    ):
+        monkeypatch.setitem(branding.ICONS, role, str(i))
+    p = sample()
+    p.data["delivery"] = (
+        "Ошибок выгрузки за сутки — 0\nДо готовности за сутки в среднем — 2,1 с (5)\n"
+        "Сообщения с ключом с начала учёта\nTelegram принял — 24\n"
+        "Без подтверждения — 0\nДругие уведомления без подтверждения — 0"
+    )
+    text, k = p.render("keys")
+    for i in range(100, 105):
+        assert f'emoji-id="{i}"' in text
+    assert 'emoji-id="105"' not in text
+    assert "Сообщений с ключом принято — <b>24</b>" in text
+    assert "Среднее время выдачи — <b>2,1 с (5)</b>" in text
+    assert k.inline_keyboard[-1][-1].callback_data == "owner:monitor"
+    p.data["keys"] = "Выгрузка — ошибка\nОжидают ключ — 3\nНе открываются после выгрузки — 2"
+    p.data["renew"] = "Оплаченные продления без подтверждения более минуты — 1"
+    text, _ = p.render("keys")
+    assert text.count('emoji-id="105"') == 3 and 'emoji-id="106"' in text
+    assert 'emoji-id="104"' not in text
