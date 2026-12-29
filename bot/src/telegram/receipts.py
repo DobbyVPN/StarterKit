@@ -118,9 +118,7 @@ def page_rows(
     return rows[page * 6 : page * 6 + 6] + ([nav] if nav else [])
 
 
-def overview(
-    rows: Any, selected: int, now: int, first: int
-) -> tuple[str, list[list[InlineKeyboardButton]]]:
+def month_summary(rows: list[sqlite3.Row], selected: int) -> str:
     total = sum(
         (
             Decimal(r["amount"])
@@ -149,21 +147,31 @@ def overview(
         text += f"\nВ обработке — {pending}"
     if any(r["state"] in ("refund", "resolved", "invalid", "check") for r in rows):
         text += "\nСуммы после возвратов и ручных сверок проверьте отдельно."
+    return text
+
+
+def overview(
+    rows: list[sqlite3.Row], selected: int, now: int, first: int
+) -> tuple[str, list[list[InlineKeyboardButton]]]:
+    text = month_summary(rows, selected)
+    problems = sum(map(problem, rows))
     nav = [button(MONTHS[(selected - 1) % 12], "back", "prev")] if selected > first else []
     if selected < now:
         nav.append(button(MONTHS[(selected + 1) % 12] + " →", "clock", "next"))
     else:
         nav.append(button(MONTHS[selected % 12], "clock", "refresh", style="success"))
-    keys = [nav, [button("История чеков", "store", "history")]]
+    keys = [
+        nav,
+        [button("По месяцам", "stats", "months")],
+        [button("История чеков", "store", "history")],
+    ]
     if problems:
         keys.append([button(f"Требует внимания — {problems}", "warn", "issues", style="primary")])
     keys.append([button("Как рассчитан налог", "info", "tax")])
     return text, keys
 
 
-def _monthly_rows(
-    db: sqlite3.Connection, state: dict[str, Any]
-) -> tuple[list[sqlite3.Row], int, int, int]:
+def month_bounds(db: sqlite3.Connection) -> tuple[int, int]:
     now = month(datetime.now(MSK))
     first = min(
         now,
@@ -173,6 +181,34 @@ def _monthly_rows(
             )
         ),
     )
+    return first, now
+
+
+def monthly_comparison(
+    db: sqlite3.Connection, first: int, now: int, page: int
+) -> tuple[str, list[list[InlineKeyboardButton]]]:
+    page = min(max(page, 0), (now - first) // 3)
+    latest = now - page * 3
+    oldest = max(first, latest - 2)
+    groups: dict[int, list[sqlite3.Row]] = {m: [] for m in range(latest, oldest - 1, -1)}
+    for row in db.execute(
+        "SELECT paid, changed, amount, state, notified FROM jobs WHERE state!='sandbox'"
+    ):
+        period = month(stamp(row))
+        if period in groups:
+            groups[period].append(row)
+    body = "\n\n".join(month_summary(rows, period) for period, rows in groups.items())
+    nav = []
+    if page:
+        nav.append(button("Новее", "back", f"p{page - 1}"))
+    if oldest > first:
+        nav.append(button("Старее", "clock", f"p{page + 1}"))
+    return body, ([nav] if nav else []) + [[button("Назад", "back", "main")]]
+
+
+def _monthly_rows(
+    db: sqlite3.Connection, state: dict[str, Any], first: int, now: int
+) -> tuple[list[sqlite3.Row], int]:
     selected = max(first, min(now, state.get("month", now)))
     rows = [
         r
@@ -180,7 +216,7 @@ def _monthly_rows(
         if month(stamp(r)) == selected
     ]
     rows.sort(key=stamp, reverse=True)
-    return rows, selected, now, first
+    return rows, selected
 
 
 def _mode_banner(
@@ -198,8 +234,11 @@ def _mode_banner(
 def admin_view(
     db: sqlite3.Connection, state: dict[str, Any]
 ) -> tuple[str, list[list[InlineKeyboardButton]]]:
-    rows, selected, now, first = _monthly_rows(db, state)
+    first, now = month_bounds(db)
     view = state.get("view", "main")
+    if view == "months":
+        return monthly_comparison(db, first, now, state.get("page", 0))
+    rows, selected = _monthly_rows(db, state, first, now)
     if view == "main":
         state["month"] = selected
         text, keys = overview(rows, selected, now, first)
@@ -260,7 +299,13 @@ def admin_view(
         elif problem(r):
             text += "\n\n" + WARNINGS[status]
         return text, keys + [[button("Назад", "back", "list")]]
-    issues = view == "issues"
+    return receipt_list(rows, selected, state, view == "issues")
+
+
+def receipt_list(
+    rows: list[sqlite3.Row], selected: int, state: dict[str, Any], issues: bool
+) -> tuple[str, list[list[InlineKeyboardButton]]]:
+    back = [[button("Назад", "back", "main")]]
     title = "Требуют внимания" if issues else "История чеков"
     items = [
         [
@@ -346,7 +391,7 @@ class Actions(Keyboard):
             return True
         elif data == "pause" or re.fullmatch(r"(?:resume|confirm)[0-9]{1,18}", data):
             return await self._set_mode(callback, data, manager)
-        elif data in ("main", "history", "issues", "tax"):
+        elif data in ("main", "history", "issues", "tax", "months"):
             state.update(view=data, page=0)
         elif data in ("prev", "next"):
             now = month(datetime.now(MSK))

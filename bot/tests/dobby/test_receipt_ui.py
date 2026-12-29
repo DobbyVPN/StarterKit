@@ -375,3 +375,37 @@ async def test_payment_photo_and_text_fallback(tmp_path, failed):
         assert message.answer_photo.await_args.args[0].path == banner
         assert message.answer.await_count == int(failed)
     progress.delete.assert_awaited_once()
+
+
+async def test_month_comparison(case, monkeypatch):
+    first = 2025 * 12 + 9
+    now = first + 3
+    monkeypatch.setattr(ui, "month_bounds", lambda db: (first, now))
+    with case.db:
+        case.db.execute("UPDATE jobs SET paid='2025-12-31T21:00:00+00:00',state='sent'")
+    for status in ("ready", "refund", "sandbox"):
+        ledger.record(case.db, str(uuid4()), status, "199.00", 30, "2025-12-31T20:59:59+00:00")
+    manager = case.manager
+    manager.dialog_data.update(month=now - 1)
+    main = await ui.receipt_data(manager)
+    assert any(b.callback_data == "rc:months" for row in main["rows"] for b in row)
+    action = ui.Actions("rc")
+
+    async def click(data):
+        await action._process_item_callback(AsyncMock(), data, None, manager)
+        return await ui.receipt_data(manager)
+
+    page = await click("months")
+    jan, dec = page["body"].split("Декабрь 2025")
+    assert "Январь 2026" in jan and "555 ₽" in jan and "22,20 ₽" in jan and "1 из 1" in jan
+    assert "199 ₽" in dec and "7,96 ₽" in dec and "0 из 2" in dec
+    assert "Ноябрь 2025" in dec and "Октябрь" not in dec
+    assert page["rows"][0][0].callback_data == "rc:p1"
+    older = await click("p1")
+    assert "Октябрь 2025" in older["body"] and "0 ₽" in older["body"]
+    assert older["rows"][0][0].callback_data == "rc:p0"
+    assert (await click("p0"))["body"] == page["body"]
+    assert (await click("main"))["body"] == main["body"]
+    case.user.role = Role.USER
+    assert not (await click("months"))["rows"]
+    assert manager.dialog_data["view"] == "main"
