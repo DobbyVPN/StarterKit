@@ -16,6 +16,8 @@ from urllib.parse import urlsplit
 import ip_check
 
 DYNAMIC = "dynamic"
+NON_RU = "dynamic_non_ru"
+DYNAMIC_MODES = (DYNAMIC, NON_RU)
 PROFILE = "/run/secrets/service.toml"
 PROTOCOLS = ("OUTLINE", "XRAY", "TRUST_TUNNEL")
 
@@ -250,15 +252,17 @@ class Report:
     dns_error: bool = False
     direct: bool = False
 
-    def observe(self, read, stage):
+    def observe(self, read, stage, *, country=False):
         try:
-            values = read()
+            values = read(country=True) if country else read()
         except (OSError, ValueError, http.client.HTTPException):
             values = "unknown"
         if not isinstance(values, dict):
             values = {"primary": values}
         valid = {}
-        for source in ("primary", "backup"):
+        if country:
+            values = {"country": "unknown", **values}
+        for source in (("primary", "backup", "country") if country else ("primary", "backup")):
             if source not in values:
                 continue
             value = values[source]
@@ -266,6 +270,12 @@ class Report:
                 if stage == "vpn":
                     self.dns_error = True
                 value = value.value
+            if source == "country":
+                if isinstance(value, ip_check.Location) and value.code in ip_check.COUNTRIES:
+                    valid[source] = value
+                    continue
+                if not isinstance(value, str):
+                    value = "invalid"
             if isinstance(value, str) or value is None:
                 cause = value if value and re.fullmatch(
                     r"dns|dns_timeout|tcp|tls|response_timeout|http_[1-5][0-9]{2}|invalid", value
@@ -287,7 +297,7 @@ def checked_result(protocol, expected, read, call, selector):
     try:
         if protocol not in PROTOCOLS or not idle(call("snapshot")):
             return Report(unsafe=True)
-        if expected != DYNAMIC:
+        if expected not in DYNAMIC_MODES:
             expected = ip_address(expected)
         before = report.observe(read, "before")
         if not before:
@@ -302,12 +312,13 @@ def checked_result(protocol, expected, read, call, selector):
             nonlocal attempted
             attempted = True
             begin = time.monotonic()
-            tunnel.update(report.observe(read, "vpn"))
+            tunnel.update(report.observe(read, "vpn", country=expected == NON_RU))
             report.response_ms = round((time.monotonic() - begin) * 1000)
             return next(iter(tunnel.values()), None)
 
         result = connect(call, through_vpn, protocol, expected, selector, report)
         after = report.observe(read, "after")
+        location = tunnel.pop("country", None)
         stable = before.keys() & after.keys()
         changed = {key for key in stable if before[key] != after[key]}
         for key in changed:
@@ -315,14 +326,23 @@ def checked_result(protocol, expected, read, call, selector):
         report.unsafe = bool(changed or not stable)
         # Only compare observations from the same service across all three stages.
         direct = not report.unsafe and any(tunnel.get(key) == before[key] for key in stable)
+        if location and not report.unsafe and any(location.ip == before[k] for k in stable):
+            direct = True
         # A failed CLI probe and any observed mismatch take precedence over fallback.
         if result == "runtime":
             report.result = "checker"
-        elif direct or (expected != DYNAMIC and any(value != expected for value in tunnel.values())):
+        elif direct or (
+            expected not in DYNAMIC_MODES and any(value != expected for value in tunnel.values())
+        ):
             report.result = "exit"
             report.direct = direct
         elif result == "down" and not attempted:
             report.result = "down"
+        elif location and location.code == "RU":
+            report.result = "exit"
+            report.issues["country"] = ["vpn", "ru"]
+        elif expected == NON_RU and not location:
+            report.result = "control"
         elif report.unsafe or not stable.intersection(tunnel):
             report.result = "control"
         else:
@@ -394,7 +414,7 @@ def main():
     if not 30 <= interval <= 600:
         raise Fault
     expected = os.environ["EXPECTED_EXIT"]
-    version = 4 if expected == DYNAMIC else ip_address(expected).version
+    version = 4 if expected in DYNAMIC_MODES else ip_address(expected).version
     read = ip_check.reader(os.environ["CONTROL_URL"], version)
     pins = tuple(
         os.environ.get(key, "") for key in ("PROFILE_INDEX", "CONFIG_SHA256", "PROFILE_DESCRIPTION")
