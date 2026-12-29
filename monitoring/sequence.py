@@ -38,9 +38,13 @@ def load(path):
         ):
             raise ValueError
         labels.add((protocol, description))
+        expected = row["exit"]
+        # Accept the previous dynamic IPv4 policy name during rolling upgrades.
+        if expected == "cloudflare_warp":
+            expected = probe.DYNAMIC
         jobs[stream] = (
             protocol,
-            ip_check.WARP if row["exit"] == ip_check.WARP else str(ip_address(row["exit"])),
+            expected if expected == probe.DYNAMIC else str(ip_address(expected)),
             (str(index), digest, description),
         )
     return jobs
@@ -67,8 +71,8 @@ def cycle(jobs, folder, read, call=probe.cli, clock=time.time):
         tmp.write_text(names[(start + i + 1) % len(names)])
         tmp.replace(cursor)
         protocol, expected, pin = jobs[stream]
-        key = expected if expected == ip_check.WARP else ip_address(expected).version
-        measure = read[key] if isinstance(read, dict) else read
+        version = 4 if expected == probe.DYNAMIC else ip_address(expected).version
+        measure = read[version] if isinstance(read, dict) else read
         result = probe.checked_result(protocol, expected, measure, guarded, pin)
         # A failed start with confirmed cleanup and restored direct IP is safe to reuse.
         probe.emit(folder / stream, int(clock()), result)
@@ -88,8 +92,6 @@ def run(path, folder, interval, url):
     except Exception:
         raise probe.Fault("Invalid sequence or output directory") from None
     read = {v: ip_check.reader(url, v) for v in (4, 6)}
-    if any(expected == ip_check.WARP for _, expected, _ in jobs.values()):
-        read[ip_check.WARP] = ip_check.reader(url, 4, warp=True)
     backend = probe.Backend()
     while True:
         started = time.monotonic()
