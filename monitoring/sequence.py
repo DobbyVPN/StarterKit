@@ -44,7 +44,7 @@ def load(path):
             expected = probe.DYNAMIC
         jobs[stream] = (
             protocol,
-            expected if expected == probe.DYNAMIC else str(ip_address(expected)),
+            expected if expected in probe.DYNAMIC_MODES else str(ip_address(expected)),
             (str(index), digest, description),
         )
     return jobs
@@ -71,7 +71,7 @@ def cycle(jobs, folder, read, call=probe.cli, clock=time.time):
         tmp.write_text(names[(start + i + 1) % len(names)])
         tmp.replace(cursor)
         protocol, expected, pin = jobs[stream]
-        version = 4 if expected == probe.DYNAMIC else ip_address(expected).version
+        version = 4 if expected in probe.DYNAMIC_MODES else ip_address(expected).version
         measure = read[version] if isinstance(read, dict) else read
         result = probe.checked_result(protocol, expected, measure, guarded, pin)
         # A failed start with confirmed cleanup and restored direct IP is safe to reuse.

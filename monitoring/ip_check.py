@@ -12,6 +12,39 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 
 
+COUNTRY_URL = "https://www.cloudflare.com/cdn-cgi/trace"
+# ISO 3166-1 alpha-2 from tzdata iso3166.tab. Unknown codes never pass.
+COUNTRIES = frozenset("""
+AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS
+BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE
+EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM
+HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC
+LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA
+NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW
+SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO
+TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW
+""".split())
+
+
+class Location(NamedTuple):
+    ip: ipaddress.IPv4Address
+    code: str
+
+
+def parse_location(body):
+    fields = {}
+    for line in body.decode("ascii").splitlines():
+        key, _, value = line.partition("=")
+        if key in ("ip", "loc"):
+            if key in fields:
+                raise ValueError
+            fields[key] = value
+    address = ipaddress.IPv4Address(fields.get("ip", ""))
+    if fields.get("loc") not in COUNTRIES:
+        raise ValueError
+    return f"{address} {fields['loc']}"
+
+
 def endpoint(url):
     target = urlsplit(url)
     if (
@@ -76,6 +109,11 @@ def fetch(url, progress, version=4):
                         return (
                             f"http_{response.status}" if 100 <= response.status < 600 else "invalid"
                         )
+                    if url == COUNTRY_URL:
+                        body = response.read(4097)
+                        if len(body) > 4096 or (response.length or 0) > 0:
+                            return "invalid"
+                        return parse_location(body)
                     body = response.read(65)
                     if len(body) >= 65 or (response.length or 0) > 0:
                         return "invalid"
@@ -119,7 +157,12 @@ def bounded(url, version=4):
         lines = proc.stdout.splitlines()
         result = lines[-1].decode() if lines and not proc.returncode else "unknown"
     try:
-        result = ipaddress.ip_address(result)
+        if url == COUNTRY_URL:
+            if " " in result:
+                address, code = result.split(" ", 1)
+                result = Location(ipaddress.IPv4Address(address), code) if code in COUNTRIES else "invalid"
+        else:
+            result = ipaddress.ip_address(result)
     except ValueError:
         pass
     return Retried(result) if lines[:2] == [b"dns", b"dns"] else result
@@ -131,11 +174,12 @@ def reader(primary, version=4):
     if len({endpoint(url).hostname for url in urls}) != len(urls):
         raise ValueError("Duplicate IP check host")
 
-    def read():
-        with ThreadPoolExecutor(max_workers=len(urls)) as pool:
-            return dict(
-                zip(("primary", "backup"), pool.map(lambda url: bounded(url, version), urls))
-            )
+    def read(*, country=False):
+        targets = dict(zip(("primary", "backup"), urls))
+        if country:
+            targets["country"] = COUNTRY_URL
+        with ThreadPoolExecutor(max_workers=len(targets)) as pool:
+            return dict(zip(targets, pool.map(lambda url: bounded(url, version), targets.values())))
 
     return read
 

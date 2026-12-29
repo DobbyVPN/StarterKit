@@ -175,12 +175,13 @@ def update_control(s: State, stream: str, record: State) -> None:
         cause in ("dns", "dns_timeout") for _, cause in record.get("issues", {}).values()
     )
     s["dns_clear"] = not dns_error
-    if record.get("unverified"):
+    if record.get("unverified") or (record.get("direct") and "country" in record.get("issues", {})):
         result = "control"
     if result == "control":
         if not s.get("control") and s.get("control_n", 0) <= 0:
             s["ip_start"] = record["at"]
         s["ip_reason"] = explain(record.get("issues", {}))
+        s["country_unknown"] = "country" in record.get("issues", {}) and not s.get("exit_ru")
     # A CLI start failure does not exercise the tunneled IP service.
     streak(s, "control", result == "control" if result in ("control", "ok", "exit") else None)
 
@@ -218,6 +219,7 @@ def accept(
             record_quality(s, record)
             instability(s, record, timeout)
             s["direct"] = record.get("direct", False)
+            s["exit_ru"] = record.get("issues", {}).get("country") == ["vpn", "ru"]
             s["warp_off"] = record.get("issues", {}).get("warp") == ["vpn", "off"]
             if result in ("down", "exit") and not s.get("vpn") and s.get("vpn_n", 0) <= 0:
                 s["vpn_start"] = at
@@ -275,6 +277,10 @@ def vpn_detail(profiles: State) -> str:
     if direct:
         details.append("Внешний IP такой же, как без VPN — " + ", ".join(sorted(direct)))
     mismatch = [p for p in affected if profiles[p].get("result") == "exit" and p not in direct]
+    russian = [p for p in mismatch if profiles[p].get("exit_ru")]
+    if russian:
+        details.append("Страна выхода — Россия. Профили — " + ", ".join(sorted(russian)))
+        mismatch = [p for p in mismatch if p not in russian]
     unexpected = [p for p in mismatch if profiles[p].get("warp_off")]
     if unexpected:
         details.append("Трафик прошёл без Cloudflare WARP — " + ", ".join(sorted(unexpected)))
@@ -396,6 +402,8 @@ def connected(nodes: State, at: int) -> str:
 def single_failure(detail: str) -> tuple[str, str]:
     if detail.startswith("Недоступен профиль —"):
         return "Сбой подключения к VPN", "Дважды подряд не удалось подключиться."
+    if detail.startswith("Страна выхода — Россия"):
+        return "Выход через Россию", "Сервис геолокации определил страну выхода как RU."
     if detail.startswith("Трафик прошёл без Cloudflare"):
         return "Неожиданный маршрут трафика", "Запрос прошёл без Cloudflare WARP."
     if detail.startswith("Внешний IP отличается от ожидаемого —"):
@@ -435,6 +443,8 @@ def vpn_title(detail: str) -> str:
         return "VPN недоступен"
     if "Недоступ" in detail:
         return "Часть подключений недоступна"
+    if "Страна выхода — Россия" in detail:
+        return "Выход через Россию"
     if "Трафик прошёл без Cloudflare" in detail:
         return "Неожиданный маршрут трафика"
     return "Не удалось подтвердить работу VPN"

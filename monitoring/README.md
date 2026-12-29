@@ -168,3 +168,21 @@ the verified tunnel, then the original IP again. Compare each service only
 with itself. An unchanged IP on a complete path overrides a successful
 fallback. Missing comparable evidence or a changed baseline cannot establish
 recovery. Only sampled HTTPS requests are checked.
+
+### Optional non-Russian exit check
+
+Upgrade the bot first. Set `"exit": "dynamic_non_ru"` on individual sequential
+IPv4 profiles, or `EXPECTED_EXIT=dynamic_non_ru` for one probe. Keep the
+previous configuration for rollback. Other modes retain their existing policy.
+
+In addition to the complete IP change and restoration check, the active
+tunnel makes one parallel HTTPS request to https://www.cloudflare.com/cdn-cgi/trace.
+Cloudflare sees the source IP of this test request. The probe reads its IP
+and ISO country code (loc), ignores WARP status and never stores the trace or
+addresses. The country describes this sampled route only. It is an estimate,
+not proof of physical location or the path to every destination.
+
+RU triggers an unexpected exit incident. A missing or unrecognized country
+is inconclusive, cannot clear an existing VPN incident and is reported as a
+diagnostic failure. Direct path evidence retains priority. Two successful
+checks are required for recovery.

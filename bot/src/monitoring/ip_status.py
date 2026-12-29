@@ -27,7 +27,11 @@ MISSING = "Пока нет новых данных о внешнем IP."
 
 
 def valid_issues(issues: Any) -> bool:
-    if not isinstance(issues, dict) or not issues or issues.keys() - {"primary", "backup", "warp"}:
+    if (
+        not isinstance(issues, dict)
+        or not issues
+        or issues.keys() - {"primary", "backup", "warp", "country"}
+    ):
         return False
     for source, pair in issues.items():
         if not isinstance(pair, list) or len(pair) != 2:
@@ -35,6 +39,11 @@ def valid_issues(issues: Any) -> bool:
         stage, cause = pair
         if not isinstance(stage, str) or stage not in STAGE or not isinstance(cause, str):
             return False
+        if source == "country":
+            if stage != "vpn":
+                return False
+            if cause == "ru":
+                continue
         if source == "warp" and (
             cause == "off" and stage == "vpn" or cause == "baseline" and stage != "vpn"
         ):
@@ -52,10 +61,15 @@ def explain(issues: State) -> str:
         ("primary", "Основной сервис"),
         ("backup", "Резервный сервис"),
         ("warp", "Проверка маршрута Cloudflare"),
+        ("country", "Проверка страны выхода"),
     ):
         if key in issues:
             stage, cause = issues[key]
             reason = CAUSE.get(cause, "ответил с кодом HTTP " + cause[-3:])
+            if key == "country":
+                reason = {"invalid": "нет корректного кода страны", "ru": "Россия"}.get(
+                    cause, reason
+                )
             if key == "warp":
                 reason = {
                     "invalid": "некорректный ответ",
@@ -84,6 +98,8 @@ def remember(node: State, key: str) -> None:
             continue
         history["start"] = min(history["start"], item.get("ip_start", item["at"]))
         members[name] = item.get("ip_reason", UNKNOWN)
+        if item.get("country_unknown"):
+            history["country"] = True
     if key in members:
         history["last"] = max(history.get("last", 0), state["at"])
 
@@ -172,7 +188,10 @@ def incident(node: State) -> str:
 
 def ip_card(node: State, detail: str, at: int, name: str, profiles: list[str]) -> str:
     history = node["ip_history"]
+    country = history.get("country")
     title = "[[icon:status_warn|⚠️]] Не удалось проверить внешний IP"
+    if country:
+        title = "[[icon:status_warn|⚠️]] Не удалось определить страну выхода"
     footer = f"Начало сбоя — {stamp(history['start'])}\nПоследняя проверка — {stamp(at)}"
     if not detail:
         title = "[[icon:status_check|✅]] Проверка внешнего IP восстановлена"
@@ -183,8 +202,17 @@ def ip_card(node: State, detail: str, at: int, name: str, profiles: list[str]) -
             f"Восстановлено — {stamp(at)}"
         )
         detail = recovery(node, profiles)
+        if country:
+            title = "[[icon:status_check|✅]] Страна выхода снова определяется"
+            footer = (
+                f"[[icon:clock|🕓]] Проверка страны была недоступна {elapsed}.\n"
+                f"Восстановлено — {stamp(at)}"
+            )
     elif detail.startswith(WAITING) and MISSING not in detail:
         title = "[[icon:search|🔍]] Внешний IP снова виден"
+        if country:
+            title = "[[icon:search|🔍]] Страна выхода определена"
+            detail = detail.replace(WAITING, "Ждём вторую успешную проверку.")
         footer = f"Проверка — {stamp(at)}"
     elif detail.startswith(MISSING) or (detail.startswith(WAITING) and MISSING in detail):
         title = "[[icon:clock|🕓]] Ждём данные о внешнем IP"
