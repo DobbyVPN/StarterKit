@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 import ip_check
 
+DYNAMIC = "dynamic"
 PROFILE = "/run/secrets/service.toml"
 PROTOCOLS = ("OUTLINE", "XRAY", "TRUST_TUNNEL")
 
@@ -249,7 +250,7 @@ class Report:
     dns_error: bool = False
     direct: bool = False
 
-    def observe(self, read, stage, traces=None):
+    def observe(self, read, stage):
         try:
             values = read()
         except (OSError, ValueError, http.client.HTTPException):
@@ -257,8 +258,7 @@ class Report:
         if not isinstance(values, dict):
             values = {"primary": values}
         valid = {}
-        sources = ("primary", "backup") if traces is None else ("primary", "backup", "warp")
-        for source in sources:
+        for source in ("primary", "backup"):
             if source not in values:
                 continue
             value = values[source]
@@ -266,10 +266,6 @@ class Report:
                 if stage == "vpn":
                     self.dns_error = True
                 value = value.value
-            if isinstance(value, ip_check.Trace):
-                if source == "warp":
-                    traces[stage] = value
-                continue
             if isinstance(value, str) or value is None:
                 cause = value if value and re.fullmatch(
                     r"dns|dns_timeout|tcp|tls|response_timeout|http_[1-5][0-9]{2}|invalid", value
@@ -277,10 +273,8 @@ class Report:
                 if stage == "vpn" and cause in ("dns", "dns_timeout"):
                     self.dns_error = True
                 self.issues.setdefault(source, [stage, cause])
-            elif source != "warp":
+            else:
                 valid[source] = value
-        if traces is not None and stage not in traces:
-            self.issues.setdefault("warp", [stage, "unknown"])
         return valid
 
 
@@ -288,39 +282,14 @@ def check(protocol, expected, read, call=cli, selector=None):
     return checked_result(protocol, expected, read, call, selector).result
 
 
-def check_warp(report, traces, before, tunnel, stable):
-    report.result = "control"
-    direct = any(tunnel.get(key) == before[key] for key in stable)
-    baseline = traces.get("before")
-    restored = traces.get("after")
-    via = traces.get("vpn")
-    if baseline and restored and baseline.ip != restored.ip:
-        report.issues["warp"] = ["after", "changed"]
-    for stage in ("before", "after"):
-        if stage in traces and traces[stage].enabled:
-            report.issues["warp"] = [stage, "baseline"]
-    comparable = baseline and restored and baseline == restored and not baseline.enabled
-    if report.unsafe:
-        return
-    if direct or (comparable and via and via.ip == baseline.ip):
-        report.direct = True
-        report.result = "exit"
-    elif comparable and via and not via.enabled:
-        report.issues["warp"] = ["vpn", "off"]
-        report.result = "exit"
-    elif comparable and via and stable.intersection(tunnel):
-        report.result = "ok"
-
-
 def checked_result(protocol, expected, read, call, selector):
     report = Report()
     try:
         if protocol not in PROTOCOLS or not idle(call("snapshot")):
             return Report(unsafe=True)
-        traces = {} if expected == ip_check.WARP else None
-        if traces is None:
+        if expected != DYNAMIC:
             expected = ip_address(expected)
-        before = report.observe(read, "before", traces)
+        before = report.observe(read, "before")
         if not before:
             report.result = "control"
             return report
@@ -333,31 +302,25 @@ def checked_result(protocol, expected, read, call, selector):
             nonlocal attempted
             attempted = True
             begin = time.monotonic()
-            tunnel.update(report.observe(read, "vpn", traces))
+            tunnel.update(report.observe(read, "vpn"))
             report.response_ms = round((time.monotonic() - begin) * 1000)
             return next(iter(tunnel.values()), None)
 
         result = connect(call, through_vpn, protocol, expected, selector, report)
-        after = report.observe(read, "after", traces)
+        after = report.observe(read, "after")
         stable = before.keys() & after.keys()
         changed = {key for key in stable if before[key] != after[key]}
         for key in changed:
             report.issues[key] = ["after", "changed"]
         report.unsafe = bool(changed or not stable)
+        # Only compare observations from the same service across all three stages.
+        direct = not report.unsafe and any(tunnel.get(key) == before[key] for key in stable)
         # A failed CLI probe and any observed mismatch take precedence over fallback.
         if result == "runtime":
             report.result = "checker"
-        elif traces is not None:
-            if result == "down" and not attempted:
-                report.result = "down"
-            else:
-                check_warp(report, traces, before, tunnel, stable)
-        elif any(value != expected for value in tunnel.values()):
+        elif direct or (expected != DYNAMIC and any(value != expected for value in tunnel.values())):
             report.result = "exit"
-            # Compare the same observer before, during and after the tunnel.
-            report.direct = not report.unsafe and any(
-                tunnel.get(key) == before[key] for key in stable
-            )
+            report.direct = direct
         elif result == "down" and not attempted:
             report.result = "down"
         elif report.unsafe or not stable.intersection(tunnel):
@@ -430,7 +393,9 @@ def main():
     interval = int(os.environ.get("CHECK_SECONDS", "120"))
     if not 30 <= interval <= 600:
         raise Fault
-    read = ip_check.reader(os.environ["CONTROL_URL"], ip_address(os.environ["EXPECTED_EXIT"]).version)
+    expected = os.environ["EXPECTED_EXIT"]
+    version = 4 if expected == DYNAMIC else ip_address(expected).version
+    read = ip_check.reader(os.environ["CONTROL_URL"], version)
     pins = tuple(
         os.environ.get(key, "") for key in ("PROFILE_INDEX", "CONFIG_SHA256", "PROFILE_DESCRIPTION")
     )
@@ -440,7 +405,7 @@ def main():
         started = time.monotonic()
         result = checked_result(
             os.environ["PROTOCOL"],
-            os.environ["EXPECTED_EXIT"],
+            expected,
             read, cli,
             selector=selector,
         )

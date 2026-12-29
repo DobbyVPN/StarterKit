@@ -44,6 +44,18 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
     def cycle(self, at=NOW):
         return sequence.cycle(self.jobs, self.out, self.read, self.backend, lambda: at)
 
+    def test_dynamic_sequence(self):
+        data = json.loads(EXAMPLE.read_text())
+        for row in data["profiles"]:
+            row["exit"] = "dynamic"
+        path = self.root / "dynamic.json"
+        path.write_text(json.dumps(data))
+        jobs = sequence.load(path)
+        self.assertTrue(sequence.cycle(jobs, self.out, {4: self.read}, self.backend, lambda: NOW))
+        for name in jobs:
+            report = json.loads((self.out / name / f"{NOW}.json").read_text())
+            self.assertEqual(report, {"at": NOW, "result": "ok"})
+
     def test_order_and_cleanup(self):
         self.assertTrue(self.cycle())
         actions = [c[0] for c in self.backend.calls if c[0] in ("start", "stop")]
