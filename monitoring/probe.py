@@ -250,6 +250,8 @@ class Report:
     connect_ms: int = 0
     response_ms: int | None = None
     dns_error: bool = False
+    dns_retry_ms: int | None = None
+    first_dns_ns: int | None = None
     direct: bool = False
 
     def observe(self, read, stage, *, country=False):
@@ -266,6 +268,10 @@ class Report:
             if source not in values:
                 continue
             value = values[source]
+            if isinstance(value, ip_check.Resolved):
+                if stage == "vpn" and (self.first_dns_ns is None or value.at_ns < self.first_dns_ns):
+                    self.first_dns_ns = value.at_ns
+                value = value.value
             if isinstance(value, ip_check.Retried):
                 if stage == "vpn":
                     self.dns_error = True
@@ -311,9 +317,27 @@ def checked_result(protocol, expected, read, call, selector):
         def through_vpn():
             nonlocal attempted
             attempted = True
-            begin = time.monotonic()
-            tunnel.update(report.observe(read, "vpn", country=expected == NON_RU))
-            report.response_ms = round((time.monotonic() - begin) * 1000)
+            time.sleep(0.5)
+            begin = time.monotonic_ns()
+            sample = Report()
+            tunnel.update(sample.observe(read, "vpn", country=expected == NON_RU))
+            if not tunnel and all(
+                sample.issues.get(key, [None, None])[1] in ("dns", "dns_timeout")
+                for key in ("primary", "backup", "country")
+            ):
+                # Stay inside connect(): same session, generation and cleanup checks.
+                report.dns_error = True
+                time.sleep(1)
+                sample = Report()
+                tunnel.update(sample.observe(read, "vpn", country=True))
+                report.dns_retry_ms = (
+                    max(1, round((sample.first_dns_ns - begin) / 1_000_000))
+                    if sample.first_dns_ns is not None else 0
+                )
+            report.dns_error |= sample.dns_error
+            for key, issue in sample.issues.items():
+                report.issues.setdefault(key, issue)
+            report.response_ms = round((time.monotonic_ns() - begin) / 1_000_000)
             return next(iter(tunnel.values()), None)
 
         result = connect(call, through_vpn, protocol, expected, selector, report)
@@ -387,6 +411,8 @@ def emit(folder, at, result):
         row["result"] = result.result
         if os.getenv("DOBBY_PROBE_TIMING") == "1" and result.response_ms is not None:
             row["timing"] = [result.connect_ms, result.response_ms, int(result.dns_error)]
+            if result.dns_retry_ms is not None:
+                row["dns_retry_ms"] = result.dns_retry_ms
         if result.direct and result.result == "exit":
             row["direct"] = True
         if result.issues:

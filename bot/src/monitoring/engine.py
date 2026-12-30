@@ -49,6 +49,23 @@ def valid_direct(stream: str, record: State) -> bool:
     )
 
 
+def valid_timing(stream: str, record: State) -> bool:
+    if "timing" not in record:
+        return "dns_retry_ms" not in record
+    data = record["timing"]
+    if not (
+        profile(stream)
+        and isinstance(data, list)
+        and len(data) == 3
+        and all(natural(v) and v <= 120000 for v in data)
+        and data[2] <= 1
+    ):
+        return False
+    return "dns_retry_ms" not in record or (
+        data[2] == 1 and natural(record["dns_retry_ms"]) and record["dns_retry_ms"] <= data[1]
+    )
+
+
 def valid(stream: str, record: State) -> bool:
     if not natural(record.get("at")):
         return False
@@ -65,17 +82,9 @@ def valid(stream: str, record: State) -> bool:
             and record.get("result") in ("down", "exit")
         ):
             return False
-        if "timing" in record:
-            data = record["timing"]
-            if not (
-                profile(stream)
-                and isinstance(data, list)
-                and len(data) == 3
-                and all(natural(v) and v <= 120000 for v in data)
-                and data[2] <= 1
-            ):
-                return False
-        return set(record) - {"issues", "unverified", "timing", "direct"} == {
+        if not valid_timing(stream, record):
+            return False
+        return set(record) - {"issues", "unverified", "timing", "direct", "dns_retry_ms"} == {
             "at",
             "result",
         } and record["result"] in (
