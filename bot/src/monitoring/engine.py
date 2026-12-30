@@ -261,7 +261,7 @@ def vpn_detail(profiles: State) -> str:
         for p, s in profiles.items()
         if s.get("result") in (None, "control", "checker", "missing", "selection")
     ]
-    confirming = [p for p in affected if profiles[p].get("result") == "ok"]
+    uncertain.extend(p for p in affected if profiles[p].get("result") == "ok")
     down = [p for p in affected if profiles[p].get("result") == "down"]
     if len(profiles) > 1 and len(down) == len(profiles):
         return "Недоступны все проверенные подключения — " + ", ".join(sorted(down))
@@ -269,8 +269,6 @@ def vpn_detail(profiles: State) -> str:
     if down:
         title = "Недоступен профиль" if len(down) == 1 else "Недоступны профили"
         details.append(title + " — " + ", ".join(sorted(down)))
-    if confirming:
-        details.append("Ожидаем повторную проверку — " + ", ".join(sorted(confirming)))
     direct = [
         p for p in affected if profiles[p].get("result") == "exit" and profiles[p].get("direct")
     ]
@@ -466,11 +464,6 @@ def vpn_card(node: str, detail: str, at: int, streams: State, icon: str) -> str:
         if len(profiles) > 1 and all(streams[k].get("result") == "ok" for k in profiles):
             title = summary([streams[k] for k in profiles])
             detail = "Две проверки подряд прошли успешно."
-    elif detail.startswith("Ожидаем повторную проверку —") and "\n" not in detail:
-        title = "Первая проверка прошла"
-        icon = "[[icon:search|🔍]]"
-        if len(profiles) == 1:
-            detail = "Связь появилась. Ждём вторую успешную проверку."
     elif len(profiles) == 1:
         title, detail = single_failure(detail)
     elif any(streams[k].get("vpn") for k in profiles):

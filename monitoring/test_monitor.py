@@ -282,8 +282,8 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.setup_plan({"XRAY.a": 30})
         for i, status in enumerate(["down", "down", "ok", "ok"]):
             await self.step(30 * i, **{"XRAY.a": status})
-        self.assertEqual([mid for _, mid in self.events], [None, 1, None])
-        for (body, _), role in zip(self.events, ("status_warn", "search", "shield")):
+        self.assertEqual([mid for _, mid in self.events], [None, None])
+        for (body, _), role in zip(self.events, ("status_warn", "shield")):
             self.assertTrue(body.startswith("<b>[[icon:" + role))
             self.assertIn("vpn-a (Xray)", body)
             self.assertNotIn("edge", body)
@@ -364,6 +364,44 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("11:02 МСК", recovery)
         self.assertFalse(any("Все подключения работают" in body for body, _ in self.events))
         self.assertNotIn("VPN прошёл", recovery)
+
+    async def test_country_warning_survives_staggered_success(self):
+        names = ["XRAY.a", "XRAY.b", "OUTLINE.a", "OUTLINE.b", "OUTLINE.c", "OUTLINE.d"]
+        self.setup_plan(dict.fromkeys(names, 120))
+        for i, failed in enumerate([["XRAY.b"], names[:2], ["XRAY.b"], [], []]):
+            t = i * 120
+            samples = dict.fromkeys(names, "ok")
+            for key in failed:
+                samples[key] = {"at": NOW+t, "result": "control",
+                                "issues": {"country": ["vpn", "dns"]}}
+            await self.step(t, **samples)
+            if i == 2:
+                warnings = list(self.events)
+            if i == 3:
+                self.assertEqual(self.events, warnings)
+        self.assertEqual(sum(mid is None for _, mid in self.events), 2)
+        for body, _ in self.events[:-1]:
+            self.assertIn("Не удалось определить страну выхода", body)
+            self.assertIn("DNS", body)
+            self.assertNotIn("Ждём вторую", body)
+        body, mid = self.events[-1]
+        self.assertIsNone(mid)
+        self.assertIn("Проверка страны выхода восстановлена", body)
+        self.assertIn("6 из 6", body)
+        self.assertIn("8 минут", body)
+
+    async def test_retry_original_warning_during_first_success(self):
+        await self.step(0, XRAY="down")
+        self.delivery_failed = True
+        await self.step(30, XRAY="down")
+        self.delivery_failed = False
+        await self.step(60, XRAY="ok")
+        self.assertIn("Сбой подключения к VPN", self.events[0][0])
+        await self.step(90, XRAY="down")
+        await self.step(120, XRAY="ok")
+        self.assertEqual(len(self.events), 1)
+        await self.step(150, XRAY="ok")
+        self.assertEqual([mid for _, mid in self.events], [None, None])
 
     async def test_four_dns_failures_six_unexpected_addresses(self):
         names = [f"XRAY.{c}" for c in "abcdef"]

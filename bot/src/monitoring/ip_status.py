@@ -22,7 +22,6 @@ CAUSE = {
     "unknown": "причина неизвестна",
 }
 UNKNOWN = "Этап и причина неизвестны"
-WAITING = "IP получен. Ждём вторую успешную проверку."
 MISSING = "Пока нет новых данных о внешнем IP."
 
 
@@ -131,9 +130,7 @@ def group_reasons(members: State, states: State) -> dict[str, list[str]]:
         count = states[name].get("control_n")
         if count == -2:
             continue
-        if count == -1:
-            reason = WAITING
-        elif count == 0:
+        if count == 0:
             reason = MISSING
         groups.setdefault(reason, []).append(name)
     return groups
@@ -203,18 +200,17 @@ def ip_card(node: State, detail: str, at: int, name: str, profiles: list[str]) -
         )
         detail = recovery(node, profiles)
         if country:
-            title = "[[icon:status_check|✅]] Страна выхода снова определяется"
+            title = "[[icon:status_check|✅]] Проверка страны выхода восстановлена"
+            if profiles and all(
+                node["streams"][k].get("result") == "ok" and not node["streams"][k].get("vpn")
+                for k in profiles
+            ):
+                detail = f"Проверку прошли все подключения — {len(profiles)} из {len(profiles)}."
             footer = (
-                f"[[icon:clock|🕓]] Проверка страны была недоступна {elapsed}.\n"
+                f"[[icon:clock|🕓]] Определить страну выхода не удавалось {elapsed}.\n"
                 f"Восстановлено — {stamp(at)}"
             )
-    elif detail.startswith(WAITING) and MISSING not in detail:
-        title = "[[icon:search|🔍]] Внешний IP снова виден"
-        if country:
-            title = "[[icon:search|🔍]] Страна выхода определена"
-            detail = detail.replace(WAITING, "Ждём вторую успешную проверку.")
-        footer = f"Проверка — {stamp(at)}"
-    elif detail.startswith(MISSING) or (detail.startswith(WAITING) and MISSING in detail):
+    elif detail.startswith(MISSING):
         title = "[[icon:clock|🕓]] Ждём данные о внешнем IP"
     lines = []
     for line in detail.splitlines():

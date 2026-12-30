@@ -147,7 +147,7 @@ def reduce_batch(node: State, sources: State, batch: list[tuple[int, str, State]
         accept(streams[key], key, row, timeout_for(key, spec), rule)
         if profile(key):
             remember(node, key)
-            if "ip_history" in node and streams[key].get("control"):
+            if "ip_history" in node and streams[key].get("control") and row["result"] == "control":
                 pending["control"] = [incident(node), at]
         for kind, detail in problems(streams).items():
             if kind == "control":
@@ -232,6 +232,35 @@ def message(node: State, name: str, kind: str, detail: str, at: int) -> str:
     return text(name, kind, detail, at, node["streams"])
 
 
+def confirming(node: State, kind: str) -> bool:
+    """Keep the original warning visible until the second clean observation."""
+    streams = node["streams"]
+    if kind == "control" and "ip_history" in node:
+        members = node["ip_history"]["profiles"]
+        return all(streams[k].get("control_n", 0) < 0 for k in members)
+    if kind == "vpn":
+        affected, _ = vpn_state(node)
+        return bool(affected) and all(streams[k].get("result") == "ok" for k in affected)
+    return False
+
+
+def notification(node: State, kind: str, old: State, now: int) -> tuple[str, int] | None:
+    detail = node["current"].get(kind, "")
+    pending = node["pending"].get(kind)
+    if detail and confirming(node, kind):
+        if old:
+            return None
+        # A failed send or a batch can leave the initial warning unpublished.
+        if pending:
+            return pending[0], pending[1]
+    if pending and not old:
+        previous, now = pending
+        detail = detail or previous
+    if kind == "control" and kind in node["current"] and "ip_history" in node:
+        now = node["ip_history"]["last"]
+    return detail, now
+
+
 async def deliver(
     node: State, name: str, plan: Plan, publish: Publish, now: int, commit: Callable[[], None]
 ) -> int:
@@ -239,18 +268,21 @@ async def deliver(
     errors = 0
     for kind in sorted(set(sent) | node["current"].keys() | node["pending"].keys()):
         old = sent.get(kind, {})
-        detail = node["current"].get(kind, "")
-        at = now
-        if kind in node["pending"] and not old:
-            previous, at = node["pending"][kind]
-            detail = detail or previous
-        if kind == "control" and kind in node["current"] and "ip_history" in node:
-            at = node["ip_history"]["last"]
+        notice = notification(node, kind, old, now)
+        if notice is None:
+            continue
+        detail, at = notice
         refresh = kind == "control" and detail and at // 60 != old.get("minute")
         affected, total = vpn_state(node)
         active = node.get("history", {}).get("active", {}).get(kind)
         start = old.get("started") or (active[1] if active else at)
-        escalate = kind == "vpn" and total and bool(old) and not old.get("total", False)
+        escalate = (
+            kind == "vpn"
+            and total
+            and bool(old)
+            and not old.get("total", False)
+            and detail != old.get("detail")
+        )
         reminder = (
             kind == "vpn"
             and bool(old)
