@@ -17,6 +17,11 @@ def record_quality(stream: State, row: State) -> None:
     bucket[1] += int(result == "ok")
     bucket[2] += int(result in ("ok", "down", "exit"))
     bucket[3] += int(result not in ("ok", "down", "exit"))
+    if "dns_retry_ms" in row:
+        retries = stream.setdefault("dns_retries", [])
+        retries.append([row["at"], result == "ok", row["dns_retry_ms"]])
+        while retries and retries[0][0] <= row["at"] - 86400:
+            retries.pop(0)
     if "timing" in row:
         connect, response, dns = row["timing"]
         bucket[7] += dns
@@ -54,6 +59,13 @@ def quality(streams: list[State], now: int) -> list[str]:
                 lines.append(f"Проверка IP через VPN — {round(response / timed)} мс")
             if timed or dns:
                 lines.append(f"Проб с ошибкой DNS через VPN — {dns}")
+    retries = [r for s in streams for r in s.get("dns_retries", []) if now - 86400 < r[0] <= now]
+    if retries:
+        lines.append(f"Повторы после сбоя DNS за сутки — {len(retries)}")
+        lines.append(f"VPN прошёл проверку при повторе — {sum(r[1] for r in retries)}")
+        delays = [r[2] for r in retries if r[2]]
+        if delays:
+            lines.append(f"До первого ответа DNS в среднем — {round(sum(delays) / len(delays))} мс")
     return lines
 
 

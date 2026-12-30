@@ -7,6 +7,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 from urllib.parse import urlsplit
@@ -58,6 +59,11 @@ def endpoint(url):
     ):
         raise ValueError
     return target
+
+
+class Resolved(NamedTuple):
+    value: object
+    at_ns: int
 
 
 class Retried(NamedTuple):
@@ -152,7 +158,7 @@ def bounded(url, version=4):
         )
     except subprocess.TimeoutExpired as exc:
         lines = (exc.stdout or b"").splitlines()
-        result = timed_out(lines[-1].decode() if lines else "")
+        result = timed_out(lines[-1].decode().partition(":")[0] if lines else "")
     else:
         lines = proc.stdout.splitlines()
         result = lines[-1].decode() if lines and not proc.returncode else "unknown"
@@ -165,7 +171,12 @@ def bounded(url, version=4):
             result = ipaddress.ip_address(result)
     except ValueError:
         pass
-    return Retried(result) if lines[:2] == [b"dns", b"dns"] else result
+    if lines[:2] == [b"dns", b"dns"]:
+        result = Retried(result)
+    for line in lines:
+        if line.startswith(b"tcp:") and line[4:].isdigit():
+            return Resolved(result, int(line[4:]))
+    return result
 
 
 def reader(primary, version=4):
@@ -185,4 +196,8 @@ def reader(primary, version=4):
 
 
 if __name__ == "__main__":
-    print(fetch(sys.stdin.read(), lambda phase: print(phase, flush=True), int(sys.argv[1])))
+    def progress(phase):
+        # The parent and its helpers share the Linux monotonic clock.
+        print(f"tcp:{time.monotonic_ns()}" if phase == "tcp" else phase, flush=True)
+
+    print(fetch(sys.stdin.read(), progress, int(sys.argv[1])))
