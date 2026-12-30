@@ -224,7 +224,7 @@ async def test_monitor_icons(monkeypatch: pytest.MonkeyPatch, themed: bool) -> N
     monkeypatch.setattr(branding, "ICONS", icons)
     for detail, mid, status in (
         ("Недоступен профиль — XRAY", None, "⚠️"),
-        ("Ожидаем повторную проверку — XRAY", 125, "🔍"),
+        ("Внешний IP такой же, как без VPN — XRAY", 125, "⚠️"),
         ("", None, "🛡️"),
     ):
         body = text("edge", "vpn", detail, 1700000000, {"XRAY": {}})
