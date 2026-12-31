@@ -5,7 +5,7 @@ from dishka import Provider, Scope, provide
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.application.common import EventPublisher, Notifier, Remnawave
+from src.application.common import Notifier, Remnawave
 from src.application.common.dao import SettingsDao, SubscriptionDao, TransactionDao, UserDao
 from src.application.common.payment_watcher import PaymentWatcher
 from src.application.common.referral_bonus import ReferralFriendBonus
@@ -13,6 +13,7 @@ from src.application.common.uow import UnitOfWork
 from src.application.use_cases.gateways.commands.payment import ProcessPayment
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
 from src.core.seller import require_sales
+from src.infrastructure.services.notification import NotificationService
 
 from .admin import AdminSummaryService, ClientViewStore, RedisClientViewStore
 from .backend import DobbyBackend, ExportTrigger
@@ -152,14 +153,14 @@ class DobbyProvider(Provider):
         self,
         session: AsyncSession,
         user_dao: UserDao,
-        event_publisher: EventPublisher,
+        notifications: NotificationService,
         redis: Redis,
         config: DobbyConfig,
     ) -> RenewalReminders:
         return RenewalReminders(
             load_rows=lambda now, look_ahead: load_reminder_rows(session, now, look_ahead),
             user_dao=user_dao,
-            event_publisher=event_publisher,
+            deliver=notifications.send_reminder,
             log=RedisReminderLog(redis),
             hours_before=config.reminder_hours_before,
         )

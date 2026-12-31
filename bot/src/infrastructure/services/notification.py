@@ -192,6 +192,16 @@ class NotificationService(Notifier):
         logger.info(f"Received '{event.event_type}' event")
         await self.notify_admins(event.as_payload(), roles=[Role.OWNER, Role.DEV])
 
+    async def send_reminder(self, event: UserEvent) -> bool | None:
+        # The scheduled job owns retries and reporting. Do not enqueue an ErrorEvent
+        # or count an unconfirmed delivery for each individual attempt.
+        settings = await self.settings_dao.get()
+        if not settings.notifications.is_enabled(event.notification_type):
+            return None
+        payload = event.as_payload()
+        payload.reply_markup = self._resolve_keyboard(event)
+        return await self._send_message(event.user, payload) is not None
+
     @on_event(UserEvent)
     async def on_user_event(self, event: UserEvent) -> None:
         logger.info(f"Received '{event.event_type}' event")

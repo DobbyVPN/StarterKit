@@ -1,15 +1,19 @@
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
+from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import pytest
+from aiogram.exceptions import TelegramNetworkError
+from aiogram.methods import SendMessage
 from redis.asyncio import Redis
 
 from src.application.dto import UserDto
 from src.application.events import SubscriptionExpiredEvent, SubscriptionExpiresEvent
 from src.core.config import AppConfig
 from src.core.enums import SubscriptionStatus, UserNotificationType
+from src.infrastructure.database import local_state
 from src.infrastructure.dobby.config import DobbyConfig
 from src.infrastructure.dobby.reminders import (
     EXPIRED,
@@ -19,7 +23,9 @@ from src.infrastructure.dobby.reminders import (
     reminder_key,
     stage_for,
 )
+from src.infrastructure.dobby.signals import PREFIX
 from src.infrastructure.dobby.snapshot import SubscriptionRow, build_snapshot
+from src.infrastructure.services.notification import NotificationService
 
 NOW = datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc)
 H = timedelta(hours=1)
@@ -30,19 +36,23 @@ class MemoryLog:
     def __init__(self) -> None:
         self.keys: set[str] = set()
 
-    async def mark_once(self, key: str) -> bool:
+    async def claim(self, key: str) -> bool:
         if key in self.keys:
             return False
         self.keys.add(key)
         return True
+
+    async def finish(self, key, outcome):
+        pass
 
 
 class Publisher:
     def __init__(self) -> None:
         self.events: list[object] = []
 
-    async def publish(self, event: object) -> None:
+    async def publish(self, event: object) -> bool:
         self.events.append(event)
+        return True
 
 
 class Users:
@@ -63,7 +73,7 @@ def job(
     return RenewalReminders(
         load,
         Users(),  # type: ignore[arg-type]
-        publisher,  # type: ignore[arg-type]
+        publisher.publish,
         log,
         hours_before=hours_before,
         now=lambda: now,
@@ -184,8 +194,49 @@ async def test_redis_log_records_once() -> None:
     try:
         log = RedisReminderLog(redis)
         key = f"test:{uuid4()}"
-        assert await log.mark_once(key) is True
-        assert await RedisReminderLog(redis).mark_once(key) is False  # another process
+        assert await log.claim(key) is True
+        assert await RedisReminderLog(redis).claim(key) is False  # another process
         assert await redis.ttl(f"dobby:reminder:{key}") > 0
     finally:
         await redis.aclose()
+
+
+@pytest.mark.parametrize("days,expected", [(3, [1, 0]), (16, [3, 1, 0])])
+async def test_trial_schedule(days, expected):
+    end = NOW + timedelta(days=days)
+    trial = row(end, is_trial=True)._replace(created_at=NOW)
+    log, publisher = MemoryLog(), Publisher()
+    for at in (NOW, NOW + H, end - 72 * H, end - 24 * H, end):
+        await job([trial], log, publisher, now=at).run()
+    assert [getattr(event, "day", 0) for event in publisher.events] == expected
+
+
+@pytest.mark.parametrize("recover", [True, False])
+async def test_delivery_survives_restart_without_duplicate_alerts(tmp_path, monkeypatch, recover):
+    monkeypatch.setenv("DOBBY_OPERATIONS_ALERTS", "1")
+    clock = 1000000
+    monkeypatch.setattr(local_state.time, "time", lambda: clock)
+    path = tmp_path / "test.sqlite"
+    local_state.initialize(local_state.state_path(path))
+    reminder = row(NOW + 12 * H)
+    service = MagicMock(spec=NotificationService)
+    service.settings_dao = AsyncMock()
+    service.settings_dao.get.return_value = MagicMock()
+    error = TelegramNetworkError(method=SendMessage(chat_id=1, text="test"), message="offline")
+    service._send_message = AsyncMock(side_effect=[error, object() if recover else error, error])
+    service._resolve_keyboard.return_value = None
+    service.event_publisher = AsyncMock()
+    service.notify_user = AsyncMock()
+    for offset in (0, 10, 61, 110, 182, 400):
+        clock = 1000000 + offset
+        store = local_state.LocalState(path)
+        worker = job([reminder], MemoryLog(), Publisher(), now=NOW + timedelta(seconds=offset))
+        worker.log = RedisReminderLog(store)
+        worker.deliver = lambda event: NotificationService.send_reminder(service, event)
+        await worker.run()
+    assert service._send_message.await_count == (2 if recover else 3)
+    service.notify_user.assert_not_awaited()
+    service.event_publisher.publish.assert_not_awaited()
+    assert await store.get(PREFIX + "count:reminder") == (None if recover else "1")
+    key = reminder_key(reminder, "before_24h")
+    assert await store.get("dobby:reminder:" + key) == ("accepted" if recover else "failed")

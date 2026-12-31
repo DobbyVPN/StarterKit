@@ -233,7 +233,15 @@ async def test_reminders_skip_blocked_and_deleted(container: AsyncContainer) -> 
 
     async def run_reminders() -> int:
         async with container(scope=Scope.REQUEST) as request:
-            return await (await request.get(RenewalReminders)).run()
+            job = await request.get(RenewalReminders)
+
+            async def record(event):
+                await (await container.get(EventPublisher)).publish(event)
+                return True
+
+            job.deliver = record
+            job.now = lambda: now
+            return await job.run()
 
     async def toggle_block() -> None:
         async with container(scope=Scope.REQUEST) as request:
@@ -243,13 +251,18 @@ async def test_reminders_skip_blocked_and_deleted(container: AsyncContainer) -> 
                 await uow.commit()
 
     try:
-        await take_trial(container, user.id)  # 3 days: inside the 72 h window
+        from src.core.utils.time import datetime_now
+
+        await take_trial(container, user.id)
+        now = datetime_now()
+        assert await run_reminders() == 0
+        now += timedelta(days=2, minutes=1)
 
         await toggle_block()
         assert await run_reminders() == 0  # blocked: nothing
         await toggle_block()
 
-        assert await run_reminders() == 1  # the 3-day reminder
+        assert await run_reminders() == 1  # the 1-day reminder
         assert await run_reminders() == 0  # not twice
         publisher = await container.get(EventPublisher)
         assert type(publisher.events[-1]).__name__ == "SubscriptionExpiresEvent"  # type: ignore[attr-defined]

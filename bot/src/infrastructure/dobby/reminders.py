@@ -2,12 +2,12 @@ from datetime import datetime, timedelta
 from typing import Awaitable, Callable, Iterable, NamedTuple, Optional, Protocol
 from uuid import UUID
 
+from aiogram.exceptions import TelegramNetworkError, TelegramRetryAfter, TelegramServerError
 from loguru import logger
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.application.common import EventPublisher
 from src.application.common.dao import UserDao
 from src.application.events import SubscriptionExpiredEvent, SubscriptionExpiresEvent
 from src.application.events.base import UserEvent
@@ -17,6 +17,7 @@ from src.infrastructure.database.models.subscription import Subscription
 from src.infrastructure.database.models.user import User
 
 from .config import DEFAULT_REMINDER_HOURS_BEFORE
+from .signals import signal
 from .snapshot import is_expired
 
 HOUR = timedelta(hours=1)
@@ -52,25 +53,40 @@ class ReminderRow(NamedTuple):
     subscription_id: UUID
     expire_at: datetime
     is_trial: bool
+    created_at: datetime | None = None
 
 
 class ReminderLog(Protocol):
-    async def mark_once(self, key: str) -> bool:
-        """Records the key; True only the first time."""
-        ...
+    async def claim(self, key: str) -> bool: ...
+    async def finish(self, key: str, outcome: str) -> None: ...
+    async def retry(self, key: str, delay: int) -> bool: ...
+    async def alert(self) -> None: ...
 
 
-class RedisReminderLog(ReminderLog):
-    # Longer than any reminder window, so a key outlives every stage it guards.
+class RedisReminderLog:
     TTL_SECONDS = int(timedelta(days=30).total_seconds())
 
     def __init__(self, redis: Redis) -> None:
         self.redis = redis
 
-    async def mark_once(self, key: str) -> bool:
-        return bool(
-            await self.redis.set(f"dobby:reminder:{key}", "1", nx=True, ex=self.TTL_SECONDS)
-        )
+    async def claim(self, key: str) -> bool:
+        # Keep legacy completed keys. An interrupted attempt becomes eligible again.
+        return bool(await self.redis.set(f"dobby:reminder:{key}", "pending", nx=True, ex=180))
+
+    async def finish(self, key: str, outcome: str) -> None:
+        await self.redis.set(f"dobby:reminder:{key}", outcome, ex=self.TTL_SECONDS)
+
+    async def retry(self, key: str, delay: int) -> bool:
+        counter = f"dobby:reminder-attempts:{key}"
+        attempts = await self.redis.incr(counter)
+        await self.redis.expire(counter, self.TTL_SECONDS)
+        if attempts >= 3:
+            return False
+        await self.redis.set(f"dobby:reminder:{key}", "retry", ex=max(delay, 60 * attempts))
+        return True
+
+    async def alert(self) -> None:
+        await signal(self.redis, "reminder", failure=True)
 
 
 def reminder_key(row: ReminderRow, stage: str) -> str:
@@ -116,6 +132,7 @@ async def load_reminder_rows(
             Subscription.user_remna_id,
             Subscription.expire_at,
             Subscription.is_trial,
+            Subscription.created_at,
         )
         .join(User, User.current_subscription_id == Subscription.id)
         .where(
@@ -131,20 +148,13 @@ async def load_reminder_rows(
 
 
 class RenewalReminders:
-    """Sends renewal reminders: before expiry (by default 3 days and 1 day) and at expiry.
-
-    The Remnawave panel used to trigger these by webhooks.
-
-    Runs every minute. Each reminder goes out at most once per subscription period: what was
-    sent is recorded in Redis (persistent), keyed by subscription and expiry. remnashop's
-    notification settings and texts apply as before (they are handled by the event bus).
-    """
+    """Re-evaluate eligibility each minute, including before a retry."""
 
     def __init__(
         self,
         load_rows: Callable[[datetime, timedelta], Awaitable[Iterable[ReminderRow]]],
         user_dao: UserDao,
-        event_publisher: EventPublisher,
+        deliver: Callable[[UserEvent], Awaitable[bool | None]],
         log: ReminderLog,
         hours_before: Iterable[int] = DEFAULT_REMINDER_HOURS_BEFORE,
         now: Callable[[], datetime] = datetime_now,
@@ -152,22 +162,50 @@ class RenewalReminders:
         self.hours_before = tuple(sorted(set(hours_before), reverse=True))
         self.load_rows = load_rows
         self.user_dao = user_dao
-        self.event_publisher = event_publisher
+        self.deliver = deliver
         self.log = log
         self.now = now
+
+    def _stage(self, row: ReminderRow, now: datetime) -> str | None:
+        hours = self.hours_before
+        if row.is_trial and row.created_at is not None:
+            # A trial must outlast the reminder window. Allow for timestamp rounding.
+            duration = row.expire_at - row.created_at
+            hours = tuple(h for h in hours if duration > h * HOUR + timedelta(minutes=1))
+        return stage_for(row.expire_at, now, hours)
 
     async def run(self) -> int:
         now = self.now()
         sent = 0
         look_ahead = max(self.hours_before, default=0) * HOUR
         for row in await self.load_rows(now, look_ahead):
-            stage = stage_for(row.expire_at, now, self.hours_before)
-            if stage is None or not await self.log.mark_once(reminder_key(row, stage)):
+            stage = self._stage(row, now)
+            if stage is None:
+                continue
+            key = reminder_key(row, stage)
+            if not await self.log.claim(key):
                 continue
             user = await self.user_dao.get_by_id(row.user_id)
-            if user is None:
+            if user is None or user.telegram_id is None:
+                await self.log.finish(key, "skipped")
                 continue
-            await self.event_publisher.publish(build_event(stage, row, user))
-            logger.info(f"Sent '{stage}' reminder for subscription '{row.subscription_id}'")
-            sent += 1
+            try:
+                accepted = await self.deliver(build_event(stage, row, user))
+            except (TelegramNetworkError, TelegramServerError, TelegramRetryAfter) as exc:
+                delay = exc.retry_after if isinstance(exc, TelegramRetryAfter) else 0
+                if await self.log.retry(key, delay):
+                    logger.warning("Temporary reminder failure, retry scheduled")
+                    continue
+                accepted = False
+            except Exception as exc:
+                logger.error("Reminder delivery failed ({})", type(exc).__name__)
+                accepted = False
+            if accepted is None:
+                await self.log.finish(key, "skipped")
+            elif accepted:
+                await self.log.finish(key, "accepted")
+                sent += 1
+            else:
+                await self.log.finish(key, "failed")
+                await self.log.alert()
         return sent
