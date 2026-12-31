@@ -289,9 +289,24 @@ def test_expiry_notices(i18n: Any) -> None:
                 )
             )
             period = "пробного периода" if is_trial else "подписки"
-            assert text.startswith(f"<b>⏳ {heading} {period}</b>")
-            assert "до 26.11.2026." in text
-            assert ("ключ останется прежним" in text) == (not is_trial)
+            body = (
+                "📅 Бесплатный доступ активен до 26.11.2026.\n\nНе забудьте оформить подписку!"
+                if is_trial
+                else (
+                    "📅 Доступ активен до 26.11.2026.\n\n"
+                    "Не забудьте продлить! Ключ останется прежним."
+                )
+            )
+            assert text == f"<b>⏳ {heading} {period}</b>\n\n{body}"
+
+
+def test_followup_after_expiry(i18n: Any) -> None:
+    for is_trial in (0, 1):
+        for days, elapsed in [(1, "1 день"), (3, "3 дня"), (7, "7 дней")]:
+            text = str(i18n.get("event-subscription.expired-ago", is_trial=is_trial, value=days))
+            assert f"{elapsed} назад" in text
+            assert text.lower().count("подписк") == 1
+            assert ("Ключ останется прежним." in text) == (not is_trial)
 
 
 def test_choosing_a_term_does_not_repeat_the_buttons(i18n: Any) -> None:
