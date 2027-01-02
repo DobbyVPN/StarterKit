@@ -221,3 +221,20 @@ Only successful timed checks contribute to mean connect time and median
 request duration. The comparison baseline excludes the three triggering
 samples. Timings include retries and parallel HTTPS checks and exclude the
 initial 500 ms pause. The comparison reports probe latency, not bandwidth.
+
+### Optional DNS egress diagnostics
+
+Set `DOBBY_PROBE_DNS_PATH=1` on a dedicated Linux probe container with its
+own network namespace. The default is off. No host networking, additional
+capabilities or new DNS requests are required. If the existing sandbox
+disallows packet sockets the probe continues without attribution.
+
+The kernel filter accepts only outgoing IPv4 UDP/53 questions for
+api.ipify.org, checkip.amazonaws.com and www.cloudflare.com to Quad9
+(9.9.9.9) or Cloudflare (1.1.1.1). Only an event tag, time and interface
+are consumed. No packet data is copied into userspace. A path is matched
+by service and lookup attempt window. Repeated sends can use more than
+one resolver. This identifies observed egress, not the answering resolver
+or the cause of the failure. No matching evidence (including cached
+lookups, unsupported transports or unknown interfaces) means unconfirmed.
+The optional dns_paths array follows calls in order. Update the bot first.

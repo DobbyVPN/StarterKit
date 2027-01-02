@@ -255,6 +255,7 @@ class Report:
     direct: bool = False
     non_ru: dict | None = None
     calls: list = field(default_factory=list)
+    dns_paths: list = field(default_factory=list)
     cycle: int | None = None
 
     def observe(self, read, stage, *, country=False):
@@ -273,6 +274,7 @@ class Report:
             value = values[source]
             if isinstance(value, ip_check.Measured):
                 self.calls.append([stage, source, *value.detail])
+                self.dns_paths.append(list(value.paths))
                 value = value.value
             if isinstance(value, ip_check.Resolved):
                 if stage == "vpn" and (self.first_dns_ns is None or value.at_ns < self.first_dns_ns):
@@ -328,6 +330,7 @@ def checked_result(protocol, expected, read, call, selector):
             sample = Report()
             tunnel.update(sample.observe(read, "vpn", country=expected == NON_RU))
             report.calls.extend(sample.calls)
+            report.dns_paths.extend(sample.dns_paths)
             if not tunnel and all(
                 sample.issues.get(key, [None, None])[1] in ("dns", "dns_timeout")
                 for key in ("primary", "backup", "country")
@@ -338,6 +341,7 @@ def checked_result(protocol, expected, read, call, selector):
                 sample = Report()
                 tunnel.update(sample.observe(read, "vpn", country=True))
                 report.calls.extend(sample.calls)
+                report.dns_paths.extend(sample.dns_paths)
                 report.dns_retry_ms = (
                     max(1, round((sample.first_dns_ns - begin) / 1_000_000))
                     if sample.first_dns_ns is not None else 0
@@ -443,6 +447,8 @@ def emit(folder, at, result):
         if result.calls:
             row["calls"] = result.calls
             row["stub"] = local_stub()
+            if any(any(paths) for paths in result.dns_paths):
+                row["dns_paths"] = result.dns_paths
         if result.non_ru and result.result in ("ok", "control", "exit"):
             row["non_ru"] = result.non_ru
         if result.direct and result.result == "exit":
@@ -451,7 +457,7 @@ def emit(folder, at, result):
             row["issues"] = result.issues
             if result.unsafe and result.result in ("exit", "down"):
                 row["unverified"] = True
-    temp.write_text(json.dumps(row))
+    temp.write_text(json.dumps(row, separators=(",", ":")))
     temp.replace(folder / f"{at}.json")
     reports = sorted(
         (int(item.stem), item) for item in folder.glob("*.json") if item.stem.isdecimal()
