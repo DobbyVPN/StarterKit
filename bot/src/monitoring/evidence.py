@@ -36,11 +36,46 @@ CODES = {
 PERIODS = {"hour": 3600, "day": 86400, "week": 604800}
 
 
+DNS_SERVERS = {"q": "Quad9 9.9.9.9", "c": "Cloudflare 1.1.1.1"}
+PATH = re.compile(r"[qc]@(?:eth0|dobby[0-9]{1,6})")
+
+
+def valid_paths(row: State) -> bool:
+    if "dns_paths" not in row:
+        return True
+    paths = row["dns_paths"]
+    if not isinstance(paths, list) or len(paths) != len(row["calls"]):
+        return False
+    for call, group in zip(row["calls"], paths, strict=True):
+        if not isinstance(group, list) or len(group) != len(call[-1]):
+            return False
+        for path in group:
+            if not isinstance(path, str):
+                return False
+            if path and (
+                call[2] == "custom"
+                or len(path.split(",")) > 2
+                or not all(PATH.fullmatch(x) for x in path.split(","))
+            ):
+                return False
+    return True
+
+
+def path_text(path: str) -> str:
+    if not path:
+        return "сервер и интерфейс не подтверждены"
+    result = []
+    for item in path.split(","):
+        alias, interface = item.split("@")
+        result.append(f"{DNS_SERVERS[alias]} через {interface}")
+    return " → ".join(result)
+
+
 def valid_calls(row: State) -> bool:
     if "cycle" in row and not (type(row["cycle"]) is int and 0 < row["cycle"] <= row["at"]):
         return False
     if "calls" not in row:
-        return "stub" not in row
+        return "stub" not in row and "dns_paths" not in row
     calls = row["calls"]
     if (
         type(row.get("stub")) is not bool
@@ -81,7 +116,7 @@ def valid_calls(row: State) -> bool:
             or not all(type(v) is int and 0 <= v <= 120000 for v in [elapsed, *dns])
         ):
             return False
-    return True
+    return valid_paths(row)
 
 
 def seconds(ms: float) -> str:
@@ -90,7 +125,8 @@ def seconds(ms: float) -> str:
 
 def calls_text(row: State) -> str:
     lines = []
-    for stage, source, alias, phase, outcome, code, elapsed, dns in row.get("calls", []):
+    for index, call in enumerate(row.get("calls", [])):
+        stage, source, alias, phase, outcome, code, elapsed, dns = call
         if outcome == "ok" and len(dns) < 2 and (elapsed < 3500 or stage != "vpn"):
             continue
         service = HOSTS.get(alias, ROLES[source])
@@ -99,9 +135,13 @@ def calls_text(row: State) -> str:
             result = "успех после повтора" if len(dns) > 1 else "HTTP 200"
         if phase == "dns":
             result += " (HTTPS пропущен)"
-        attempts = " / ".join(map(str, dns))
-        timing = f", DNS ×{len(dns)} — {attempts} мс" if dns else ""
-        lines.append(f"{STAGES[stage]} → {service}, {PHASES[phase]} {result}, {elapsed} мс{timing}")
+        lines.append(f"{STAGES[stage]} → {service}, {PHASES[phase]} {result}, {elapsed} мс")
+        if phase == "dns" or len(dns) > 1 or sum(dns) >= 1000:
+            attempts = row["dns_paths"][index] if "dns_paths" in row else [""] * len(dns)
+            if not attempts:
+                lines.append("DNS — " + path_text(""))
+            for i, (path, ms) in enumerate(zip(attempts, dns, strict=True), 1):
+                lines.append(f"DNS {i} — {path_text(path)}, {ms} мс")
     return "\n".join(lines)
 
 
@@ -235,11 +275,8 @@ def appendix(states: State, names: list[str], recovered: bool, kind: str) -> str
     if times:
         parts.append("[[icon:clock|🕓]] Подключение / проверка\n" + "\n".join(times))
     if traces:
-        resolver = "Локальный DNS 127.0.0.53" if latest.get("stub") else "Системный DNS"
         parts.append(
             "[[icon:logs|📋]] Диагностика\n"
-            + resolver
-            + ". Внешний резолвер и маршрут неизвестны.\nDNS до 1 с за попытку, запрос до 6 с.\n"
-            + "\n".join(traces)
+            "DNS до 1 с за попытку, запрос до 6 с.\n" + "\n".join(traces)
         )
     return "\n\n".join(parts)

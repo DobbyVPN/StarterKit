@@ -15,6 +15,8 @@ from typing import NamedTuple
 from urllib.parse import urlsplit
 
 
+import dns_path
+
 COUNTRY_URL = "https://www.cloudflare.com/cdn-cgi/trace"
 # ISO 3166-1 alpha-2 from tzdata iso3166.tab. Unknown codes never pass.
 COUNTRIES = frozenset("""
@@ -75,6 +77,8 @@ class Retried(NamedTuple):
 class Measured(NamedTuple):
     value: object
     detail: list
+    windows: tuple = ()
+    paths: tuple = ()
 
 
 def error_code(exc):
@@ -225,18 +229,20 @@ def bounded(url, version=4):
         phase = "helper"
         code = "DEADLINE" if expired else "-"
         dns = []
+        windows = []
         for i, (name, at) in enumerate(steps):
             if name in ("dns", "tcp", "tls", "response"):
                 phase = name
                 if name == "dns":
                     stop = steps[i + 1][1] if i + 1 < len(steps) else end
+                    windows.append((at, stop))
                     dns.append(min(120000, round((stop - at) / 1e6)))
             elif not expired:
                 code = name
-        alias = {"api.ipify.org": "ipify", "checkip.amazonaws.com": "aws",
-                 "www.cloudflare.com": "cf"}.get(endpoint(url).hostname, "custom")
+        host = endpoint(url).hostname
+        alias = next((k for k, v in dns_path.HOSTS.items() if host == v), "custom")
         return Measured(result, [alias, phase, outcome, code,
-                                 min(120000, round((end-started)/1e6)), dns])
+                                 min(120000, round((end-started)/1e6)), dns], tuple(windows))
     return result
 
 
@@ -246,12 +252,21 @@ def reader(primary, version=4):
     if len({endpoint(url).hostname for url in urls}) != len(urls):
         raise ValueError("Duplicate IP check host")
 
+    observer = dns_path.open_observer() if version == 4 else None
+
     def read(*, country=False):
         targets = dict(zip(("primary", "backup"), urls))
         if country:
             targets["country"] = COUNTRY_URL
+        offset = dns_path.offset_ns()
         with ThreadPoolExecutor(max_workers=len(targets)) as pool:
-            return dict(zip(targets, pool.map(lambda url: bounded(url, version), targets.values())))
+            values = dict(zip(targets, pool.map(lambda url: bounded(url, version), targets.values())))
+        events = dns_path.read_events(observer, offset)
+        for key, value in values.items():
+            if isinstance(value, Measured) and value.windows:
+                paths = dns_path.paths(value.detail[0], value.windows, events)
+                values[key] = value._replace(paths=tuple(paths))
+        return values
 
     return read
 

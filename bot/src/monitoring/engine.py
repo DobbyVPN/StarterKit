@@ -69,7 +69,7 @@ def valid_timing(stream: str, record: State) -> bool:
 
 
 def valid_probe_details(stream: str, record: State) -> bool:
-    if {"calls", "stub", "cycle"} & record.keys() and (
+    if {"calls", "stub", "cycle", "dns_paths"} & record.keys() and (
         stream == "HTTPS" or not valid_calls(record)
     ):
         return False
@@ -98,6 +98,7 @@ def valid(stream: str, record: State) -> bool:
             return False
         return set(record) - {
             "calls",
+            "dns_paths",
             "stub",
             "cycle",
             "non_ru",
