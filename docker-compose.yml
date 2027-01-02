@@ -6,6 +6,8 @@ x-build: &build
   build:
     context: ./bot
     dockerfile: Dockerfile
+    args:
+      BUILD_COMMIT: "${BUILD_COMMIT:-}"
   image: starterkit-bot:local
   volumes:
     - ./data/logs:/opt/remnashop/logs

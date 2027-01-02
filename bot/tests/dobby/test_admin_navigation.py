@@ -141,7 +141,26 @@ async def test_stats_banner_and_receipt_exit():
 async def test_admin_windows_show_runtime_version_independently_of_build_tag():
     m = manager()
     for tag in (None, "", "v0.1.0", "dev", f"v{__version__}"):
-        m.middleware_data[CONFIG_KEY] = SimpleNamespace(build=SimpleNamespace(tag=tag))
+        m.middleware_data[CONFIG_KEY] = SimpleNamespace(build=SimpleNamespace(tag=tag, commit=None))
         for window in (dashboard, remnashop):
             text = await window.text.render_text({"version": tag}, m)
             assert text.splitlines()[-1] == f"StarterKit v{__version__}"
+
+
+async def test_admin_windows_show_only_a_valid_short_build_commit():
+    m = manager()
+    for commit, suffix in (
+        ("", ""),
+        ("unknown", ""),
+        ("123abc", ""),
+        ("deadbee<b>", ""),
+        ("a" * 41, ""),
+        ("123abcd", "+123abcd"),
+        ("ABCDEF1" + "0" * 33, "+abcdef1"),
+    ):
+        m.middleware_data[CONFIG_KEY] = SimpleNamespace(
+            build=SimpleNamespace(tag="v0.1.0", commit=commit)
+        )
+        for window in (dashboard, remnashop):
+            text = await window.text.render_text({"version": "old"}, m)
+            assert text.splitlines()[-1] == f"StarterKit v{__version__}{suffix}"

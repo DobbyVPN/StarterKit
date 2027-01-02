@@ -11,7 +11,7 @@ PostgreSQL remains the default. See the [SQLite rehearsal and recovery guide](sq
 On a clean Ubuntu 22.04/24.04 or Debian 12/13 VPS with systemd and Git, clone the release once. Run subsequent commands from this directory.
 
 ```sh
-git clone --branch v0.3.0 --single-branch https://github.com/DobbyVPN/StarterKit.git
+git clone --branch v0.4.0 --single-branch https://github.com/DobbyVPN/StarterKit.git
 cd StarterKit
 sh scripts/bootstrap.sh --check
 ```
@@ -77,15 +77,17 @@ Send `/start` as the owner. Use an authorized account to verify delivery, connec
 
 ## Update StarterKit
 
+For SQLite installations, follow the [SQLite guide](sqlite.md) and keep the existing Compose overlays. The commands below target PostgreSQL sales installations only. Keep manual-access bots on their existing branch.
+
 For a standard installation, run these steps in the existing checkout. With custom images, monitoring or receipt overlays, adapt the commands to preserve the original project, files and mounts.
 
-**Before updating, back up the database, configuration, persistent data and current image.** Review the [changelog](../CHANGELOG.md), resolve local changes and pause sales and grants. The example targets v0.3.0.
+**Before updating, back up the database, configuration, persistent data and current image.** Review the [changelog](../CHANGELOG.md), resolve local changes and pause sales and grants. The example targets v0.4.0.
 
 ```sh
-git fetch origin tag v0.3.0 &&
-git switch --detach v0.3.0 &&
+git fetch origin tag v0.4.0 &&
+git switch --detach v0.4.0 &&
 docker compose config -q &&
-docker compose build remnashop &&
+BUILD_COMMIT="$(git rev-parse --verify HEAD)" docker compose build remnashop &&
 docker compose stop remnashop-taskiq-worker remnashop-taskiq-scheduler &&
 docker compose up -d --no-deps --no-build remnashop
 ```
@@ -97,13 +99,13 @@ docker compose exec -T remnashop python -c 'import os, urllib.request; print(url
 docker compose exec -T remnashop-db psql -U remnashop -d remnashop -Atc 'SELECT version_num FROM alembic_version'
 ```
 
-If either check fails, keep background services stopped and review [recovery](releasing.md#recovery-after-migration-0044). Once both pass, start the background services.
+If either check fails, keep background services stopped and review [recovery](releasing.md#recovery-after-migrations-0045-and-0046). Once both pass, start the background services.
 
 ```sh
 docker compose up -d --no-deps --no-build remnashop-taskiq-worker remnashop-taskiq-scheduler
 ```
 
-Repeat the [launch checks](#launch-checklist) before resuming operations. In sales mode verify the version under **Settings → Bot settings**.
+Repeat the [launch checks](#launch-checklist) before resuming operations. The admin dashboard and **Settings → Bot settings** show the release and the first seven characters of the Git commit, for example `StarterKit v0.4.0+abcdef1`. The installer supplies the revision from the checkout. For custom builds, pass the source commit as the Docker build argument `BUILD_COMMIT`. If unavailable, both screens show the release alone.
 
 ## Subscription duration buttons
 

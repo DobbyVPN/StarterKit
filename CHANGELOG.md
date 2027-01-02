@@ -1,5 +1,17 @@
 # StarterKit
 
+## 0.4.0
+
+- Run a sales bot on one host with optional SQLite storage and built-in background jobs.
+- See VPN check results, DNS diagnostics, incident history and server resource use in the bot.
+- Track delayed keys and payments, customize subscription shortcuts and compare monthly receipts.
+
+The admin dashboard and bot settings show the build commit alongside the release when available. Subscription reminders use shorter wording. Customers waiting for a key receive delay updates and an extra day after a qualifying delay.
+
+**Upgrade** — This release targets sales bots. Keep manual-access bots on their existing branch. PostgreSQL remains the default. Back up data, settings, queue state and the previous image before upgrading. PostgreSQL migrations 0045 and 0046 record key delays and payments awaiting access. Switching to SQLite requires a separate rehearsal and transfer. Update the bot before updating an optional VPN probe.
+
+**Recovery** — Stop writers and reconcile pending payments, key changes and receipts before restoring a matching backup and image. Downgrade guards protect key delay history and pending access. SQLite installations need both the sales and state files. Preserve the separate receipt ledger where applicable.
+
 ## 0.3.0
 
 - Offer longer free trials with promo codes. New trials start when the customer taps the trial button.
