@@ -190,3 +190,34 @@ RU triggers an unexpected exit incident. A missing or unrecognized country
 is inconclusive, cannot clear an existing VPN incident and is reported as a
 diagnostic failure. Direct path evidence retains priority. Two successful
 checks are required for recovery.
+
+For dynamic_non_ru, update the bot before updating probes. Older consumers
+reject reports with unknown fields. The optional non_ru object records the
+ISO country code (null when unavailable), the IP comparison (changed, same
+or unknown) and the post-disconnect comparison (restored, changed or unknown).
+Only comparisons against a stable baseline can confirm the IP change.
+Telegram shows the expected policy, observed results and distinct sampled
+countries on full recovery. Legacy reports do not supply these details.
+Roll back the probe first if needed.
+
+### Profile diagnostics and history
+
+Deploy the bot reader first, then the probe. Roll back in reverse order.
+Sequential reports share a cycle timestamp. The bot compares only observations
+from that cycle. Incomplete cycles leave the remaining profiles unconfirmed.
+The optional calls list holds at most ten short records (two before, up to
+two sets of three through the tunnel, two after). The inbox limit is 2048 bytes.
+Only known service aliases, phases, safe result codes and timings cross this
+boundary. A local resolver stub does not identify the upstream server or path.
+No additional network probes are required.
+
+Open /monitor → VPN-подключения → По подключениям or Как проверяем.
+Per-profile ratios include inconclusive attempts in the denominator. The
+legacy aggregate excludes them. The 1h, 24h and 7d windows start accumulating
+at upgrade. Each profile keeps up to 20,161 timestamped summaries for seven
+days, counting a given error class at most once per sample. A successful
+probe with a DNS retry is counted even if a different endpoint also worked.
+Only successful timed checks contribute to mean connect time and median
+request duration. The comparison baseline excludes the three triggering
+samples. Timings include retries and parallel HTTPS checks and exclude the
+initial 500 ms pause. The comparison reports probe latency, not bandwidth.

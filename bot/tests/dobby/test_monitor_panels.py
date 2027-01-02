@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 
 from src.core import branding
 from src.infrastructure.dobby.operations import State, track_alert
+from src.monitoring.evidence import PERIODS, stats
 from src.monitoring.history import entries, transition
 from src.monitoring.observer import track_incidents
 from src.telegram import monitor_panels as ui
@@ -122,3 +123,26 @@ def test_key_icons_and_counters(monkeypatch):
     text, _ = p.render("keys")
     assert text.count('emoji-id="105"') == 3 and 'emoji-id="106"' in text
     assert 'emoji-id="104"' not in text
+
+
+def test_per_profile_navigation_and_method(monkeypatch):
+    panel = sample()
+    monkeypatch.setenv("DOBBY_MONITOR_LABELS", json.dumps({"XRAY.a": "VLESS <gRPC>"}))
+    rows = {"samples": [[panel.now, "ok", 500, 300, 1, 1]]}
+    summary = {k: stats(rows, panel.now, v) for k, v in PERIODS.items()}
+    panel.meta.update(
+        profiles=panel.meta["profiles"] * 6,
+        breakdown=[["lab", "XRAY.a", summary]] * 6,
+        country=True,
+        services=[["primary", "ipify"]],
+    )
+    keys = panel.render("vpn")[1].inline_keyboard[0]
+    assert [k.callback_data for k in keys] == ["owner:hour", "owner:method"]
+    assert "api.ipify.org" in panel.render("method")[0]
+    for key in PERIODS:
+        text, keyboard = panel.render(key)
+        assert "VLESS &lt;gRPC&gt;" in text and "0,30 с" in text
+        assert "DNS — 1" in text and "после повторов DNS — 1 из 1" in text
+        assert len(text) < 4096
+        assert keyboard.inline_keyboard[-1][-1].callback_data == "owner:vpn"
+        assert ui.allowed(key + "-1") and "Страница 2 из 2" in panel.render(key + "-1")[0]

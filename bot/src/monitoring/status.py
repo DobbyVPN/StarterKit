@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .engine import MSK, State, profile, summary
+from .evidence import PERIODS, stats
 from .history import entries
 from .observer import Plan
 from .quality import quality
@@ -40,6 +41,16 @@ def snapshot(plan: Plan, store: Path, now: int, panel: State | None = None) -> s
                 for key, s in node["streams"].items()
                 if profile(key)
             ],
+            breakdown=[
+                [name, key, {period: stats(s, now, seconds) for period, seconds in PERIODS.items()}]
+                for name, node in state["nodes"].items()
+                for key, s in node["streams"].items()
+                if profile(key)
+            ],
+            services=sorted(
+                {(c[1], c[2]) for s in streams for c in s.get("latest", {}).get("calls", [])}
+            ),
+            country=any(s.get("non_ru") for s in streams),
             incidents=[
                 row for node in state["nodes"].values() for row in entries(node.get("history", {}))
             ],

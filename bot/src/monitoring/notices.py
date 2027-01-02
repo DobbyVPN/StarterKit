@@ -72,7 +72,7 @@ def annotate(
             elapsed = duration(at - started)
             return f"{head}\n\nМониторинг не мог подтвердить работу VPN {elapsed}.\n{footer}"
     elif reminder:
-        return "<b>Напоминание о сбое</b>\n" + body
+        return "<b>[[icon:bell|🔔]] Напоминание о сбое</b>\n" + body
     elif affected and set(affected) < set(old.get("affected", [])):
-        return "<b>VPN частично восстановлен</b>\n" + body
+        return "<b>[[icon:net|🌐]] VPN частично восстановлен</b>\n" + body
     return body

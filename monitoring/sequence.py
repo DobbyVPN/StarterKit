@@ -65,6 +65,7 @@ def cycle(jobs, folder, read, call=probe.cli, clock=time.time):
     names = list(jobs)
     resume = cursor.read_text() if cursor.exists() else None
     start = names.index(resume) if resume in names else 0
+    batch_id = int(clock())
     for i in range(len(names)):
         stream = names[(start + i) % len(names)]
         tmp = folder / ".next-stream"
@@ -75,6 +76,7 @@ def cycle(jobs, folder, read, call=probe.cli, clock=time.time):
         measure = read[version] if isinstance(read, dict) else read
         result = probe.checked_result(protocol, expected, measure, guarded, pin)
         # A failed start with confirmed cleanup and restored direct IP is safe to reuse.
+        result.cycle = batch_id
         probe.emit(folder / stream, int(clock()), result)
         if result.unsafe:
             return False

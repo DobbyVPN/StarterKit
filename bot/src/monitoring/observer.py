@@ -24,8 +24,9 @@ from .engine import (
     valid,
     watchdog,
 )
+from .evidence import appendix
 from .history import transition
-from .ip_status import incident, ip_card, remember
+from .ip_status import extra_block, incident, ip_card, remember
 from .metrics import label, validate_rule
 from .notices import annotate, named, vpn_state
 
@@ -99,8 +100,8 @@ def read_record(path: Path) -> State:
     with os.fdopen(fd, "rb") as f:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError
-        data = f.read(513)
-    if len(data) > 512:
+        data = f.read(2049)
+    if len(data) > 2048:
         raise ValueError
     parsed = json.loads(data)
     if not isinstance(parsed, dict):
@@ -151,6 +152,12 @@ def reduce_batch(node: State, sources: State, batch: list[tuple[int, str, State]
                 pending["control"] = [incident(node), at]
         for kind, detail in problems(streams).items():
             if kind == "control":
+                continue
+            if (
+                kind == "slow"
+                and kind in pending
+                and not any(s.get("slow_n") == 3 for s in streams.values())
+            ):
                 continue
             if kind in ("vpn", "https") and kind in pending and row.get("result") != "down":
                 # Preserve the symptom if recovery also arrives in this batch.
@@ -238,6 +245,8 @@ def confirming(node: State, kind: str) -> bool:
     if kind == "control" and "ip_history" in node:
         members = node["ip_history"]["profiles"]
         return all(streams[k].get("control_n", 0) < 0 for k in members)
+    if kind == "slow":
+        return all(s.get("slow_n") == -1 for s in streams.values() if s.get("slow"))
     if kind == "vpn":
         affected, _ = vpn_state(node)
         return bool(affected) and all(streams[k].get("result") == "ok" for k in affected)
@@ -259,6 +268,29 @@ def notification(node: State, kind: str, old: State, now: int) -> tuple[str, int
     if kind == "control" and kind in node["current"] and "ip_history" in node:
         now = node["ip_history"]["last"]
     return detail, now
+
+
+def with_evidence(
+    node: State, kind: str, old: State, body: str, detail: str
+) -> tuple[str, list[str]]:
+    members: list[str] = []
+    participants: list[str] = []
+    if kind in ("control", "vpn", "slow"):
+        profiles = {k: s for k, s in node["streams"].items() if profile(k)}
+        participants = sorted(k for k, s in profiles.items() if s.get(kind))
+        if kind == "control":
+            participants = [
+                k
+                for k in sorted(node.get("ip_history", {}).get("profiles", {}))
+                if profiles[k].get("control_n", 0) > 0
+            ] or participants
+        previous = old.get("members", [])
+        members = sorted(set(previous + participants))
+        extra = appendix(profiles, participants if detail else members, not detail, kind)
+        if extra:
+            start_body, footer = body.rsplit("\n\n", 1)
+            body = start_body + extra_block(extra, 3700 - len(body)) + "\n\n" + footer
+    return named(body), members if participants else []
 
 
 async def deliver(
@@ -298,7 +330,7 @@ async def deliver(
         body = message(node, name, kind, detail, at)
         if kind == "vpn":
             body = annotate(body, old, affected, start, at, not detail, reminder)
-        body = named(body)
+        body, members = with_evidence(node, kind, old, body, detail)
         try:
             mid = await publish(
                 plan.chat,
@@ -311,6 +343,8 @@ async def deliver(
             continue
         if detail:
             sent[kind] = {"id": mid, "detail": detail, "minute": at // 60}
+            if members:
+                sent[kind]["members"] = members
             if kind == "vpn":
                 sent[kind].update(
                     started=start,

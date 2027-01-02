@@ -63,7 +63,7 @@ class RetryTests(unittest.TestCase):
         ):
             probe.emit(Path(root), NOW, report)
             row = json.loads((Path(root) / f"{NOW}.json").read_text())
-        self.assertEqual(set(row), {"at", "result", "timing", "dns_retry_ms"})
+        self.assertEqual(set(row), {"at", "result", "timing", "dns_retry_ms", "non_ru"})
         self.assertEqual(row["dns_retry_ms"], 3300)
         self.assertEqual(row["timing"][1:], [4000, 1])
         self.assertTrue(valid("XRAY", row))
