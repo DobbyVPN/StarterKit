@@ -1,7 +1,6 @@
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
 
-from src.__version__ import __version__
 from src.application.common.policy import Permission
 from src.core.enums import BannerName
 from src.telegram.keyboards import back_main_menu_button
@@ -21,10 +20,11 @@ from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, Row, Start
 
 from .handlers import on_smart_search, on_transactions_list
+from .version import AdminVersion
 
 dashboard = Window(
     Banner(BannerName.DASHBOARD, "dashboard", screen="admin"),
-    I18nFormat("msg-dashboard-main", version=__version__),
+    I18nFormat("msg-dashboard-main", version=AdminVersion()),
     Row(
         Start(
             text=I18nFormat("btn-dashboard.statistics"),

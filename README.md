@@ -2,7 +2,7 @@
 
 Run a Telegram bot for each DobbyVPN server group. Sell subscriptions or grant free access to registered users from their profile.
 
-**[Install v0.3.0](docs/admin.md#prepare-the-host)** · **[Update an existing bot](docs/admin.md#update-starterkit)** · [Changelog](CHANGELOG.md)
+**[Install v0.4.0](docs/admin.md#prepare-the-host)** · **[Update an existing bot](docs/admin.md#update-starterkit)** · [Changelog](CHANGELOG.md)
 
 ## Admin quick start
 

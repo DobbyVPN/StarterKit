@@ -237,6 +237,11 @@ seller_compose() {
         docker compose "$@"
     fi
 }
+# Only read a revision from the installer checkout, never a parent repository.
+if [ -e .git ] && command -v git >/dev/null 2>&1; then
+    BUILD_COMMIT=$(git rev-parse --verify HEAD 2>/dev/null || true)
+    export BUILD_COMMIT
+fi
 seller_compose config -q
 seller_compose up -d --build remnashop
 
