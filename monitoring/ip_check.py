@@ -1,8 +1,10 @@
 """Bound each HTTPS observation, including libc resolver and slow responses."""
 
+import errno
 import http.client
 import ipaddress
 import os
+import re
 import socket
 import ssl
 import subprocess
@@ -70,6 +72,27 @@ class Retried(NamedTuple):
     value: object
 
 
+class Measured(NamedTuple):
+    value: object
+    detail: list
+
+
+def error_code(exc):
+    if isinstance(exc, socket.gaierror):
+        for name in ("EAI_AGAIN", "EAI_FAIL", "EAI_NONAME", "EAI_SYSTEM"):
+            if exc.errno == getattr(socket, name, None):
+                return name
+    if isinstance(exc, TimeoutError):
+        return "ETIMEDOUT"
+    if isinstance(exc, ssl.SSLCertVerificationError):
+        return "CERT"
+    if isinstance(exc, ssl.SSLError):
+        return "SSL"
+    code = errno.errorcode.get(exc.errno)
+    return code if code in {"ECONNRESET", "ECONNREFUSED", "EPIPE", "ENETUNREACH",
+                             "EHOSTUNREACH", "ETIMEDOUT", "EACCES"} else "OTHER"
+
+
 def resolve(host, port, family, progress):
     # The helper makes the retry explicit so recovered DNS errors stay measurable.
     args = (host, port, family, socket.SOCK_STREAM)
@@ -127,13 +150,16 @@ def fetch(url, progress, version=4):
                     if observed.version != version or "%" in str(observed):
                         return "invalid"
                     return str(observed)
-    except TimeoutError:
+    except TimeoutError as exc:
+        progress(error_code(exc))
         return timed_out(phase)
-    except ssl.SSLError:
+    except ssl.SSLError as exc:
+        progress(error_code(exc))
         return "tls"
     except (ValueError, http.client.HTTPException):
         return "invalid"
-    except OSError:
+    except OSError as exc:
+        progress(error_code(exc))
         return phase if phase != "response" else "unknown"
 
 
@@ -146,6 +172,8 @@ def timed_out(phase):
 def bounded(url, version=4):
     # A socket timeout alone cannot interrupt getaddrinfo. Reap the helper
     # before the next VPN transition, even when the resolver hangs.
+    started = time.monotonic_ns()
+    expired = False
     try:
         proc = subprocess.run(
             [sys.executable, "-B", __file__, str(version)],
@@ -157,10 +185,23 @@ def bounded(url, version=4):
             timeout=6,
         )
     except subprocess.TimeoutExpired as exc:
-        lines = (exc.stdout or b"").splitlines()
+        raw = (exc.stdout or b"").splitlines()
+        expired = True
+    else:
+        raw = proc.stdout.splitlines()
+    end = time.monotonic_ns()
+    steps = []
+    lines = []
+    for line in raw:
+        if line.startswith(b"@"):
+            name, _, stamp = line[1:].partition(b":")
+            if stamp.isdigit():
+                steps.append((name.decode(), int(stamp)))
+        else:
+            lines.append(line)
+    if expired:
         result = timed_out(lines[-1].decode().partition(":")[0] if lines else "")
     else:
-        lines = proc.stdout.splitlines()
         result = lines[-1].decode() if lines and not proc.returncode else "unknown"
     try:
         if url == COUNTRY_URL:
@@ -171,11 +212,31 @@ def bounded(url, version=4):
             result = ipaddress.ip_address(result)
     except ValueError:
         pass
+    outcome = result if isinstance(result, str) else "ok"
+    if not re.fullmatch(r"ok|dns|dns_timeout|tcp|tls|response_timeout|http_[1-5][0-9]{2}|invalid|unknown",outcome):
+        outcome="unknown"
     if lines[:2] == [b"dns", b"dns"]:
         result = Retried(result)
     for line in lines:
         if line.startswith(b"tcp:") and line[4:].isdigit():
-            return Resolved(result, int(line[4:]))
+            result = Resolved(result, int(line[4:]))
+            break
+    if steps:
+        phase = "helper"
+        code = "DEADLINE" if expired else "-"
+        dns = []
+        for i, (name, at) in enumerate(steps):
+            if name in ("dns", "tcp", "tls", "response"):
+                phase = name
+                if name == "dns":
+                    stop = steps[i + 1][1] if i + 1 < len(steps) else end
+                    dns.append(min(120000, round((stop - at) / 1e6)))
+            elif not expired:
+                code = name
+        alias = {"api.ipify.org": "ipify", "checkip.amazonaws.com": "aws",
+                 "www.cloudflare.com": "cf"}.get(endpoint(url).hostname, "custom")
+        return Measured(result, [alias, phase, outcome, code,
+                                 min(120000, round((end-started)/1e6)), dns])
     return result
 
 
@@ -198,6 +259,9 @@ def reader(primary, version=4):
 if __name__ == "__main__":
     def progress(phase):
         # The parent and its helpers share the Linux monotonic clock.
-        print(f"tcp:{time.monotonic_ns()}" if phase == "tcp" else phase, flush=True)
+        stamp = time.monotonic_ns()
+        print(f"@{phase}:{stamp}", flush=True)
+        if phase in ("dns", "tcp", "tls", "response"):
+            print(f"tcp:{stamp}" if phase == "tcp" else phase, flush=True)
 
     print(fetch(sys.stdin.read(), progress, int(sys.argv[1])))

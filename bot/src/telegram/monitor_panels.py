@@ -13,6 +13,7 @@ from redis.asyncio import Redis
 from src.core.branding import ICONS, personalize
 from src.infrastructure.dobby.health import HEALTH, extended
 from src.monitoring.engine import timestamp
+from src.monitoring.evidence import HOSTS, PERIODS, ROLES, seconds
 from src.monitoring.history import HISTORY, entries
 from src.monitoring.notices import profile_labels
 from src.monitoring.route import activation, approval_key, configured
@@ -21,6 +22,10 @@ from src.monitoring.status import status_key
 PAGES = {
     "monitor": ("Мониторинг", "net"),
     "vpn": ("VPN-подключения", "net"),
+    "hour": ("За час", "clock"),
+    "day": ("За сутки", "renew"),
+    "week": ("За 7 дней", "stats"),
+    "method": ("Как проверяем", "search"),
     "keys": ("Выдача ключей", "key"),
     "host": ("Сервер бота", "devices"),
     "history": ("Инциденты", "logs"),
@@ -36,7 +41,7 @@ SIZE = 4
 def allowed(page: str) -> bool:
     base, sep, index = page.partition("-")
     return page in PAGES or (
-        bool(sep) and base in ("vpn", "history") and index.isdecimal() and len(index) <= 4
+        bool(sep) and base in ("vpn", "history", *PERIODS) and index.isdecimal() and len(index) <= 4
     )
 
 
@@ -127,6 +132,99 @@ def resources(host: str, charts: bool) -> list[str]:
     return result
 
 
+def method(meta: dict[str, Any]) -> list[str]:
+    targets = sorted({HOSTS.get(alias, ROLES[role]) for role, alias in meta.get("services", [])})
+    lines = [
+        "[[icon:net|🌐]] <b>Точка проверки</b>",
+        "Контейнер мониторинга. Замеры относятся к его сети.",
+        "",
+        "[[icon:search|🔍]] <b>Проверка</b>",
+        "1. Определяем исходный IP.",
+        "2. Запускаем профиль через Dobby CLI.",
+        "3. Через 0,5 с параллельно запрашиваем контрольные сервисы по HTTPS.",
+        "4. После отключения сверяем IP с исходным у того же сервиса.",
+    ]
+    if targets:
+        lines.extend(["", "[[icon:logs|📋]] <b>Сервисы последних проверок</b>", *targets])
+    if meta.get("country"):
+        lines.extend(
+            [
+                "",
+                "[[icon:shield|🛡️]] <b>Проверка страны</b>",
+                "В этом режиме IP должен измениться, страна выхода по Cloudflare — "
+                "любая, кроме RU.",
+            ]
+        )
+    lines.extend(
+        [
+            "",
+            "[[icon:clock|🕓]] <b>Как измеряется время</b>",
+            "От запуска до подтверждения профиля. Отдельно — общее время запросов через "
+            "VPN с повторами, без паузы 0,5 с.",
+            "DNS — до двух попыток по 1 с при временной ошибке. Запрос — до 6 с. При "
+            "сбое DNS всех трёх сервисов серия повторяется через 1 с.",
+            "",
+            "[[icon:bell|🔔]] <b>Когда приходит сообщение</b>",
+            "Две ошибки подряд или три задержки подряд (подключение от 10 с либо "
+            "проверка от 4,5 с).",
+            "Для восстановления после задержек нужны две проверки подряд быстрее 8 с и "
+            "3,5 с соответственно.",
+        ]
+    )
+    return lines
+
+
+def breakdown(meta: dict[str, Any], period: str, index: int) -> tuple[list[str], int]:
+    rows = meta.get("breakdown", [])
+    labels = profile_labels()
+    lines = [
+        heading(period),
+        "Доля успешных проверок среди всех попыток. Время — по успешным. Одна проба "
+        "может дать несколько типов ошибок.",
+        "",
+    ]
+    for node, key, periods in rows[index * SIZE : (index + 1) * SIZE]:
+        data = periods[period]
+        label = escape(labels.get(key, key))
+        if len({r[0] for r in rows}) > 1:
+            label = escape(node) + " / " + label
+        lines.append(f"[[icon:net|🌐]] <b>{label}</b>")
+        if not data:
+            lines.extend(["Нет замеров", ""])
+            continue
+        good, total = data["ok"], data["total"]
+        unknown = total - good - data["down"] - data["exit"]
+        lines.append(f"Успешно — {good} из {total} ({100 * good / total:.1f}%)".replace(".", ","))
+        lines.append(
+            f"Нет соединения — {data['down']}, неверный выход — {data['exit']}, без "
+            f"результата — {unknown}"
+        )
+        if data["connect"] is not None:
+            lines.append(f"Подключение в среднем — {seconds(data['connect'])} с")
+            lines.append(f"Проверка (медиана) — {seconds(data['response'])} с")
+        lines.append(
+            "    ".join(
+                f"{key} — {n}"
+                for key, n in zip(("DNS", "TCP", "TLS", "HTTP"), data["errors"], strict=True)
+            )
+        )
+        lines.append(
+            f"Успех после повторов DNS — {data['recovered']} из {data['retries']}"
+            if data["retries"]
+            else "Повторов DNS не было"
+        )
+        if data["last"]:
+            lines.append("Последняя ошибка  " + timestamp(data["last"]))
+        lines.append("")
+    if not rows:
+        lines.append("Данные ещё не поступили.")
+    else:
+        start = [r[2][period]["first"] for r in rows if r[2][period]]
+        if start:
+            lines.append("Первые данные за период  " + timestamp(min(start)))
+    return lines, len(rows)
+
+
 def display_profiles(profiles: list[list[Any]]) -> list[str]:
     labels = profile_labels()
     rows = []
@@ -164,7 +262,7 @@ def memory_rows(memory: str) -> list[str]:
             if bool(role) == owned:
                 section.append(f"[[icon:{role or 'folder'}|🔹]] " + field(line))
         if section:
-            rows.extend(["", f"<b>{title}</b>", *section])
+            rows.extend(["", f"[[icon:folder|📁]] <b>{title}</b>", *section])
     if not icons.keys() & {s.partition(" — ")[0] for s in memory.splitlines()}:
         return ["", escape(memory.strip()) or "Нет замеров по сервисам"]
     return rows
@@ -249,37 +347,24 @@ class Panel:
         return lines
 
     def page(self, name: str, index: int) -> tuple[list[str], int]:
+        if name in PERIODS:
+            return breakdown(self.meta, name, index)
+        if name == "method":
+            return [heading(name), "", *method(self.meta)], 0
         if name == "monitor":
             return self.overview(), 0
         lines = [heading(name), ""]
         data = self.data
         host, _, memory = data.get("host", "").partition("Память по сервисам")
         if name == "history":
-            rows = self.incidents
-            if not self.meta:
-                lines.append("Нет свежей истории VPN.")
-            lines.extend(event(r, self.now) + "\n" for r in rows[index * SIZE : (index + 1) * SIZE])
-            lines.extend([] if rows else ["Записей пока нет."])
-            return lines, len(rows)
+            return self.history_page(lines, index)
         if name == "vpn":
-            profiles = display_profiles(self.meta.get("profiles", []))
-            lines.extend(profiles[index * SIZE * 3 : (index + 1) * SIZE * 3])
-            lines.extend(
-                [
-                    "",
-                    *(
-                        field(s)
-                        for s in self.report.splitlines()
-                        if not s.startswith(("Обработано", "Последний отчёт"))
-                    ),
-                ]
-            )
-            return lines, len(profiles)
+            return self.vpn_page(lines, index)
         if name == "keys":
             lines.extend(key_rows(data))
         if name == "host":
             lines.extend(resources(host or "Ресурсы — нет данных", True))
-            lines.extend(["", "<b>Состояние сервисов</b>"])
+            lines.extend(["", "[[icon:settings|⚙️]] <b>Состояние сервисов</b>"])
             for state in (
                 data.get("db") or "База данных — нет данных",
                 "Хранилище SQLite — доступно"
@@ -298,6 +383,48 @@ class Panel:
             lines.extend(memory_rows(memory))
         return lines, 0
 
+    def history_page(self, lines: list[str], index: int) -> tuple[list[str], int]:
+        rows = self.incidents
+        if not self.meta:
+            lines.append("Нет свежей истории VPN.")
+        lines.extend(event(r, self.now) + "\n" for r in rows[index * SIZE : (index + 1) * SIZE])
+        lines.extend([] if rows else ["Записей пока нет."])
+        return lines, len(rows)
+
+    def vpn_page(self, lines: list[str], index: int) -> tuple[list[str], int]:
+        profiles = display_profiles(self.meta.get("profiles", []))
+        if "Без результата за" in self.report:
+            lines.append("Процент в сводке учитывает только проверки с известным исходом.")
+        lines.extend(profiles[index * SIZE * 3 : (index + 1) * SIZE * 3])
+        lines.extend(
+            [
+                "",
+                *(
+                    field(s)
+                    for s in self.report.splitlines()
+                    if not s.startswith(("Обработано", "Последний отчёт"))
+                ),
+            ]
+        )
+        return lines, len(profiles)
+
+    def buttons(self, base: str, action: Any) -> list[list[InlineKeyboardButton]]:
+        rows: list[list[InlineKeyboardButton]] = []
+        if base == "monitor":
+            if self.meta or self.data or self.incidents:
+                rows.append([action("vpn"), action("keys")] if self.data else [action("vpn")])
+                rows.append(
+                    [action("host"), action("history")] if self.data else [action("history")]
+                )
+
+        if base == "vpn":
+            rows.append([action("hour", "По подключениям", "stats"), action("method")])
+        if base in PERIODS:
+            rows.append([action(period) for period in PERIODS])
+        if base == "host" and "Память по сервисам" in self.data.get("host", ""):
+            rows.append([action("memory")])
+        return rows
+
     def render(self, page: str) -> tuple[str, InlineKeyboardMarkup]:
         if not self.meta and not self.data and not self.incidents:
             page = "monitor"
@@ -306,7 +433,6 @@ class Panel:
         count = len(self.incidents) if base == "history" else len(self.meta.get("profiles", []))
         index = min(int(offset or 0), max(0, (count - 1) // size))
         lines, total = self.page(base, index)
-        rows = []
 
         def action(target: str, text: str = "", icon: str = "") -> InlineKeyboardButton:
             text, icon = (text, icon) if text else PAGES[target]
@@ -315,15 +441,7 @@ class Panel:
                 text=text, icon_custom_emoji_id=ICONS.get(icon), callback_data=callback
             )
 
-        if base == "monitor":
-            if self.meta or self.data or self.incidents:
-                rows.append([action("vpn"), action("keys")] if self.data else [action("vpn")])
-                rows.append(
-                    [action("host"), action("history")] if self.data else [action("history")]
-                )
-
-        if base == "host" and "Память по сервисам" in self.data.get("host", ""):
-            rows.append([action("memory")])
+        rows = self.buttons(base, action)
         if total > size:
             nav = []
             if index:
@@ -333,6 +451,8 @@ class Panel:
             rows.append(nav)
             lines.append(f"Страница {index + 1} из {(total + size - 1) // size}")
         back = "status" if base == "monitor" else ("host" if base == "memory" else "monitor")
+        if base in (*PERIODS, "method"):
+            back = "vpn"
         rows.append([action(page, "Обновить", "refresh"), action(back, "Назад", "back")])
         if base != "history":
             at = (

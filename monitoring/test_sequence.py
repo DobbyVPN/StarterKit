@@ -54,7 +54,7 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(sequence.cycle(jobs, self.out, {4: self.read}, self.backend, lambda: NOW))
         for name in jobs:
             report = json.loads((self.out / name / f"{NOW}.json").read_text())
-            self.assertEqual(report, {"at": NOW, "result": "ok"})
+            self.assertEqual(report, {"at": NOW, "result": "ok", "cycle": NOW})
 
     def test_order_and_cleanup(self):
         self.assertTrue(self.cycle())
@@ -66,7 +66,7 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
         for name in self.jobs:
             self.assertEqual(
                 json.loads((self.out / name / f"{NOW}.json").read_text()),
-                {"at": NOW, "result": "ok"},
+                {"at": NOW, "result": "ok", "cycle": NOW},
             )
 
     def test_cleanup_failure_stops_and_restart_advances(self):
@@ -201,7 +201,7 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(sequence.cycle(self.jobs, self.out, read, self.backend, lambda: NOW))
         for name in self.jobs:
             row = json.loads((self.out / name / f"{NOW}.json").read_text())
-            self.assertEqual(row, {"result":"control", "at":NOW, "issues":{"primary":["vpn","unknown"]}})
+            self.assertEqual(row, {"result":"control", "at":NOW, "cycle":NOW, "issues":{"primary":["vpn","unknown"]}})
 
     async def test_one_exit_mismatch_and_recovery(self):
         spec = dict(roles=["vpn-path"], streams=dict.fromkeys(self.jobs, 120))

@@ -232,7 +232,7 @@ async def test_monitor_icons(monkeypatch: pytest.MonkeyPatch, themed: bool) -> N
         method = topic.bot.edit_message_text if mid else topic.bot.send_message
         rendered = method.await_args.kwargs["text"]
         assert status in rendered.split("</b>")[0] and "[[" not in rendered
-        assert rendered.count("<tg-emoji") == (4 if themed else 0)
+        assert rendered.count("<tg-emoji") == (4 + bool(detail) if themed else 0)
         assert "·" not in rendered
         assert rendered.index("📅") < rendered.index("15.11") < rendered.index("🕓")
         assert "01:13 МСК" in rendered

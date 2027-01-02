@@ -253,6 +253,9 @@ class Report:
     dns_retry_ms: int | None = None
     first_dns_ns: int | None = None
     direct: bool = False
+    non_ru: dict | None = None
+    calls: list = field(default_factory=list)
+    cycle: int | None = None
 
     def observe(self, read, stage, *, country=False):
         try:
@@ -268,6 +271,9 @@ class Report:
             if source not in values:
                 continue
             value = values[source]
+            if isinstance(value, ip_check.Measured):
+                self.calls.append([stage, source, *value.detail])
+                value = value.value
             if isinstance(value, ip_check.Resolved):
                 if stage == "vpn" and (self.first_dns_ns is None or value.at_ns < self.first_dns_ns):
                     self.first_dns_ns = value.at_ns
@@ -321,6 +327,7 @@ def checked_result(protocol, expected, read, call, selector):
             begin = time.monotonic_ns()
             sample = Report()
             tunnel.update(sample.observe(read, "vpn", country=expected == NON_RU))
+            report.calls.extend(sample.calls)
             if not tunnel and all(
                 sample.issues.get(key, [None, None])[1] in ("dns", "dns_timeout")
                 for key in ("primary", "backup", "country")
@@ -330,6 +337,7 @@ def checked_result(protocol, expected, read, call, selector):
                 time.sleep(1)
                 sample = Report()
                 tunnel.update(sample.observe(read, "vpn", country=True))
+                report.calls.extend(sample.calls)
                 report.dns_retry_ms = (
                     max(1, round((sample.first_dns_ns - begin) / 1_000_000))
                     if sample.first_dns_ns is not None else 0
@@ -352,6 +360,14 @@ def checked_result(protocol, expected, read, call, selector):
         direct = not report.unsafe and any(tunnel.get(key) == before[key] for key in stable)
         if location and not report.unsafe and any(location.ip == before[k] for k in stable):
             direct = True
+        if expected == NON_RU and attempted:
+            report.non_ru = {
+                "ip": "same" if direct else (
+                    "changed" if not report.unsafe and stable.intersection(tunnel) else "unknown"
+                ),
+                "country": location.code if location else None,
+                "after": "changed" if changed else "restored" if stable else "unknown",
+            }
         # A failed CLI probe and any observed mismatch take precedence over fallback.
         if result == "runtime":
             report.result = "checker"
@@ -404,6 +420,15 @@ def trim_logs(directory):
     return freed
 
 
+def local_stub():
+    try:
+        lines = Path("/etc/resolv.conf").read_text().splitlines()
+        servers = [line.split()[1] for line in lines if line.split()[:1] == ["nameserver"]]
+        return servers == ["127.0.0.53"]
+    except (OSError, ValueError, IndexError):
+        return False
+
+
 def emit(folder, at, result):
     temp = folder / ".next"
     row = {"at": at, "result": result}
@@ -413,6 +438,13 @@ def emit(folder, at, result):
             row["timing"] = [result.connect_ms, result.response_ms, int(result.dns_error)]
             if result.dns_retry_ms is not None:
                 row["dns_retry_ms"] = result.dns_retry_ms
+        if result.cycle is not None:
+            row["cycle"] = result.cycle
+        if result.calls:
+            row["calls"] = result.calls
+            row["stub"] = local_stub()
+        if result.non_ru and result.result in ("ok", "control", "exit"):
+            row["non_ru"] = result.non_ru
         if result.direct and result.result == "exit":
             row["direct"] = True
         if result.issues:

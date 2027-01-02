@@ -5,7 +5,9 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from typing import Any
 
-from .ip_status import explain, valid_issues
+from .evidence import record as record_evidence
+from .evidence import slow_detail, valid_calls
+from .ip_status import EXPECTED, diagnostic, observed, successful, valid_issues, valid_observation
 from .metrics import label, measure, symptom, valid_value
 from .quality import instability, record_quality
 
@@ -66,11 +68,21 @@ def valid_timing(stream: str, record: State) -> bool:
     )
 
 
+def valid_probe_details(stream: str, record: State) -> bool:
+    if {"calls", "stub", "cycle"} & record.keys() and (
+        stream == "HTTPS" or not valid_calls(record)
+    ):
+        return False
+    return valid_timing(stream, record)
+
+
 def valid(stream: str, record: State) -> bool:
     if not natural(record.get("at")):
         return False
     if external(stream):
         if stream == "HTTPS" and record.get("result") in ("exit", "selection"):
+            return False
+        if "non_ru" in record and (stream == "HTTPS" or not valid_observation(record)):
             return False
         if not valid_direct(stream, record):
             return False
@@ -82,9 +94,19 @@ def valid(stream: str, record: State) -> bool:
             and record.get("result") in ("down", "exit")
         ):
             return False
-        if not valid_timing(stream, record):
+        if not valid_probe_details(stream, record):
             return False
-        return set(record) - {"issues", "unverified", "timing", "direct", "dns_retry_ms"} == {
+        return set(record) - {
+            "calls",
+            "stub",
+            "cycle",
+            "non_ru",
+            "issues",
+            "unverified",
+            "timing",
+            "direct",
+            "dns_retry_ms",
+        } == {
             "at",
             "result",
         } and record["result"] in (
@@ -189,7 +211,8 @@ def update_control(s: State, stream: str, record: State) -> None:
     if result == "control":
         if not s.get("control") and s.get("control_n", 0) <= 0:
             s["ip_start"] = record["at"]
-        s["ip_reason"] = explain(record.get("issues", {}))
+        s["control_evidence"] = record
+        s["ip_reason"] = diagnostic(record)
         s["country_unknown"] = "country" in record.get("issues", {}) and not s.get("exit_ru")
     # A CLI start failure does not exercise the tunneled IP service.
     streak(s, "control", result == "control" if result in ("control", "ok", "exit") else None)
@@ -203,6 +226,18 @@ def slow_check(row: State) -> bool | None:
         if connect < 8000 and response < 3500:
             return False
     return None
+
+
+def timing_streak(s: State, record: State) -> None:
+    at, result = record["at"], record["result"]
+    if result in ("down", "exit") and not s.get("vpn") and s.get("vpn_n", 0) <= 0:
+        s["vpn_start"] = at
+    if result in ("down", "exit"):
+        s["vpn_evidence"] = record
+    streak(s, "slow", slow_check(record), 3)
+    if s["slow_n"] == 3:
+        s["slow_evidence"] = record
+        s["slow_window"] = s["samples"][-3:]
 
 
 def accept(
@@ -226,13 +261,13 @@ def accept(
         streak(s, "checker", result == "checker")
         if profile(stream):
             record_quality(s, record)
+            record_evidence(s, record)
             instability(s, record, timeout)
+            s["non_ru"] = record.get("non_ru")
             s["direct"] = record.get("direct", False)
             s["exit_ru"] = record.get("issues", {}).get("country") == ["vpn", "ru"]
             s["warp_off"] = record.get("issues", {}).get("warp") == ["vpn", "off"]
-            if result in ("down", "exit") and not s.get("vpn") and s.get("vpn_n", 0) <= 0:
-                s["vpn_start"] = at
-            streak(s, "slow", slow_check(record), 3)
+            timing_streak(s, record)
             streak(
                 s, "selection", None if result in ("checker", "control") else result == "selection"
             )
@@ -346,11 +381,7 @@ def problems(streams: State) -> dict[str, str]:
         result[CT] = f"{why}, максимум {ct['peak']}%"
     slow_count = sum(bool(s.get("slow")) for k, s in streams.items() if profile(k))
     if slow_count:
-        result["slow"] = (
-            f"Профилей с задержкой — {slow_count}. "
-            "Трижды подряд подключение заняло от 10 с или проверка IP через VPN — от 4,5 с. "
-            "Возможна задержка контрольного сервиса."
-        )
+        result["slow"] = slow_detail(streams)
     missing = []
     for key, state in streams.items():
         if external(key):
@@ -374,7 +405,11 @@ def timestamp(at: int) -> str:
 def card(icon: str, title: str, target: str, detail: str, at: int) -> str:
     lines = [f"<b>{icon} {escape(title)}</b>", f"[[icon:net|🌐]] {escape(target)}"]
     if detail:
-        lines.extend(["", f"<blockquote>{escape(detail)}</blockquote>"])
+        rendered = "\n".join(
+            f"<b>{escape(line)}</b>" if line.startswith("[[icon:") else escape(line)
+            for line in detail.splitlines()
+        )
+        lines.extend(["", f"<blockquote>{rendered}</blockquote>"])
     lines.extend(["", timestamp(at)])
     return "\n".join(lines)
 
@@ -435,9 +470,11 @@ def text(node: str, kind: str, detail: str, at: int, streams: State) -> str:
         title = "Профиль снова доступен для проверки"
     if not detail and kind == "checker":
         title = "Мониторинг снова получает результаты"
+    if kind == "slow" and detail:
+        title = "Превышено время проверки VPN"
     if kind == "slow" and not detail:
         title = "Время проверки VPN вернулось в норму"
-        detail = "Две успешные проверки подряд без задержки."
+        detail = "Две проверки подряд. Подключение быстрее 8 с, проверка быстрее 3,5 с."
     if kind == "vpn":
         return vpn_card(node, detail, at, streams, icon)
     return card(icon, title, node, detail, at)
@@ -464,6 +501,7 @@ def vpn_card(node: str, detail: str, at: int, streams: State, icon: str) -> str:
         protocol = profiles[0].partition(".")[0]
         names = {"XRAY": "Xray", "OUTLINE": "Outline", "TRUST_TUNNEL": "TrustTunnel"}
         node += f" ({names[protocol]})"
+    recovered = not detail
     if not detail:
         title = "Работа VPN подтверждена"
         detail = "Две проверки подряд прошли успешно."
@@ -479,4 +517,30 @@ def vpn_card(node: str, detail: str, at: int, streams: State, icon: str) -> str:
         status = summary([streams[k] for k in profiles])
         title = vpn_title(detail)
         detail = status + "\n" + detail
+    if not recovered:
+        detail = (
+            "[[icon:search|🔍]] Проверка\nЗапуск VPN и проверка выхода\n"
+            "[[icon:plans|📋]] Получено\n" + detail
+        )
+    if recovered:
+        detail += successful([streams[k] for k in profiles])
+    else:
+        detail = exit_results(detail, profiles, streams)
     return card(icon, title, node, detail, at)
+
+
+def exit_results(detail: str, profiles: list[str], streams: State) -> str:
+    results: dict[str, list[str]] = {}
+    for k in profiles:
+        state = streams[k]
+        if state.get("vpn") and state.get("result") == "exit" and state.get("non_ru"):
+            results.setdefault(observed(state["non_ru"]), []).append(k)
+    if results:
+        detail += "\n\n" + EXPECTED
+        for body, keys in results.items():
+            part = "\n\n" + ", ".join(sorted(keys)) + "\n" + body
+            if len(detail + part) > 2800:
+                detail += "\nПоказана часть результатов."
+                break
+            detail += part
+    return detail
